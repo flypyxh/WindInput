@@ -1,0 +1,815 @@
+// SPDX-License-Identifier: MPL-2.0
+//! core 与同步进程（`wind_input_sync`）之间的匿名管道协议（设计 `docs/design/data-sync.md` §3.2、§3.3）。
+//!
+//! 只有类型与帧读写：4 字节大端长度 + JSON。core 依赖本 crate，因此**不得**引入网络 / 加密依赖。
+//! 机密（同步密钥、S3 secret）不在 [`SyncSettings`] 里，只经 [`Op::SetSecret`] 等命令单向流向同步进程。
+
+use std::io::{self, Read, Write};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// 单帧上限。命令参数只有几个字符串，超过即视为对端出错。
+pub const MAX_FRAME: usize = 4 * 1024 * 1024;
+
+/// 存储后端：WebDAV、S3 兼容存储、官方同步，或本版本不认识的类型。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Backend {
+    Webdav {
+        url: String,
+        user: String,
+    },
+    S3 {
+        endpoint: String,
+        #[serde(default)]
+        region: String,
+        bucket: String,
+        #[serde(default)]
+        prefix: String,
+        access_key_id: String,
+        #[serde(default)]
+        path_style: bool,
+    },
+    /// 官方同步：设备令牌放在机密里，这里只存账号。
+    Official {
+        /// 账号号（服务端 `user.id`）；缺省为空，由 [`SyncSettings::validate`] 报未登录。
+        #[serde(default)]
+        account_id: String,
+        /// 显示用的打码邮箱。
+        #[serde(default)]
+        account: String,
+    },
+    /// 本版本不认识的存储类型（更新版本写下的）。不能同步、不能写盘，只能重新配置或清除。
+    #[serde(other)]
+    Unknown,
+}
+
+/// 遇到 [`Backend::Unknown`] 时的说明，设置校验、同步状态与命令错误共用。
+pub const BACKEND_UNKNOWN: &str = "这种存储类型需要更新版本的清风输入法，请升级，或重新配置存储";
+
+/// 配置文本解析错误的原文。命令错误只有字符串通道：`import_link` 等失败时界面按这几个常量**整串比对**
+/// 区分（`inspect_link` 另回 `error_code`）。
+pub const LINK_ERR_BROKEN: &str = "配置文本不完整或已损坏，请重新复制完整内容";
+pub const LINK_ERR_NEED_PASSPHRASE: &str = "这段配置文本设了口令，请输入口令";
+pub const LINK_ERR_BAD_PASSPHRASE: &str = "口令不对";
+pub const LINK_ERR_TOO_NEW: &str = "配置文本来自更新版本的清风输入法，请先升级本机";
+/// 官方同步令牌失效时 `Auth` 的固定文案；界面整串比对后引导重新登录。
+pub const RELOGIN: &str = "登录已失效，请重新登录";
+/// 官方同步安卓授权回跳地址；清单文件与设置端按它认回跳。
+pub const APP_REDIRECT: &str = "com.windinput.ime:/oauth/callback";
+/// 配置文本属于另一个账号（官方同步）。
+pub const LINK_ERR_OTHER_ACCOUNT: &str = "配置文本属于另一个账号";
+/// 导入官方同步的配置文本前需要先登录对应账号。
+pub const LINK_NEED_LOGIN: &str = "请先登录配置文本里的清风账号";
+/// 官方同步存储还没有登录账号时的校验文案。
+pub const NEED_LOGIN: &str = "请先登录清风账号";
+/// 宿主等 `import_link` 回执超时：同步进程可能仍在导入，结束后会改写设置与状态。不是失败，界面整串比对后提示刷新。
+pub const LINK_IMPORT_UNKNOWN: &str = "导入仍在进行，结果未知，请稍后刷新同步状态";
+/// 导入已成功但宿主读不出设置文件：错误为 `"{LINK_IMPORT_ADOPT_FAILED}：<原因>"`。
+pub const LINK_IMPORT_ADOPT_FAILED: &str = "配置已导入，但读取同步设置失败";
+/// 导入进行中宿主拒绝改配置的命令与改设置：排在导入后面的旧设置会把新密码丢掉。
+pub const LINK_IMPORT_BUSY: &str = "正在导入配置文本，请稍后";
+
+/// 清除同步配置进行中，宿主拒绝其他命令与改设置：排在清除后面的旧设置会把配置写回来。
+pub const CLEAR_BUSY: &str = "正在清除同步配置，请稍后";
+/// 宿主等 `clear_config` 回执超时：同步进程可能仍在清除（如等钥匙串授权），结束后宿主再按磁盘采用。界面整串比对后提示刷新。
+pub const CLEAR_UNKNOWN: &str = "清除仍在进行，结果未知，请稍后刷新同步状态";
+
+/// 导入进行中仍可执行的命令（只读）。
+pub fn allowed_while_importing(op: Op) -> bool {
+    matches!(
+        op,
+        Op::ExportKey | Op::ExportLink | Op::InspectLink | Op::ListDevices
+    )
+}
+
+/// 同步设置文件名，位于同步状态目录下。
+pub const SETTINGS_FILE: &str = "settings.toml";
+pub const DEFAULT_INTERVAL_MIN: u32 = 15;
+pub const MAX_INTERVAL_MIN: u32 = 24 * 60;
+/// 设备名的字符数上限。
+pub const MAX_DEVICE_NAME_CHARS: usize = 64;
+
+fn default_interval() -> u32 {
+    DEFAULT_INTERVAL_MIN
+}
+
+fn on() -> bool {
+    true
+}
+
+/// 同步方式：什么时候自动跑一轮。三档都响应「立即同步」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncMode {
+    /// 本机文件变化后很快同步，另按间隔定时、启动后与改设置后也会同步。
+    Realtime,
+    /// 只在手动点击时同步：不定时、不监听文件、不在启动或改设置后自动跑，失败也不自动重试。
+    Manual,
+    /// 只按间隔定时（含启动后、改设置后的首轮），不因文件变化触发。
+    /// 兜底变体：不认识的值也落到这里，不让整份设置解析失败。
+    #[default]
+    #[serde(other)]
+    Periodic,
+}
+
+impl SyncMode {
+    fn is_default(&self) -> bool {
+        *self == SyncMode::default()
+    }
+
+    /// 本机文件变化是否触发同步。
+    pub fn watches_files(self) -> bool {
+        self == SyncMode::Realtime
+    }
+
+    /// 是否按时间自行调度（定时、启动后、改设置后、失败重试）。
+    pub fn schedules(self) -> bool {
+        self != SyncMode::Manual
+    }
+}
+
+/// 同步内容开关：各类内容是否参与同步，缺省全开。
+///
+/// 前三项管学习类数据；后三项管体量大的资源类文件，关闭即整类退出同步（本机文件保留，远端对象原样留给其他设备）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncContent {
+    /// 学习数据（用户词频、造词等）。
+    #[serde(default = "on")]
+    pub learned: bool,
+    /// 补全数据。
+    #[serde(default = "on")]
+    pub completion: bool,
+    /// 输入统计。
+    #[serde(default = "on")]
+    pub stats: bool,
+    /// 主题：`themes/` 与移动端 `mobile/skins/`。
+    #[serde(default = "on")]
+    pub themes: bool,
+    /// 扩展：`extensions/`（含扩展本体的可执行文件）。
+    #[serde(default = "on")]
+    pub extensions: bool,
+    /// 方案：`schemas/`。
+    #[serde(default = "on")]
+    pub schemas: bool,
+}
+
+impl Default for SyncContent {
+    fn default() -> Self {
+        SyncContent {
+            learned: true,
+            completion: true,
+            stats: true,
+            themes: true,
+            extensions: true,
+            schemas: true,
+        }
+    }
+}
+
+impl SyncContent {
+    /// 学习类三项是否有任一开启（决定学习数据轮要不要跑）。
+    pub fn any_learn(&self) -> bool {
+        self.learned || self.completion || self.stats
+    }
+
+    /// 被关闭的资源类对应的用户目录相对路径前缀，同步引擎当范围外处理。
+    pub fn skip_prefixes(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if !self.themes {
+            v.extend(["themes".to_string(), "mobile/skins".to_string()]);
+        }
+        if !self.extensions {
+            v.push("extensions".to_string());
+        }
+        if !self.schemas {
+            v.push("schemas".to_string());
+        }
+        v
+    }
+
+    fn is_all_on(&self) -> bool {
+        *self == SyncContent::default()
+    }
+}
+
+/// 同步设置（设备本地，不进 config.toml）。**不含任何密码 / secret。**
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncSettings {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backend: Option<Backend>,
+    #[serde(default = "default_interval")]
+    pub interval_min: u32,
+    /// 同步方式；缺省（含旧配置、不认识的值）为定时，缺省时不写出。
+    #[serde(skip_serializing_if = "SyncMode::is_default")]
+    pub mode: SyncMode,
+    /// 本机在设备名册里的名字；空则由同步进程取主机名。不随同步传播。
+    pub device_name: String,
+    /// 不校验存储服务的 HTTPS 证书（自建服务用自签名证书时由用户显式打开）。
+    /// 不算换存储：切换它不影响已保存的密码。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skip_cert_verify: bool,
+    /// 同步哪些内容；全开时不写出。
+    #[serde(skip_serializing_if = "SyncContent::is_all_on")]
+    pub content: SyncContent,
+}
+
+impl Default for SyncSettings {
+    fn default() -> Self {
+        SyncSettings {
+            enabled: false,
+            backend: None,
+            interval_min: DEFAULT_INTERVAL_MIN,
+            mode: SyncMode::default(),
+            device_name: String::new(),
+            skip_cert_verify: false,
+            content: SyncContent::default(),
+        }
+    }
+}
+
+/// 存储地址的规范写法：去掉首尾空白与末尾的 `/`。同一存储位置只有一种写法，存储指纹才不会因多一个斜杠而变。
+pub fn normalize_url(url: &str) -> String {
+    url.trim().trim_end_matches('/').to_string()
+}
+
+impl SyncSettings {
+    /// 写盘前规范化存储地址（见 [`normalize_url`]）。
+    pub fn normalize(&mut self) {
+        match &mut self.backend {
+            Some(Backend::Webdav { url, .. }) => *url = normalize_url(url),
+            Some(Backend::S3 { endpoint, .. }) => *endpoint = normalize_url(endpoint),
+            Some(Backend::Official { .. } | Backend::Unknown) | None => {}
+        }
+    }
+
+    /// 存储类型是本版本不认识的。
+    pub fn backend_unknown(&self) -> bool {
+        matches!(self.backend, Some(Backend::Unknown))
+    }
+
+    /// 能否用本设置替换 `old`：旧设置是未知存储类型时，只有换成认识的存储（重新配置）才行，
+    /// 只改间隔、设备名等会把未知存储的参数丢掉。清除走 `clear_config`，不经这里。
+    pub fn check_replaces(&self, old: &SyncSettings) -> Result<(), String> {
+        if old.backend_unknown() && self.backend.is_none() {
+            return Err(BACKEND_UNKNOWN.into());
+        }
+        Ok(())
+    }
+
+    /// 写盘 / 下发前的校验。未启用时只检查已填的部分，允许半成品先存下来。
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=MAX_INTERVAL_MIN).contains(&self.interval_min) {
+            return Err(format!("同步间隔须在 1 到 {MAX_INTERVAL_MIN} 分钟之间"));
+        }
+        if self.device_name.chars().count() > MAX_DEVICE_NAME_CHARS {
+            return Err(format!("设备名不能超过 {MAX_DEVICE_NAME_CHARS} 个字符"));
+        }
+        match &self.backend {
+            None if self.enabled => return Err("启用同步前须先配置存储后端".into()),
+            None => {}
+            Some(Backend::Unknown) => return Err(BACKEND_UNKNOWN.into()),
+            Some(Backend::Webdav { url, .. }) => {
+                let u = url.trim();
+                if u.is_empty() {
+                    return Err("WebDAV 地址不能为空".into());
+                }
+                if !(u.starts_with("http://") || u.starts_with("https://")) {
+                    return Err("WebDAV 地址须以 http:// 或 https:// 开头".into());
+                }
+                check_url("WebDAV 地址", u)?;
+            }
+            Some(Backend::S3 {
+                endpoint,
+                bucket,
+                access_key_id,
+                ..
+            }) => {
+                if endpoint.trim().is_empty() {
+                    return Err("S3 endpoint 不能为空".into());
+                }
+                check_url("S3 endpoint", endpoint.trim())?;
+                if bucket.trim().is_empty() {
+                    return Err("S3 bucket 不能为空".into());
+                }
+                if access_key_id.trim().is_empty() {
+                    return Err("S3 access key id 不能为空".into());
+                }
+            }
+            Some(Backend::Official { account_id, .. }) if account_id.trim().is_empty() => {
+                return Err(NEED_LOGIN.into());
+            }
+            Some(Backend::Official { .. }) => {}
+        }
+        Ok(())
+    }
+}
+
+/// 取 URL 的 authority（scheme 之后到首个 `/ ? #` 之前）。没有 scheme 返回 None。
+fn authority(url: &str) -> Option<(&str, &str)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    Some((scheme, &rest[..end]))
+}
+
+/// authority 里的主机部分（去端口、去 IPv6 方括号）。
+fn host_of(auth: &str) -> &str {
+    if let Some(r) = auth.strip_prefix('[') {
+        return r.split(']').next().unwrap_or("");
+    }
+    auth.rsplit_once(':').map_or(auth, |(h, _)| h)
+}
+
+/// 本机或私网地址（明文 http 只允许发往这里）。
+fn is_local_host(host: &str) -> bool {
+    use std::net::IpAddr;
+    let h = host.to_ascii_lowercase();
+    if h == "localhost" {
+        return true;
+    }
+    match h.parse::<IpAddr>() {
+        Ok(IpAddr::V4(a)) => a.is_loopback() || a.is_private() || a.is_link_local(),
+        Ok(IpAddr::V6(a)) => {
+            let seg0 = a.segments()[0];
+            a.is_loopback() || (seg0 & 0xfe00) == 0xfc00 || (seg0 & 0xffc0) == 0xfe80
+        }
+        Err(_) => false,
+    }
+}
+
+/// 存储地址的安全检查：不得带 `user:pass@`（凭据只走机密存储）；明文 http 只允许本机 / 私网。
+fn check_url(label: &str, url: &str) -> Result<(), String> {
+    let Some((scheme, auth)) = authority(url) else {
+        return Ok(()); // 缺 scheme 等由各自的格式检查报
+    };
+    if auth.contains('@') {
+        return Err(format!(
+            "{label}不能在地址里写用户名或密码（user:pass@），请分开填写"
+        ));
+    }
+    if scheme.eq_ignore_ascii_case("http") && !is_local_host(host_of(auth)) {
+        return Err(format!(
+            "{label}使用明文 http 会泄露凭据，请改用 https（仅本机或私网地址允许 http）"
+        ));
+    }
+    Ok(())
+}
+
+/// 读设置文件（TOML）。文件不存在 = 默认值；读不了或解析失败返回错误文案（调用方决定是否降级为默认值）。
+pub fn load_settings_file(path: &std::path::Path) -> Result<SyncSettings, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(SyncSettings::default()),
+        Err(e) => return Err(format!("读取同步设置 {} 失败: {e}", path.display())),
+    };
+    toml::from_str(&text).map_err(|e| format!("同步设置 {} 解析失败: {e}", path.display()))
+}
+
+/// 同目录临时文件 + fsync + rename：写一半或断电都不会留下半个文件。
+pub fn write_file_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let dir = path.parent().ok_or("路径无父目录")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建 {} 失败: {e}", dir.display()))?;
+    let tmp = path.with_extension("tmp");
+    let r = std::fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()))
+        .map_err(|e| format!("写 {} 失败: {e}", tmp.display()))
+        .and_then(|()| {
+            std::fs::rename(&tmp, path).map_err(|e| format!("替换 {} 失败: {e}", path.display()))
+        });
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// 写设置文件。未知存储类型拒写：写出去就丢了原来的存储参数。
+pub fn save_settings_file(path: &std::path::Path, s: &SyncSettings) -> Result<(), String> {
+    if s.backend_unknown() {
+        return Err(BACKEND_UNKNOWN.into());
+    }
+    let text = toml::to_string_pretty(s).map_err(|e| format!("序列化同步设置失败: {e}"))?;
+    write_file_atomic(path, text.as_bytes())
+}
+
+/// 设置端经 `sync.command` 发起的操作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Op {
+    SyncNow,
+    TestConnection,
+    /// 远端还没有同步库时生成同步密钥并建库，回 `{ok, key}`。
+    CreateKey,
+    /// 粘贴同步密钥加入已有的同步库：`{key}`。
+    ImportKey,
+    ExportKey,
+    ResetRemote,
+    SetSecret,
+    /// 确认大批量删除（同步因护栏停止后）：下一轮放行一次。
+    ConfirmMassDelete,
+    /// 列出同步库里的设备（设备名册）。
+    ListDevices,
+    /// 移除某个设备的远端数据（清单与设备信息），不能是本机；需 `confirm: true`。
+    RemoveDevice,
+    /// 改本机设备号：`{id}`。
+    RenameDevice,
+    /// 改本机所在组的组名：`{name}`。
+    SetGroupName,
+    /// 加入设备组：`{group, mode: "theirs" | "mine"}`，theirs 用组的设置覆盖本机。
+    JoinGroup,
+    /// 退出当前组，以本机设置新建单机组：`{name?}`。
+    LeaveGroup,
+    /// 认领已有设备（沿用它的号与组，用组的设置覆盖本机）：`{dev}`。
+    ClaimDevice,
+    /// 加入同步后确认身份：以当前设备号新建单机组。
+    ConfirmIdentity,
+    /// 清除已移除设备留在远端的学习数据：`{device}`，须不在名册里。
+    PurgeDevice,
+    /// 立即重算远端空间占用（后台进行，结果见 [`Status::usage`]）；官方同步直接取服务端用量。
+    RefreshUsage,
+    /// 导出配置文本：`{passphrase?}`（非空时至少 8 个字符），回 `{link, encrypted}`。须已配置存储、
+    /// 存有密码且同步密钥已在当前存储核对通过。
+    ExportLink,
+    /// 导入配置文本：`{link, passphrase?}`，回 `{ok, settings}`。连上存储并核对密钥后才改本机
+    /// （设置文件由同步进程写好，宿主不论成败都重读设置文件）；之后待确认身份，同粘贴密钥。
+    ImportLink,
+    /// 只解析配置文本、不连接：`{link, passphrase?}`，回 `{encrypted, backend, skip_cert_verify}`
+    /// （`backend` 与 [`SyncSettings::backend`] 同构，不含密码与密钥），导入前给用户确认。
+    /// 解析失败也是正常回执：`{error_code, error, encrypted?}`，码为 `broken` / `need_passphrase` /
+    /// `bad_passphrase` / `too_new`；能解析但过不了设置校验时为 `invalid_settings`（同时带 backend，
+    /// 地址里内嵌的账号密码遮成 `***@`）。
+    InspectLink,
+    /// 清除本机同步配置：`{confirm: true}`，回 `{ok: true}`。删掉同步设置文件、存储密码与同步密钥、
+    /// 同步状态目录（设备号、文件清单、组与身份等；学习数据基线保留），回到从未配置的样子；不动本机用户数据与远端。
+    /// 机密删不掉时什么都不删、回错误。宿主等回执超时回 [`CLEAR_UNKNOWN`]。
+    /// 同步进行中回「正在同步」、导入配置文本进行中回 [`LINK_IMPORT_BUSY`]，都不清。
+    ClearConfig,
+    /// 处理一份冲突副本：`{path, action}`，`path` 是冲突副本的用户目录相对路径（取自状态里的
+    /// `conflict_paths`），`action` 为 `keep_current`（保留当前文件、删掉副本）或 `use_copy`
+    /// （用副本内容覆盖当前文件，随后删掉副本；覆盖后的内容照常作为本机改动参与下一轮）。回 `{ok, conflicts}`。
+    ResolveConflict,
+    /// 登录清风账号（官方同步）：`{method: "browser" | "device" | "app", expect_account?}`，
+    /// 回执带这次登录的 `id`，进度与结果见 [`Status::login`]（`id` 相同的那份）。
+    LoginStart,
+    /// 安卓回跳：`{url}`，只在 `app` 方式的登录里有效。
+    LoginCallback,
+    /// 取消进行中的登录。
+    LoginCancel,
+}
+
+impl Op {
+    pub fn parse(s: &str) -> Option<Op> {
+        serde_json::from_value(Value::String(s.to_string())).ok()
+    }
+}
+
+/// core → 同步进程。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ToSync {
+    /// 启动后的第一帧。`suffix` 是变体后缀（`_dev` 等），`userdata_dir` 用户目录，`state_dir` 同步状态目录。
+    Hello {
+        suffix: String,
+        userdata_dir: String,
+        state_dir: String,
+        settings: SyncSettings,
+        /// 绿色版：默认设备号加 `-portable`。
+        #[serde(default)]
+        portable: bool,
+    },
+    /// 设置变更。
+    Settings(SyncSettings),
+    Command {
+        id: u64,
+        op: Op,
+        #[serde(default)]
+        args: Value,
+    },
+    /// 回应同步进程的 [`FromSync::Request`]。
+    Reply {
+        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    Shutdown,
+}
+
+impl ToSync {
+    pub fn reply(id: u64, r: Result<Value, String>) -> ToSync {
+        match r {
+            Ok(v) => ToSync::Reply {
+                id,
+                result: Some(v),
+                error: None,
+            },
+            Err(e) => ToSync::Reply {
+                id,
+                result: None,
+                error: Some(e),
+            },
+        }
+    }
+}
+
+/// [`Status::conflict_paths`] 的条数上限。
+pub const MAX_CONFLICT_PATHS: usize = 50;
+
+/// 同步进程上报的状态。不带文件内容或路径以外的数据。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Status {
+    /// `idle` / `syncing` / `error` / `disabled` 等，由同步进程定义，core 原样转述。
+    pub phase: String,
+    /// 上次成功同步的 Unix 秒。
+    pub last_ok: Option<i64>,
+    pub last_error: Option<String>,
+    pub pending: u32,
+    /// 本机相对上次同步有多少个文件改过或删了（还没同步出去）。实时模式不统计（改动很快就同步），恒为 0。
+    pub local_changes: u32,
+    pub conflicts: u32,
+    /// 当前仍在本地的冲突副本（相对用户目录，`/` 分隔），新→旧，最多 [`MAX_CONFLICT_PATHS`] 条。
+    pub conflict_paths: Vec<String>,
+    /// 本机是否已有机密（凭据与密钥）。
+    pub has_secret: bool,
+    /// 本机已持有同步密钥（已生成或已粘贴加入）。
+    pub joined: bool,
+    /// 本机设备号。
+    pub device: String,
+    /// 本机在名册里的显示名：设置里的设备名，为空时同步进程取的默认名（主机名 / 宿主给的设备名）。
+    pub device_name: String,
+    /// 名册里已有与本机同号的设备时（身份确认页）的建议默认项：`restore`（本机号由名字 / 主机名派生，
+    /// 同号多半是本机重装）或 `new_device`（由型号派生或随机，同号是另一台设备，不得默认顶替）。
+    pub same_id_default: String,
+    /// 本机所在设备组号。
+    pub group: String,
+    pub group_name: String,
+    /// 已加入同步库但尚未确认身份（恢复设备 / 加入组 / 新建独立组），确认前不同步。
+    pub needs_identity: bool,
+    /// 已结束的轮次数，每轮结束 +1（成败都算）。
+    pub round: u64,
+    /// 最近一轮的结果。
+    pub last_round: Option<RoundStats>,
+    /// 已移除（不在名册里）但远端仍有学习数据的设备号。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removed_with_data: Vec<String>,
+    /// 远端空间占用的缓存；从未统计过（或换了同步库）为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// 正在统计空间占用。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub usage_busy: bool,
+    /// 最近一次统计失败的原因；成功后清空。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_error: Option<String>,
+    /// 官方同步的账号状态；存储不是官方同步或还没取到时为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub official: Option<OfficialStatus>,
+    /// 进行中或刚结束的登录。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub login: Option<LoginStatus>,
+}
+
+/// 官方同步的账号状态（服务端口径），时间均为 Unix 秒。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OfficialStatus {
+    /// 打码邮箱。
+    pub account: String,
+    pub used: u64,
+    pub quota: u64,
+    /// `active` / `read_only` / `purged` / `none`。
+    pub state: String,
+    pub expires_at: Option<i64>,
+    pub purge_at: Option<i64>,
+    /// 账号管理页（续费、扩容）。
+    pub manage_url: String,
+    /// 取到这份状态的时间。
+    pub checked_at: i64,
+}
+
+/// 登录进度。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LoginStatus {
+    /// 这次登录的编号，与 `login_start` 回执的 `id` 相同；界面只认与自己发起的那次相同的状态。
+    pub id: u64,
+    /// `waiting` / `ok` / `error`。
+    pub state: String,
+    /// `browser` / `device` / `app`。
+    pub method: String,
+    /// 浏览器方式的授权页。
+    pub url: String,
+    /// 设备码方式要用户输入的码与输入页。
+    pub user_code: String,
+    pub verification_uri: String,
+    /// 本次登录的截止时间（Unix 秒）。
+    pub expires_at: i64,
+    /// 登录成功的账号。
+    pub account_id: String,
+    pub account: String,
+    pub error: String,
+}
+
+/// [`status_view`] 里由宿主判定的字段：同步是否装了、开了、进程是否在跑、对外的阶段与错误。
+pub struct StatusHost<'a> {
+    pub installed: bool,
+    pub enabled: bool,
+    pub running: bool,
+    pub phase: &'a str,
+    pub last_error: Option<&'a str>,
+}
+
+/// 设置页的 `sync.status` 视图，桌面 RPC 与手机门面共用。可选字段的省略规则与 [`Status`] 的序列化一致。
+pub fn status_view(st: &Status, host: &StatusHost) -> Value {
+    let mut v = serde_json::json!({
+        "installed": host.installed,
+        "enabled": host.enabled,
+        "running": host.running,
+        "phase": host.phase,
+        "last_ok": st.last_ok,
+        "last_error": host.last_error,
+        "pending": st.pending,
+        "conflicts": st.conflicts,
+        "conflict_paths": st.conflict_paths,
+        "has_secret": st.has_secret,
+        "joined": st.joined,
+        "device": st.device,
+        "device_name": st.device_name,
+        "same_id_default": st.same_id_default,
+        "group": st.group,
+        "group_name": st.group_name,
+        "needs_identity": st.needs_identity,
+    });
+    if st.local_changes > 0 {
+        v["local_changes"] = serde_json::json!(st.local_changes);
+    }
+    if !st.removed_with_data.is_empty() {
+        v["removed_with_data"] = serde_json::json!(st.removed_with_data);
+    }
+    if let Some(u) = &st.usage {
+        v["usage"] = serde_json::json!(u);
+    }
+    if st.usage_busy {
+        v["usage_busy"] = Value::Bool(true);
+    }
+    if let Some(e) = &st.usage_error {
+        v["usage_error"] = serde_json::json!(e);
+    }
+    if let Some(o) = &st.official {
+        v["official"] = serde_json::json!(o);
+    }
+    if let Some(l) = &st.login {
+        v["login"] = serde_json::json!(l);
+    }
+    v
+}
+
+/// 远端空间占用（设计 `docs/design/data-sync.md` §12），单位字节。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    /// 统计完成的 Unix 秒。
+    pub computed_at: i64,
+    /// 同步根之内的合计。
+    pub total: u64,
+    /// 文件数据：各设备共用、按内容去重。
+    pub blobs: u64,
+    /// 其中已不被任何设备最新两代清单引用的旧版本；有清单解不开时无法确定，为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blobs_unreferenced: Option<u64>,
+    /// 各设备的学习数据与打字统计，按设备号排序。
+    pub devices: Vec<DeviceUsage>,
+    /// 其余：`meta.json`、设备清单与设备信息，以及同步根下不认识的对象。
+    pub other: u64,
+    /// `blobs` 中仅由某资源类别引用的部分，用来看谁占空间；清单解不开时为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resources: Option<ResourceUsage>,
+    /// 服务端给出的用量与配额（WebDAV RFC 4331、官方服务的计费口径）；给不出为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderUsage>,
+}
+
+/// 远端各资源类别（主题、扩展、方案）占的字节数。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ResourceUsage {
+    pub themes: u64,
+    pub extensions: u64,
+    pub schemas: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceUsage {
+    pub id: String,
+    pub learned: u64,
+    pub stats: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderUsage {
+    /// 服务端口径的已用（WebDAV 只是同步目录的用量）。
+    pub used: u64,
+    /// 剩余可用；不限量或给不出为 None。
+    pub available: Option<u64>,
+    /// 总容量；只有能给出账户配额的服务（官方同步服务）才有。
+    pub quota: Option<u64>,
+}
+
+/// 一轮同步的结果统计。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoundStats {
+    pub ok: bool,
+    pub downloaded: u32,
+    pub uploaded: u32,
+    /// 本轮产生的冲突副本数。
+    pub conflicts: u32,
+    pub error: Option<String>,
+    /// 本轮由 `SyncNow` 或大批量删除确认强制触发。
+    pub forced: bool,
+}
+
+/// 同步进程 → core。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // 逐帧收发即用即弃；只 Box 用量仍超阈值，不值得
+pub enum FromSync {
+    Status(Status),
+    Request {
+        id: u64,
+        method: String,
+        #[serde(default)]
+        params: Value,
+    },
+    /// 回应 [`ToSync::Command`]。
+    CommandReply {
+        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+}
+
+impl FromSync {
+    pub fn command_reply(id: u64, r: Result<Value, String>) -> FromSync {
+        match r {
+            Ok(v) => FromSync::CommandReply {
+                id,
+                result: Some(v),
+                error: None,
+            },
+            Err(e) => FromSync::CommandReply {
+                id,
+                result: None,
+                error: Some(e),
+            },
+        }
+    }
+}
+
+fn invalid(e: impl std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, e.to_string())
+}
+
+/// 写一帧并 flush。
+pub fn write_frame<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {
+    let payload = serde_json::to_vec(msg).map_err(invalid)?;
+    if payload.len() > MAX_FRAME {
+        return Err(invalid(format!("帧长 {} 超过上限", payload.len())));
+    }
+    let mut buf = Vec::with_capacity(4 + payload.len());
+    buf.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    buf.extend_from_slice(&payload);
+    w.write_all(&buf)?;
+    w.flush()
+}
+
+/// 读一帧。对端正常关闭（帧边界处 EOF）返回 `Ok(None)`。
+pub fn read_frame<R: Read, T: for<'de> Deserialize<'de>>(r: &mut R) -> io::Result<Option<T>> {
+    let mut len = [0u8; 4];
+    match r.read_exact(&mut len) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    let len = u32::from_be_bytes(len) as usize;
+    if len > MAX_FRAME {
+        return Err(invalid(format!("帧长 {len} 超过上限")));
+    }
+    let mut buf = vec![0u8; len];
+    r.read_exact(&mut buf)?;
+    serde_json::from_slice(&buf).map(Some).map_err(invalid)
+}
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;

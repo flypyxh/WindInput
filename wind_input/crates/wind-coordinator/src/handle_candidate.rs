@@ -27,6 +27,14 @@ const SLOW_STAGE: std::time::Duration = std::time::Duration::from_millis(15);
 /// 词库词的）已经覆盖「能进前几页」的全部候选者，再多的只是在池尾附近换位置。
 const ENGLISH_RECALL_MAX: usize = 16;
 
+/// 一次选词写下的词频的撤销信息：键 + 写之前的记录（`None` = 原本没有这一行）。
+pub(crate) struct FreqUndo {
+    pub(crate) schema: String,
+    pub(crate) code: String,
+    pub(crate) text: String,
+    pub(crate) prev: Option<FreqRecord>,
+}
+
 /// 候选词条操作（置顶 / 前移 / 后移 / 删除 / 恢复默认）的作用域快照。
 /// 由 [`Coordinator::candidate_op_scope`] 解析，菜单构建、写端、macOS 禁用位三处共用。
 pub(crate) struct CandidateOpScope {
@@ -445,6 +453,17 @@ impl Coordinator {
     /// 与 [`Self::record_selection`] 分开：快捷输入数字透镜的上屏（计算结果、日期）没有编码、
     /// 不记词频，却同样是一次上屏，历史若只挂在选词上就取不到刚算的结果。
     pub(crate) fn push_commit_history(&self, text: &str) {
+        self.push_commit_history_as(text, None);
+    }
+
+    /// 同 [`Self::push_commit_history`]，候选自带 `s2t_override`（用户明选的 1 对多变体）时，
+    /// 实际上屏形态取那个变体而不是默认转换。
+    pub(crate) fn push_commit_history_cand(&self, cand: &Candidate) {
+        self.push_commit_history_as(&cand.text, cand.s2t_override.as_deref());
+    }
+
+    /// `shown`：实际上屏形态的显式值（变体覆盖文本）；`None` 按当前简繁方向转换 `text`。
+    pub(crate) fn push_commit_history_as(&self, text: &str, shown: Option<&str>) {
         // 暂停学习也不记：经重复上屏、加词推荐会把无痕框里打的字带到别处，隐私上与落库无异。
         if text.is_empty() || self.learning_suspended() {
             return;
@@ -456,6 +475,34 @@ impl Coordinator {
         h.push_front(text.to_string());
         if h.len() > 16 {
             h.truncate(16);
+        }
+        drop(h);
+        // 两条队列同长度地推进：`recent_shown_snapshot` 靠条数对齐判断是否可信。
+        let shown = match shown {
+            Some(t) => t.to_string(),
+            None => self.history_shown_form(text),
+        };
+        let mut sh = self.recent_shown.lock().unwrap_or_else(|e| e.into_inner());
+        sh.push_front(shown);
+        if sh.len() > 16 {
+            sh.truncate(16);
+        }
+    }
+
+    /// 历史文本在屏幕上实际呈现的形态：按当前简繁方向转换一次（与上屏出口同一转换器）。
+    /// 一对多变体由调用方经 `shown` 显式给出，不走这里。
+    fn history_shown_form(&self, text: &str) -> String {
+        let conv = match self
+            .conv_dir_mirror
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            1 => &self.s2t,
+            2 => &self.t2s,
+            _ => return text.to_string(),
+        };
+        match conv.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            Some(c) => c.convert(text),
+            None => text.to_string(),
         }
     }
 
@@ -481,7 +528,10 @@ impl Coordinator {
     /// 英文方案的头部候选（原文 / 大小写变形）按对应词库词记（同 `english_head_dict_word`），
     /// 否则 `(translation, Translation)` 是读端永远查不中的键；找不到词库词的只记上屏历史。
     /// 调用方传入的 `code` 对头部候选就是小写输入缓冲。输入统计由各出口自己记，不经本函数。
-    pub(crate) fn record_selection_cand(&self, code: &str, cand: &Candidate) {
+    ///
+    /// 返回本次实际写入的词频（供「取消输入」撤销，见 [`Self::undo_unfinished_learning`]）；
+    /// 绝大多数调用方不关心，忽略即可。
+    pub(crate) fn record_selection_cand(&self, code: &str, cand: &Candidate) -> Vec<FreqUndo> {
         if self.engine_mgr.active_is_english()
             && crate::english_candidates::is_english_head_candidate(cand, code)
         {
@@ -490,20 +540,26 @@ impl Coordinator {
                 let freq_code = self.freq_code(code, &word);
                 return self.record_selection_cand_in(None, &freq_code, &word);
             }
-            self.push_commit_history(&cand.text);
+            self.push_commit_history_cand(cand);
             // 头部候选找不到词库词：英文自动造词的信号。`english_head_dict_word` 在不记词频时
             // 恒 None，所以「是不是词库词」由 `learn_english_raw` 自己再问一遍引擎。
             self.learn_english_raw(&active, &cand.text);
-            return;
+            return Vec::new();
         }
         // 码表自动造词：登记这个字是用哪条码打出来的。主输入路的选词 / 顶屏出口都经过这里。
         self.note_draft_code_hint(cand, code);
-        self.record_selection_cand_in(None, code, cand);
+        let mut undo = self.record_selection_cand_in(None, code, cand);
         // 混入别的方案的英文候选，词频另记一份进英文桶（与英文方案、临英同一记频口），
         // 在哪儿选过三处都受益。上面按主方案的记账照旧，主方案读端靠它排序。
         if cand.source == CandidateSource::English && !self.engine_mgr.active_is_english() {
-            self.record_freq_only(Some(ENGLISH_SCHEMA), code, cand.freq_text(), cand.source);
+            undo.extend(self.record_freq_only(
+                Some(ENGLISH_SCHEMA),
+                code,
+                cand.freq_text(),
+                cand.source,
+            ));
         }
+        undo
     }
 
     /// 列表里与输入同码的英文完整单词有没有被选用过（拼音首选让英文的「选过即免」）。
@@ -552,20 +608,21 @@ impl Coordinator {
         schema_override: Option<&str>,
         code: &str,
         cand: &Candidate,
-    ) {
+    ) -> Vec<FreqUndo> {
         if cand.is_emoji_suggestion {
             // 只跳词频，历史照记。
-            self.push_commit_history(&cand.text);
-            return;
+            self.push_commit_history_cand(cand);
+            return Vec::new();
         }
         // 词频记投影前的词库原文、历史记实际上屏的形态，理由见 `record_selection_cased_in`。
-        self.record_selection_cased_in(
+        self.record_selection_shown_in(
             schema_override,
             code,
             cand.freq_text(),
             &cand.text,
+            cand.s2t_override.as_deref(),
             cand.source,
-        );
+        )
     }
 
     /// 同 [`Self::record_selection`]，但可指定生效方案（特殊模式用，见
@@ -579,7 +636,7 @@ impl Coordinator {
         text: &str,
         source: CandidateSource,
     ) {
-        self.record_selection_cased_in(schema_override, code, text, text, source)
+        self.record_selection_cased_in(schema_override, code, text, text, source);
     }
 
     /// 同 [`Self::record_selection_in`]，但词频文本与历史文本分开给。
@@ -595,10 +652,32 @@ impl Coordinator {
         history_text: &str,
         source: CandidateSource,
     ) {
+        self.record_selection_shown_in(
+            schema_override,
+            code,
+            freq_text,
+            history_text,
+            None,
+            source,
+        );
+    }
+
+    /// 同 [`Self::record_selection_cased_in`]，另带实际上屏形态（1 对多变体候选的覆盖文本）。
+    pub(crate) fn record_selection_shown_in(
+        &self,
+        schema_override: Option<&str>,
+        code: &str,
+        freq_text: &str,
+        history_text: &str,
+        shown: Option<&str>,
+        source: CandidateSource,
+    ) -> Vec<FreqUndo> {
         // 历史先记、与词频文本空不空无关：两条通路独立。空显示标签的 `$CC` 纯文本命令就是
         // `freq_text` 空而上屏文本非空的例子。
-        self.push_commit_history(history_text);
-        self.record_freq_only(schema_override, code, freq_text, source);
+        self.push_commit_history_as(history_text, shown);
+        self.record_freq_only(schema_override, code, freq_text, source)
+            .into_iter()
+            .collect()
     }
 
     /// [`Self::record_selection_cased_in`] 的词频半边（不记上屏历史）：一次上屏要记进两个
@@ -609,13 +688,13 @@ impl Coordinator {
         code: &str,
         text: &str,
         source: CandidateSource,
-    ) {
+    ) -> Option<FreqUndo> {
         // 暂停学习：一切选词记账（主路、临拼、快捷输入、特殊模式、英文头部候选）都汇到这里。
         if text.is_empty() || self.learning_suspended() {
-            return;
+            return None;
         }
         if source == CandidateSource::Phrase {
-            return;
+            return None;
         }
         if let Some(store) = &self.store {
             let owner = schema_override
@@ -625,21 +704,68 @@ impl Coordinator {
             // 见 `FreqSettings::records`。
             let settings = self.engine_mgr.freq_settings_for(&owner);
             if !settings.records() {
-                return;
+                return None;
             }
             // 排除区块（`schema.frequency.exclude_blocks`）：这类候选不学词频。必须在
             // `push_commit_history` 之后（重复上屏的数据源），统计 `record_commit` 也不受影响。
             // 读端 `apply_freq_rerank_in` 调同一个 `excluded_from_freq`，两端必须同时跳过。
             if settings.excluded_from_freq(text) {
-                return;
+                return None;
             }
             // 归属 id：非混输折叠自身/拼音；混输按候选来源分流，无法归因则跳过本次记频。
-            let Some(schema) = self.engine_mgr.write_data_schema_id(&owner, source) else {
-                return;
-            };
+            let schema = self.engine_mgr.write_data_schema_id(&owner, source)?;
+            let prev = store.get_freq(&schema, code, text).ok().flatten();
             if let Err(e) = store.record_freq(&schema, code, text) {
                 warn!("record_freq failed: {}", e);
+                return None;
             }
+            return Some(FreqUndo {
+                schema,
+                code: code.to_string(),
+                text: text.to_string(),
+                prev,
+            });
+        }
+        None
+    }
+
+    /// 取消输入（Esc）时撤销本会话里「分步选字」已记下、但尚未落到宿主的学习：词频回到选字前
+    /// 的值、上屏历史（重复上屏的数据源）回到会话开始时。已转换前缀只在组合区里，从没上屏。
+    ///
+    /// 只撤词频与历史；输入统计、自动造词（整串提交时才发生，取消时本就没写）不在此列。
+    /// 必须在 `reset_pinyin_composition` 之前调用（它会清掉这些记录）。
+    pub(crate) fn undo_unfinished_learning(&self, state: &mut State) {
+        let undo = std::mem::take(&mut state.pending_freq_undo);
+        let snapshot = state.history_snapshot.take();
+        // 防陈旧：没有已转换段说明这些记录属于已结束的会话。
+        if state.committed_segs.is_empty() {
+            return;
+        }
+        if let Some(store) = &self.store {
+            for u in undo.into_iter().rev() {
+                if let Err(e) = store.delete_freq(&u.schema, &u.code, &u.text) {
+                    warn!("undo freq failed: {}", e);
+                    continue;
+                }
+                if let Some(p) = u.prev {
+                    let row = wind_store::wdict::FreqIo {
+                        code: u.code,
+                        text: u.text,
+                        count: p.count,
+                        last_used: p.last_used,
+                    };
+                    if let Err(e) = store.import_freq_rows(&u.schema, &[row]) {
+                        warn!("restore freq failed: {}", e);
+                    }
+                }
+            }
+        }
+        if let Some((commits, shown)) = snapshot {
+            *self
+                .recent_commits
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = commits;
+            *self.recent_shown.lock().unwrap_or_else(|e| e.into_inner()) = shown;
         }
     }
 
@@ -775,6 +901,13 @@ impl Coordinator {
         // 分隔符、前缀补全下都与击键不同）；码表用输入码（候选 code 是词条全码，拿它当键会让
         // `d`/`de`/`def` 码位互相串扰）。写端各调用点同样经 `freq_code`，两侧必须同口径。
         // 收齐键后一次事务批量查（见 `get_freq_batch`），避免每候选一次读事务。
+        //
+        // 例外：九宫格下整串读不通、列表里没有吃满整串的候选（`99999999` 的分步简拼）。这时分段
+        // 候选就是全部，各按自己的码（`9999`）查历史；比较器先按消费长度分层，提升只发生在同长度
+        // 的候选之间，不会越级。
+        let consumes_all_of =
+            |c: &Candidate| c.consumed_length == 0 || c.consumed_length >= input_len;
+        let step_only = self.keypad_active() && !candidates.iter().any(consumes_all_of);
         let mut probe: Vec<(String, String, String)> = Vec::new();
         // 词频按 `freq_text()` 查（与写端同键），重排纯函数按候选 `text` 认记录，故另收一份 `text`。
         // 两者只在模板展开 / 大小写投影过的候选上不同。
@@ -788,8 +921,7 @@ impl Coordinator {
             if settings.excluded_from_freq(c.freq_text()) {
                 continue;
             }
-            let consumes_all = c.consumed_length == 0 || c.consumed_length >= input_len;
-            if !consumes_all {
+            if !step_only && !consumes_all_of(c) {
                 continue;
             }
             // 混输按候选来源读子方案键空间（无法归因跳过）；非混输用统一 schema。
@@ -1101,7 +1233,8 @@ impl Coordinator {
             return raw;
         }
         let now = chrono::Local::now();
-        let recent = self.recent_commits_snapshot();
+        // 标签里的 `last()` 显示用户看到的上屏形态，与执行时取的值一致。
+        let recent = self.recent_shown_snapshot();
         // 走 _cached：本闭包在每次按键的候选构建期求值，不能卡按键线程（阻塞版打不开剪贴板时会
         // sleep 重试）。真正执行动作时另用非缓存版取值。
         let clip = |_n: i64| -> String { self.host_services().clipboard_get_text_cached() };
@@ -1383,7 +1516,7 @@ impl Coordinator {
         // 求值为空或出错的条目被 `lookup` 整条丢弃，照那个判据会把切分候选也删掉，候选窗全空。
         let mut exact_phrase_shown = false;
         if wildcard_pattern.is_none() && !phrases.is_empty() && !phrase_scope.is_closed() {
-            let recent = self.recent_commits_snapshot();
+            let recent = self.recent_shown_snapshot();
             // 精确码命令 display 含 {clip()} 时按需读取；非 Windows 返回空。走 _cached：这里每次按键
             // 都经过、只为拼 display 标签，不能用会 sleep 重试的阻塞版。
             let clip = |_n: i64| -> String {
@@ -1458,9 +1591,10 @@ impl Coordinator {
             // 这里只承载引擎差异：码表用 is_exact_code 分档、拼音用 is_prefix 分层。
             let codetable_mode = self.engine_mgr.is_codetable();
             let exact_only = codetable_mode && ct.single_code_input;
-            // 空码补全的短语侧取数闸门：此处 `candidates.is_empty()` 已是「码表候选 + 精确短语」之和
-            // （码表引擎不再抢先塞补全候选），判得准。不设码长闸门，与引擎侧 `completion_hints` 同口径。
-            let complete_fallback = exact_only && ct.single_code_complete && candidates.is_empty();
+            // 空码补全的短语侧取数闸门：与引擎侧 `completion_hints` 同口径，不设码长闸门，也不看此刻
+            // 列表空不空——检索范围等过滤在后面才做，此刻有候选不等于终判有候选。采不采纳在
+            // 「空码补全收口」按最终列表裁决。
+            let complete_fallback = exact_only && ct.single_code_complete;
             // `input.phrase.prefix_match` 关闭前缀列举，只留精确码短语。空码补全兜底不受它管。
             let prefix_match = self.rt().config.input.phrase.prefix_match;
             let prefix_hits = if (prefix_match && !exact_only) || complete_fallback {
@@ -1756,7 +1890,7 @@ impl Coordinator {
         // 配置与临英各自独立，产出共用 crate::english_candidates。
         if self.engine_mgr.active_is_english() {
             let (raw_mode, want_variants, follow_case) = {
-                let en = &self.rt().config.schema.english;
+                let en = self.engine_mgr.english_settings();
                 (en.raw_candidate, en.case_variants, en.case_follow_input)
             };
             // 取影子串而不是 `input_buffer`（恒为全小写），否则大小写传不进来，且毫无报错。
@@ -1777,7 +1911,7 @@ impl Coordinator {
             // `InDict` 档的判据必须在投影之后求值：投影后 `hell` 才与所打的 `Hell` 字面相同，否则
             // 同一档会随另一个开关给出不同答案。词组分词生效时 `Always` 降级成 `InDict`
             // （见 `raw_mode_under_phrase_seg`）：含分词符的串是查询语法，但 `o'clock` 这类词库词不能误伤。
-            let phrase_active = self.rt().config.schema.english.phrase_seg
+            let phrase_active = self.engine_mgr.english_settings().phrase_seg
                 && raw.contains(wind_engine::english_phrase::PHRASE_SEPARATOR);
             let raw_mode =
                 crate::english_candidates::raw_mode_under_phrase_seg(raw_mode, phrase_active);
@@ -2243,16 +2377,24 @@ impl Coordinator {
     /// 拼音「中间修正」：光标挪到某个音节后面，候选只剩这个音节（及其前缀）的字，选中后上屏、
     /// 后半截留在编码栏续打（复用分步上屏）。
     ///
-    /// 默认关（[`cursor_by_syllable`]）：电脑端移光标不改候选是既有行为，这是给电脑端预备的机制，
-    /// 接入时只需调 [`set_cursor_by_syllable`]；手机端不走它，用 [`crate::leading_reading`]。
-    /// 仅限普通输入的拼音方案。
+    /// 由 `input.caret_scoped_candidates` 门控，默认关；手机端不走它，用 [`crate::leading_reading`]。
+    /// 仅限主输入路的拼音（含双拼）与混输方案，纯码表恒为 `None`；覆盖层各有自己的刷新函数。
     fn query_cut(&self, state: &State) -> Option<usize> {
         cut_position(
-            cursor_by_syllable(),
+            self.rt().config.input.caret_scoped_candidates,
             &state.input_buffer,
             state.input_cursor_pos,
-            Self::overlay_caret_parts(state).is_none() && self.engine_mgr.is_pinyin(),
+            Self::overlay_caret_parts(state).is_none() && self.caret_scoped_engine(),
         )
+    }
+
+    /// 光标限定查询认的主方案：拼音（含双拼）与混输。
+    pub(crate) fn caret_scoped_engine(&self) -> bool {
+        self.engine_mgr.is_pinyin()
+            || matches!(
+                self.engine_mgr.current_engine_type(),
+                Some(wind_engine::EngineType::Mixed)
+            )
     }
 
     /// [`Self::build_candidates`] 的光标感知入口：光标在编码中间时只查光标前那一段。
@@ -2266,10 +2408,11 @@ impl Coordinator {
         limit: usize,
     ) -> (usize, InputOutcome) {
         // 手机端「首单元读法」：选了非默认读法时，按改写后的查询串问引擎（见 `leading_reading`）。
+        let keypad = self.keypad_active();
         if let Some(applied) = state
             .leading
             .clone()
-            .filter(|a| a.buffer == state.input_buffer)
+            .filter(|a| a.covers(&state.input_buffer, state.committed_segs.len(), keypad))
         {
             return self.build_candidates_with_leading(state, limit, &applied);
         }
@@ -2286,7 +2429,7 @@ impl Coordinator {
         let result = self.build_candidates(state, limit);
         state.input_buffer = full;
         state.input_buffer_cased = full_cased;
-        for c in &mut state.candidates {
+        for c in state.candidates.iter_mut().chain(&mut state.sentence_pool) {
             if c.consumed_length == 0 || c.consumed_length > cut {
                 c.consumed_length = cut;
             }
@@ -2299,7 +2442,7 @@ impl Coordinator {
             // 候选自带的切分只覆盖被查询的前缀且显示时优先，不补后半截编码栏就只剩光标前那几个字母。
             let tail = tail_after_letters(&body, cut);
             if !tail.is_empty() {
-                for c in &mut state.candidates {
+                for c in state.candidates.iter_mut().chain(&mut state.sentence_pool) {
                     if let Some(own) = c.meta.preedit_split.as_deref() {
                         c.meta.preedit_split = Some(format!("{own}'{tail}").into());
                     }
@@ -2665,7 +2808,7 @@ impl Coordinator {
         if key_code != wind_keys::keymap::VK_QUOTE {
             return false;
         }
-        if !self.rt().config.schema.english.phrase_seg {
+        if !self.engine_mgr.english_settings().phrase_seg {
             return false;
         }
         // 只在英文引擎下夺取：那个开关属于英文方案的作用域，其余方案 `'` 维持选词键身份。
@@ -2979,7 +3122,7 @@ impl Coordinator {
     /// 调用方继续分派。
     ///
     /// Delete 不在此处：各模式「删空缓冲」的收尾不同（退出模式 / 回退已转换段），故与各自的
-    /// Backspace 臂合并处理。光标移动不重算候选（光标不参与引擎查询），只重发 caret。
+    /// Backspace 臂合并处理。光标移动默认不重算候选，只重发 caret（临拼在开关打开时例外）。
     pub(crate) fn overlay_cursor_key(
         &self,
         state: &mut State,
@@ -3021,9 +3164,15 @@ impl Coordinator {
         if !moved {
             return Some(KeyAction::Consumed);
         }
+        // 默认不重算候选（光标不参与引擎查询）；`caret_scoped_candidates` 开着时，临拼要按光标前缀重查。
+        if self.rt().config.input.caret_scoped_candidates
+            && matches!(state.active, Some(ModeKind::TempPinyin))
+        {
+            self.update_temp_pinyin_candidates(state);
+        }
         let text = state.preedit.clone();
         let caret_pos = self.overlay_caret(state);
-        // 不重算候选，但仍须刷新 UI：自绘编码栏要据新 caret 重画插入符。
+        // 仍须刷新 UI：自绘编码栏要据新 caret 重画插入符。
         self.notify_ui_update(state);
         Some(KeyAction::UpdateComposition { caret_pos, text })
     }
@@ -3216,7 +3365,7 @@ impl Coordinator {
         // 满码 / 唯一候选自动上屏不经选词，这里是下一词学习的断点。不能只靠顶层兜底统计去清：
         // 移动端直调 `handle_key_event`，不走那道兜底。
         self.note_word_boundary();
-        self.record_selection_cased_in(None, freq_code, freq_text, text, source);
+        self.record_selection_shown_in(None, freq_code, freq_text, text, s2t_override, source);
         let mut out = match s2t_override {
             Some(t) => t.to_string(),
             None => self.maybe_convert(state, text),
@@ -3376,7 +3525,7 @@ impl Coordinator {
         if in_temp_english {
             return self.rt().config.input.temp_english.commit_space;
         }
-        self.engine_mgr.active_is_english() && self.rt().config.schema.english.commit_space
+        self.engine_mgr.active_is_english() && self.engine_mgr.english_settings().commit_space
     }
 
     /// 英文候选上屏后是否补一个空格：方案口径之上，再要求「这条候选算英文内容」。
@@ -3564,7 +3713,26 @@ impl Coordinator {
         // 词频记账走 `freq_code`（码表按输入码，拼音/英文按候选码，分段时为前缀码）；
         // 上面的 `code` 仍供 `record_commit` 统计码长使用。
         if !from_assoc {
-            self.record_selection_cand(&self.main_freq_code(&state.input_buffer, cand), cand);
+            // 分步选字（partial）只进组合区、没有上屏：词频与历史记下撤销信息，Esc 取消时回滚。
+            // 没有已转换段 = 新会话的第一次分步选字，丢掉可能陈旧的旧记录。
+            if partial && state.committed_segs.is_empty() {
+                state.pending_freq_undo.clear();
+                state.history_snapshot = Some((
+                    self.recent_commits
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone(),
+                    self.recent_shown
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone(),
+                ));
+            }
+            let undo =
+                self.record_selection_cand(&self.main_freq_code(&state.input_buffer, cand), cand);
+            if partial {
+                state.pending_freq_undo.extend(undo);
+            }
         }
         // 下一词学习的上文：`record_commit` 一律清上文，选词是唯一接得上的出口，故先取出来；
         // 分步选的前段放回去，整体上屏交给 `learn_next_word`。
@@ -3719,10 +3887,11 @@ impl Coordinator {
     /// 数字键超出当前页候选范围时的处理（对齐 Go handleOverflowNumberKey）。
     /// 依 `keys.overflow.number_key`：ignore 吞键 / commit 上屏高亮候选 /
     /// commit_and_input 上屏高亮候选并追加数字字符 / clear_and_input 清空输入并上屏数字。
-    /// 无候选或无有效高亮时一律吞键；联想态例外，见函数体。
+    /// 无有效高亮时吞键；联想态例外，见函数体。无候选但编码缓冲非空（空码）时没有候选可顶，
+    /// 「上屏」类取值改上屏原码，口径同回车，见 [`Self::overflow_number_key_on_empty_code`]。
     pub(crate) fn handle_overflow_number_key(&self, state: &mut State, num: usize) -> KeyAction {
         if state.candidates.is_empty() {
-            return KeyAction::Consumed;
+            return self.overflow_number_key_on_empty_code(state, num);
         }
         // 联想态：没有「码」可言，`0` / 超出联想条数的数字键就是用户要打的数字。收掉联想、只出该
         // 数字，不看 `keys.overflow.number_key`（`commit` 会把猜的首项一并上屏，`ignore` 会吞键）。
@@ -3751,16 +3920,43 @@ impl Coordinator {
                 Self::append_to_insert_text(act, &digit)
             }
             // 清空输入并上屏该数字：已打的码（含已转换前缀）与候选一并丢弃，不顶高亮候选。
-            "clear_and_input" => {
-                self.reset_pinyin_composition(state);
-                self.notify_ui_hide();
-                let digit = self.overflow_digit_text(state, num);
-                self.record_commit(&digit, 0, -1, wind_store::stats::CommitSource::Punctuation);
-                Self::commit_action(digit, true)
-            }
+            "clear_and_input" => self.clear_and_input_digit(state, num),
             // "ignore" 及未知值：吞键无效（保留组合，不上屏）
             _ => KeyAction::Consumed,
         }
+    }
+
+    /// 空码（缓冲非空、候选为空）时数字键按 `keys.overflow.number_key` 处理。
+    /// 没有候选可顶：`commit` 上屏原码（同回车）、`commit_and_input` 原码后追加数字、
+    /// `clear_and_input` 清空只出数字、`ignore` 及未知值吞键。缓冲为空（含已转换前缀的尾声）
+    /// 与联想态一律吞键，维持原行为。
+    fn overflow_number_key_on_empty_code(&self, state: &mut State, num: usize) -> KeyAction {
+        if state.input_buffer.is_empty() || state.assoc_active() {
+            return KeyAction::Consumed;
+        }
+        let behavior = self.rt().config.keys.overflow.number_key.clone();
+        match behavior.as_str() {
+            "commit" => {
+                let text = self.commit_raw_code(state);
+                Self::commit_action(text, true)
+            }
+            "commit_and_input" => {
+                let mut text = self.commit_raw_code(state);
+                text.push_str(&self.overflow_digit_text(state, num));
+                Self::commit_action(text, true)
+            }
+            "clear_and_input" => self.clear_and_input_digit(state, num),
+            _ => KeyAction::Consumed,
+        }
+    }
+
+    /// 清空输入并上屏该数字：已打的码（含已转换前缀）与候选一并丢弃。
+    fn clear_and_input_digit(&self, state: &mut State, num: usize) -> KeyAction {
+        self.reset_pinyin_composition(state);
+        self.notify_ui_hide();
+        let digit = self.overflow_digit_text(state, num);
+        self.record_commit(&digit, 0, -1, wind_store::stats::CommitSource::Punctuation);
+        Self::commit_action(digit, true)
     }
 
     /// 数字键越界时要补出的那个数字（`num` 1-based，10 = `0`）。
@@ -4006,8 +4202,15 @@ impl Coordinator {
             let chinese_mode = state.chinese_mode;
             // 记账与 `commit_top_text` 的命令顶码分支同构：来源如实传（短语），`record_selection` 据此
             // 拦掉求值文本；记账文本取 `freq_text`（显示标签），与读端、满码自动上屏同键。
-            let out =
-                self.commit_candidate(state, &text, cand.freq_text(), None, cand.source, &input);
+            let over = self.command_text_override(state, cand, &text);
+            let out = self.commit_candidate(
+                state,
+                &text,
+                cand.freq_text(),
+                over.as_deref(),
+                cand.source,
+                &input,
+            );
             self.notify_ui_hide();
             return Self::commit_action(out, chinese_mode);
         }
@@ -4107,11 +4310,12 @@ impl Coordinator {
         draft_boundary: Option<u64>,
     ) -> KeyAction {
         if !top_text.is_empty() {
-            self.record_selection_cased_in(
+            self.record_selection_shown_in(
                 None,
                 prefix,
                 freq_text.unwrap_or(&top_text),
                 &top_text,
+                s2t_override,
                 source,
             );
             // 顶码即上屏首选（pos=0），code_len=被顶出的前缀码长。
@@ -5419,27 +5623,14 @@ pub(crate) fn tail_after_letters(body: &str, letters: usize) -> String {
     String::new()
 }
 
-static CURSOR_BY_SYLLABLE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// 打开 / 关闭「拼音按音节移光标、候选只查光标前一段」。默认关；电脑端的配置项接入时调用。
-pub fn set_cursor_by_syllable(on: bool) {
-    CURSOR_BY_SYLLABLE.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-pub(crate) fn cursor_by_syllable() -> bool {
-    CURSOR_BY_SYLLABLE.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// [`Coordinator::query_cut`] 的判据（纯函数，便于测试）：只有开关打开（`cursor_by_syllable`）、
-/// 光标严格落在编码中间且在字符边界、普通拼音输入时才截断。
+/// [`Coordinator::query_cut`] 的判据：开关打开、普通拼音、光标严格在中间且位于字符边界时截断。
 pub(crate) fn cut_position(
-    mobile: bool,
+    enabled: bool,
     buffer: &str,
     cursor: usize,
     plain_pinyin: bool,
 ) -> Option<usize> {
-    (mobile
+    (enabled
         && plain_pinyin
         && cursor > 0
         && cursor < buffer.len()

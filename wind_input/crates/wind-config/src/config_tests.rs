@@ -104,6 +104,10 @@ fn grammar_migration_is_conservative() {
     assert!(!explicit_off.active(), "显式 enabled=false 不能被迁移改回");
 }
 
+fn codetable_spec(text: &str) -> crate::schema::CodeTableSpec {
+    toml::from_str(text).expect("码表方案段应能解析")
+}
+
 #[test]
 fn codetable_wildcard_folds_from_schema_and_validates_key() {
     let g = CodetableGlobal::default();
@@ -111,22 +115,19 @@ fn codetable_wildcard_folds_from_schema_and_validates_key() {
     assert_eq!(g.wildcard_key, "z");
     assert_eq!(g.wildcard_char("t"), None, "关闭时恒 None，不看键");
 
-    let spec = crate::schema::CodeTableSpec {
-        wildcard: Some(true),
-        wildcard_key: Some("?".into()),
-        ..Default::default()
-    };
-    assert_eq!(g.resolved(Some(&spec)).wildcard_char("t"), Some('?'));
+    let spec = codetable_spec("wildcard = true\nwildcard_key = \"?\"");
+    assert_eq!(g.for_scheme(&spec).0.wildcard_char("t"), Some('?'));
 
     let on = CodetableGlobal {
         wildcard: true,
         ..Default::default()
     };
     assert_eq!(
-        on.resolved(Some(&crate::schema::CodeTableSpec::default()))
+        on.for_scheme(&crate::schema::CodeTableSpec::default())
+            .0
             .wildcard_char("t"),
         Some('z'),
-        "方案没写 ⇒ 回落全局"
+        "方案没写 ⇒ 取基线"
     );
 
     for bad in ["", "ab", "中", " ", "1", "\t"] {
@@ -150,26 +151,21 @@ fn codetable_wildcard_folds_from_schema_and_validates_key() {
 fn codetable_wildcard_single_only_folds_from_schema() {
     let g = CodetableGlobal::default();
     assert!(!g.wildcard_single_only, "出厂关闭");
-    let on = crate::schema::CodeTableSpec {
-        wildcard_single_only: Some(true),
-        ..Default::default()
-    };
-    assert!(
-        g.resolved(Some(&on)).wildcard_single_only,
-        "方案写了 ⇒ 覆盖"
-    );
+    let on = codetable_spec("wildcard_single_only = true");
+    assert!(g.for_scheme(&on).0.wildcard_single_only, "方案写了 ⇒ 覆盖");
     let global_on = CodetableGlobal {
         wildcard_single_only: true,
         ..Default::default()
     };
     assert!(
         global_on
-            .resolved(Some(&crate::schema::CodeTableSpec::default()))
+            .for_scheme(&crate::schema::CodeTableSpec::default())
+            .0
             .wildcard_single_only,
-        "方案没写 ⇒ 回落全局"
+        "方案没写 ⇒ 取基线"
     );
     assert!(
-        !global_on.resolved(Some(&on)).wildcard,
+        !global_on.for_scheme(&on).0.wildcard,
         "与主开关正交：开仅单字不连带开通配"
     );
 }
@@ -3229,6 +3225,12 @@ fn grid_expand_defaults_off_and_cell_truncation_takes_the_tighter_limit() {
     assert_eq!(c.grid_rows(), 10, "可见行数夹进合法范围");
 }
 
+/// 首次翻页展开时高亮下移一行：出厂开。
+#[test]
+fn grid_expand_advance_defaults_on() {
+    assert!(Config::default().ui.candidate.grid_expand_advance);
+}
+
 #[test]
 fn comment_above_defaults_off_and_round_trips() {
     let cfg = Config::default();
@@ -3314,14 +3316,14 @@ fn pinyin_global_config_defaults() {
     let c = Config::default();
     assert!(c.schema.pinyin.use_smart_compose);
     assert_eq!(c.schema.pinyin.separator, "auto");
-    assert!(!c.schema.pinyin.fuzzy.enabled);
-    assert!(!c.schema.pinyin.fuzzy.zh_z);
-    assert!(!c.schema.pinyin.fuzzy.un_ong, "un_ong 出厂关");
-    assert!(!c.schema.pinyin.fuzzy.eng_ong, "eng_ong 出厂关");
+    assert!(!c.input.fuzzy.enabled);
+    assert!(!c.input.fuzzy.zh_z);
+    assert!(!c.input.fuzzy.un_ong, "un_ong 出厂关");
+    assert!(!c.input.fuzzy.eng_ong, "eng_ong 出厂关");
     // 单写一项只开那一项，另一项保持出厂关。
-    let c = merged_with("[schema.pinyin.fuzzy]\nun_ong = true\n");
-    assert!(c.schema.pinyin.fuzzy.un_ong);
-    assert!(!c.schema.pinyin.fuzzy.eng_ong);
+    let c = merged_with("[input.fuzzy]\nun_ong = true\n");
+    assert!(c.input.fuzzy.un_ong);
+    assert!(!c.input.fuzzy.eng_ong);
 }
 
 #[test]
@@ -3389,14 +3391,14 @@ fn auto_learn_max_word_length_default_is_consistent() {
 
 #[test]
 fn pinyin_global_merge_partial() {
-    // 仅覆盖 [schema.pinyin.fuzzy] 的 enabled 和 zh_z，其余字段应保留默认值（深合并验证）
-    let c = merged_with("[schema.pinyin.fuzzy]\nenabled = true\nzh_z = true\n");
+    // 仅覆盖 [input.fuzzy] 的 enabled 和 zh_z，其余字段应保留默认值（深合并验证）
+    let c = merged_with("[input.fuzzy]\nenabled = true\nzh_z = true\n");
     // 被覆盖字段：变为 true
-    assert!(c.schema.pinyin.fuzzy.enabled, "enabled 应被覆盖为 true");
-    assert!(c.schema.pinyin.fuzzy.zh_z, "zh_z 应被覆盖为 true");
+    assert!(c.input.fuzzy.enabled, "enabled 应被覆盖为 true");
+    assert!(c.input.fuzzy.zh_z, "zh_z 应被覆盖为 true");
     // 未覆盖的 fuzzy 字段：保留默认 false
-    assert!(!c.schema.pinyin.fuzzy.ch_c, "ch_c 未覆盖，应保留默认 false");
-    assert!(!c.schema.pinyin.fuzzy.sh_s, "sh_s 未覆盖，应保留默认 false");
+    assert!(!c.input.fuzzy.ch_c, "ch_c 未覆盖，应保留默认 false");
+    assert!(!c.input.fuzzy.sh_s, "sh_s 未覆盖，应保留默认 false");
     // 未覆盖的 pinyin 顶层字段：保留默认值
     assert!(
         c.schema.pinyin.use_smart_compose,
@@ -3603,11 +3605,15 @@ fn wubi86_schema_does_not_declare_short_code_yield() {
     };
     let schema: crate::schema::Schema =
         toml::from_str(&text).expect("wubi86.schema.toml 应能解析成 Schema");
+    let declared = schema
+        .engine
+        .codetable
+        .settings
+        .get("short_code_yield_level");
     assert!(
-        schema.engine.codetable.short_code_yield_level.is_none(),
-        "出厂方案不该自带出简让全档位（实际 {:?}）——它会让全局页那一项对五笔失效。\
+        declared.is_none(),
+        "出厂方案不该自带出简让全档位（实际 {declared:?}）。\
              理由见 docs/design/codetable-short-code-yields-full.md §6.3",
-        schema.engine.codetable.short_code_yield_level
     );
 }
 
@@ -3664,71 +3670,6 @@ fn single_char_l1_and_l2_agree() {
         PinyinGlobalConfig::default().single_char,
         "拼音侧单字输入的 L1 与 L2 默认值漂移了"
     );
-}
-
-/// 出厂方案守门：所有内置方案都不声明单字输入，一律跟随全局（判据同
-/// `wubi86_schema_does_not_declare_short_code_yield`）。
-///
-/// 「五笔常开、拼音不开」是文档与设置页引导的事，不是出厂值的事；想给 wubi86 补 `true`
-/// 之前先读 `CodeTableSpec::single_char` 的文档。本字段与引擎类型无关，故遍历全部方案；
-/// 判 `is_none()` 让补上任何取值都变红。
-#[test]
-fn factory_schemas_do_not_declare_single_char() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data/schemas");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        eprintln!(
-            "跳过 factory_schemas_do_not_declare_single_char：{} 不存在",
-            dir.display()
-        );
-        return;
-    };
-    let mut checked = 0usize;
-    for e in entries.flatten() {
-        let path = e.path();
-        if !path.to_string_lossy().ends_with(".schema.toml") {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let schema: crate::schema::Schema = match toml::from_str(&text) {
-            Ok(s) => s,
-            // 解析不了是别的测试的地盘（`read_schema` 有段级降级），本条只管字段取值。
-            Err(_) => continue,
-        };
-        assert!(
-            schema.engine.codetable.single_char.is_none(),
-            "出厂方案 {} 不该自带单字输入（实际 {:?}）——它会让全局页那一项对该方案失效。                 理由见 CodeTableSpec::single_char 的文档",
-            path.display(),
-            schema.engine.codetable.single_char
-        );
-        checked += 1;
-    }
-    // 反向保证：目录改名或后缀判据失效时，本测试不得退化成空跑而静默变绿。
-    assert!(checked >= 3, "只扫到 {checked} 个方案文件，判据多半失效了");
-}
-
-/// 出厂守门：内置拼音方案不得自带 `[engine.pinyin].separator`。
-///
-/// 理由同 `wubi86_schema_does_not_declare_short_code_yield`：方案级 `Some(_)` 恒压过全局。
-/// 这一项本就是让用户按自己的键位预算覆盖的（全拼用反引号、双拼把反引号留给辅助码）。
-#[test]
-fn builtin_pinyin_schemas_do_not_declare_separator() {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data/schemas");
-    for id in ["pinyin", "shuangpin"] {
-        let path = dir.join(format!("{id}.schema.toml"));
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            eprintln!("跳过 {id}：{} 不存在", path.display());
-            continue;
-        };
-        let schema: crate::schema::Schema =
-            toml::from_str(&text).unwrap_or_else(|e| panic!("{id}.schema.toml 应能解析: {e}"));
-        assert!(
-            schema.engine.pinyin.separator.is_none(),
-            "出厂方案 {id} 不该自带 separator（实际 {:?}）——它会让全局页那一项对该方案失效",
-            schema.engine.pinyin.separator
-        );
-    }
 }
 
 /// 取值守门：空码时按标点出厂即丢弃废码，而同族的回车/空格仍是 `commit`。
@@ -3845,4 +3786,90 @@ fn rare_char_bound_action_parses() {
     assert_eq!(BoundAction::parse("rare_charx"), BoundAction::None);
     assert_eq!(BoundAction::parse("rare"), BoundAction::None);
     assert_eq!(BoundAction::parse(""), BoundAction::None);
+}
+
+#[test]
+fn take_legacy_type_settings_strips_four_sections_but_keeps_fuzzy() {
+    let mut layer: toml::Value = toml::from_str(
+        "[schema]\nactive = \"wubi86\"\n\
+         [schema.codetable]\nwildcard = true\n[schema.codetable.frequency]\nenabled = true\n\
+         [schema.pinyin]\nsentence_count = 2\n[schema.pinyin.fuzzy]\nenabled = true\n\
+         [schema.mix]\nenable_english = true\n[schema.english]\ncommit_space = true\n\
+         [schema.quick_input]\ndecimal_places = 2\n",
+    )
+    .unwrap();
+    let taken = take_legacy_type_settings(&mut layer);
+    assert_eq!(
+        taken.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["codetable", "english", "mix", "pinyin"]
+    );
+    assert_eq!(
+        taken["codetable"]["frequency"]["enabled"].as_bool(),
+        Some(true)
+    );
+    assert!(taken["pinyin"].get("fuzzy").is_none());
+    let schema = layer.get("schema").unwrap();
+    assert_eq!(schema["active"].as_str(), Some("wubi86"));
+    assert_eq!(schema["pinyin"]["fuzzy"]["enabled"].as_bool(), Some(true));
+    assert_eq!(
+        schema["quick_input"]["decimal_places"].as_integer(),
+        Some(2)
+    );
+    for gone in ["codetable", "mix", "english"] {
+        assert!(schema.get(gone).is_none(), "{gone}");
+    }
+    assert!(schema["pinyin"].get("sentence_count").is_none());
+    // 第二次没有可摘的。
+    assert!(take_legacy_type_settings(&mut layer).is_empty());
+}
+
+#[test]
+fn take_legacy_type_settings_with_only_fuzzy_takes_nothing() {
+    let mut layer: toml::Value = toml::from_str("[schema.pinyin.fuzzy]\nenabled = true\n").unwrap();
+    assert!(take_legacy_type_settings(&mut layer).is_empty());
+    assert_eq!(
+        layer["schema"]["pinyin"]["fuzzy"]["enabled"].as_bool(),
+        Some(true)
+    );
+}
+
+#[test]
+fn migrate_fuzzy_moves_old_section_without_overriding_new_keys() {
+    let mut layer: toml::Value = toml::from_str(
+        "[schema.pinyin]\nsentence_count = 2\n[schema.pinyin.fuzzy]\nenabled = true\nzh_z = true\n\
+         [input.fuzzy]\nzh_z = false\n",
+    )
+    .unwrap();
+    Config::migrate_fuzzy_value(&mut layer);
+    assert_eq!(layer["input"]["fuzzy"]["enabled"].as_bool(), Some(true));
+    assert_eq!(
+        layer["input"]["fuzzy"]["zh_z"].as_bool(),
+        Some(false),
+        "新键已写的不覆盖"
+    );
+    assert!(layer["schema"]["pinyin"].get("fuzzy").is_none());
+    assert_eq!(
+        layer["schema"]["pinyin"]["sentence_count"].as_integer(),
+        Some(2)
+    );
+    // 没有旧段时不动。
+    let before = layer.clone();
+    Config::migrate_fuzzy_value(&mut layer);
+    assert_eq!(layer, before);
+}
+
+#[test]
+fn fuzzy_rides_into_engine_config_and_survives_scheme_fold() {
+    let mut cfg = Config::default();
+    cfg.input.fuzzy.enabled = true;
+    cfg.input.fuzzy.ch_c = true;
+    let base = cfg.pinyin_effective(ConfigOverlay::Base);
+    assert!(base.fuzzy.enabled && base.fuzzy.ch_c);
+    let spec: crate::schema::Schema = crate::schema::Schema::from_toml_value(
+        toml::from_str("[engine.pinyin]\nsentence_count = 3\n").unwrap(),
+    )
+    .unwrap();
+    let (folded, _) = base.for_scheme(&spec.engine.pinyin);
+    assert_eq!(folded.sentence_count, 3);
+    assert!(folded.fuzzy.enabled && folded.fuzzy.ch_c);
 }

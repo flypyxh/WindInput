@@ -27,6 +27,137 @@
 
 ---
 
+## 2026-11-28 · 空码时入缓冲符号（出厂 `-`）也进编码栏（0.134）
+- 范围：所有方案；以五笔等码表方案最明显。
+- 变化：五笔打 `qqqx`（4 码无候选）再按 `-`。前：`-` 不进编码栏，被「空码时标点键功能」
+  （`punct_on_empty_behavior`，如「清空编码」）当废码处理 → 后：编码栏变成 `qqqx-`，不再被清空；
+  `input.buffer_symbol_chars` 里配的其它符号（如 `,` `.`）同理。有候选、未翻页时本就进缓冲，不变。
+- 触发条件：出厂即生效（出厂 `buffer_symbol_chars` 为 `-`）。翻过页之后 `-` 仍是翻页键，不受影响；
+  与翻页键 / 选词键等另有身份的键仍按原规则让位。
+- 回退旧行为：`input.buffer_symbol_chars` 设为空。
+- 钉住的测试：`wind-coordinator/tests/buffer_symbol_chars.rs`（`wubi_empty_code_*`、
+  `takes_over_when_there_are_no_candidates`、`paged_then_retyped_into_empty_code_minus_enters_buffer`）
+- 来源：GH#390
+
+## 2026-11-28 · 拼音分步选字后 Esc 取消，不再保留这几个字的词频（0.134）
+- 范围：拼音（含双拼）主输入路径；临拼 / 快捷输入 / 混输各自的分步选字不在此列。
+- 变化：输入 `nihao` 先选「你」（留在组合区）再 Esc 取消。前：「你」的词频已 +1，单打 `ni` 时「你」被顶前，
+  重复上屏的历史里也有它 → 后：词频回到选字前的值、上屏历史回到会话开始时。分步选完整串上屏照常学习；
+  输入统计与撤销无关，仍按选字当下记一次。
+- 触发条件：出厂即生效（需开着拼音自动调频才有词频可撤）。
+- 回退旧行为：无（设计变更）。
+- 钉住的测试：`wind-coordinator/src/handle_candidate_esc_undo_tests.rs`
+- 来源：GH#377
+
+## 2026-11-28 · 空码时数字键按「候选无效按键 → 数字键无效时」处理；Shift+数字可入编码缓冲（0.134）
+- 范围：所有方案的主输入路径（拼音 / 码表 / 英文 / 混输）。
+- 变化：
+  - 空码（编码缓冲非空、一个候选都没有，如拼音 `v`）按数字键：前：不论配置一律吞键 → 后：
+    `commit` 上屏原码（`v`，口径同回车）、`commit_and_input` 上屏原码并追加数字（`v5`）、
+    `clear_and_input` 清空编码只出数字（`5`）、`ignore` 仍吞键。有候选时的溢出行为不变；
+    缓冲为空、联想态仍吞键 / 走联想口径不变。
+  - `input.buffer_symbol_chars` 含 `#` `!` `@` 等 Shift+数字符号时：前：`c` + Shift+3 被当数字选词键让位，
+    上屏首选 +`#` → 后：`#` 进缓冲，组合区为 `c#`。无 Shift 的数字键仍选词。
+- 触发条件：第一条需 `keys.overflow.number_key` 非 ignore（出厂 ignore，出厂用户无感）；
+  第二条需把对应符号配进 `input.buffer_symbol_chars`（出厂仅 `-`）。
+- 回退旧行为：第一条 `keys.overflow.number_key = ignore`；第二条从 `buffer_symbol_chars` 去掉该符号。
+- 钉住的测试：`wind-coordinator/tests/overflow_number_empty_code.rs`；
+  `wind-coordinator/tests/buffer_symbol_chars.rs::shift_digit_enters_buffer_when_configured` 等。
+- 来源：GH#402。
+
+## 2026-11-28 · 两字母简拼召回不再只取前 64 个码（0.134）
+- 变化：全拼下只打两个声母（`zd`）：前：键下只取权重最高的 64 个码，低频词（「震荡」，权重排第 69）
+  召回就丢了，翻页也找不到 → 后：键下码全部召回（上限 512），「震荡」排在高频词之后可翻到。
+  三字母及以上的简拼键、前缀回退的取码上限不变。
+- 触发条件：出厂即生效（`schema.pinyin.abbrev` 开着，出厂开）。
+- 回退旧行为：无（设计变更）。
+- 钉住的测试：`wind-engine/tests/pinyin_abbrev_two_letter_window.rs::low_frequency_word_under_two_letter_abbrev_is_recalled`。
+- 来源：GH#401。
+
+## 2026-11-28 · 全拼 n/l 后的 `ue` 同时按 üe 与 `u|e` 两种读法出候选（0.134）
+- 范围：全拼（含混输里的拼音段）；双拼不受影响（`v` 是布局键）。
+- 变化：前：`lue`/`nue` 一律改写成 `lve`/`nve`，只有 üe 一条路——`lue` 无「路额」、`puluezi` 无 lu'e 读法的整句、
+  `luer` 首选「驴儿」（读成 `lv'er`，「鲁尔」出不来）、`nuerhachi` 出「女儿哈吃」、`ailuen` 出「爱侣嗯」。
+  后：改写保留，另对保留 `ue` 的击键串补跑一遍并入候选，两种读法按 step 2 首位整句的路径总分比先后：
+  `lue` 首选仍「略」、`nue` 仍「虐」，「路额」「怒额」作备选；`luer` →「鲁尔」居首（编码栏 `lu'er`）、
+  「驴儿」仍在；`nuer` 首选仍「女儿」，「努尔」可选；`nuerhachi` →「努尔哈赤」；`ailuen` →「艾露恩」。
+  战略任务 / 虐女 等 üe 的词不变。手打 `v`（`lver`、`nver`）或 `'`（`lu'e`）是明确读法，不补跑。
+- 触发条件：出厂即生效；输入里有 n/l 后接 `ue` 才多跑一遍（至多 3 处逐一组合，更多处只跑全保留与各保留一处）。
+- 回退旧行为：无（设计变更）。
+- 加词：码 `lue` 按词的读音落库——「卤鹅」落 `lue`（`lu|e`）、「略」落 `lve`；此前一律落 `lve`。设计与局限见 `docs/design/pinyin-ue-ambiguity.md`。
+- 钉住的测试：`wind-coordinator/tests/user_words_api.rs::add_ue_code_picks_reading_by_word`、`wind-engine/tests/pinyin_ue_alias.rs`（真实词库）、`pinyin/mod_tests.rs::umlaut_ue_ambiguity_recalls_both_readings`、
+  `pinyin/spelling_tests.rs::keeping_selects_ue_occurrences_by_order`。
+- 来源：GH#406。
+
+## 2026-12-01 · 绑定的取消键 / 清码键在展开态直接放弃输入（0.135）
+- 变化：候选展开后，用户绑到 `cancel` / `clear` 的键（如 Tab 清码）：前：先收起展开、再按一次才清码，与 Esc 一样两段 → 后：一键直接放弃输入。Esc 仍是两段式（先收起、再取消）。
+- 触发条件：`ui.candidate.grid_expand` 开启且已展开；键绑在会话动作 `cancel` / `clear` 上。
+- 回退旧行为：无。想要两段式用 Esc。
+- 钉住的测试：`wind-coordinator/src/candidate_grid_tests.rs::bound_cancel_key_clears_directly_in_grid`。
+- 来源：AtomGit#5。
+
+## 2026-11-26 · 翻页键首次展开时高亮下移一行（0.134）
+- 变化：开着「翻页时展开候选」，候选多于一页时按翻页键（或点翻页箭头）：前：只展开、高亮停在第一行，
+  数字键选的是第一行 → 后：展开的同时高亮落到第二行，数字键从第二行起选。想翻页说明第一行没有要的字，
+  省掉几乎必按的一次 ↓。只作用于用户翻页，输入中途的自动再展开不下移。
+- 触发条件：出厂即生效（前提是 `ui.candidate.grid_expand` 已开，它出厂关）。
+- 回退旧行为：`ui.candidate.grid_expand_advance = false`（0.135 起设置页「候选排版 → 展开候选」里有开关「翻页键展开时高亮下移一行」）。
+- 钉住的测试：`wind-coordinator/src/candidate_grid_tests.rs::first_page_key_expands_and_advances_a_row`。
+- 来源：GH#393。
+
+## 2026-11-26 · 模糊音可选与精确拼音统一词频排序（0.134）
+- 合入：5b9f3e60；范围：全拼、双拼、混输里的拼音（模糊音开着时）
+- 变化：`jinxin`（in↔ing 开）前：金星、精心、尽心、进行… → 后：进行、金星、精心、惊醒、警醒、静心、尽兴、尽心…。
+  此前模糊命中的整句被降到最强精确整词 −1，高频的「进行」被压到权重 293，而同文的普通词典词只受 ×0.5；
+  现在模糊命中不计惩罚，精确与模糊的词按原词频竞争。`sijian` 同理，「时间」升到首位。
+  混输（五笔拼音）里同样生效：模糊命中不再被挡在「拼音精确档」之外（`jinxin` 前：尽心、尽信、进行… → 后：进行、金星…）。
+- 触发条件：需开 `input.fuzzy.equal_rank` 且模糊音总开关开着；纠错（错拼）的罚分不受影响。
+- 回退旧行为：`input.fuzzy.equal_rank = false`（出厂值）。
+- 钉住的测试：`wind-coordinator/tests/pinyin_fuzzy_equal_rank.rs`、`wind-engine` `fuzzy_tests.rs::penalty_edits_*`。
+- 来源：GH#371。
+
+## 2026-11-25 · 双拼落单的 z/c/s 不再带出 zh/ch/sh 字（0.134）
+- 合入：待填；范围：拼音（仅双拼方案）
+- 变化：双拼输入 `z` 前：候选混有「中 这 只 找」→ 后：只出 z 声母字（在 做 再 最）；`c`、`s` 同理。`v`/`i`/`u` 键（zh/ch/sh）不受影响
+- 触发条件：出厂即生效；仅输入末尾落单的 z/c/s；全拼不变
+- 回退旧行为：开对应模糊音（`input.fuzzy` 的 zh_z / ch_c / sh_s）即保留 zh/ch/sh 字
+- 钉住的测试：wind-engine/tests/shuangpin_lone_initial_no_digraph.rs
+- 来源：GH#338
+
+## 2026-11-25 · 拼音英文单词位次不再按全拼 / 双拼自动推断（0.134）
+
+- 合入：待填（push 前回填）；范围：拼音方案，英文候选开
+- 变化：出厂全拼、双拼不变（全拼 `hello` 第 1、双拼 `the` 第 2）。没写 `exact_position` 的
+  第三方双拼方案前：`the` 排第 2 → 后：排第 1（取类型默认 1）
+- 触发条件：第三方双拼方案、英文候选开
+- 回退旧行为：该方案的方案设置里把「英文单词最前位置」设为 2（`[engine.pinyin.english_merge] exact_position = 2`）
+- 钉住的测试：`wind-engine/tests/english_merge_pinyin_complete.rs::exact_position_comes_from_scheme`、
+  `wind-coordinator/tests/pinyin_english_policy.rs::shuangpin_english_not_first_by_default`
+- 来源：内部（方案设置扁平化，`docs/design/scheme-settings-flatten.md` §3.2）
+
+## 2026-12-01 · 按光标位置出候选：扩到临时拼音与混输方案（0.134）
+
+- 范围：临时拼音（码表主方案下的反引号拼音）、混输方案（五笔拼音）的主输入路；快捷输入、反查等其余 overlay 不变。
+- 变化：开关打开后，临拼 `fang|xiang` 前：移光标不重算 → 后：候选只查 `fang`，选中后 `xiang` 留在临拼里续打，
+  编码栏仍显示整串切分；混输 `wqvb|fang` 按五笔码 `wqvb` 查，选完 `fang` 留着继续打。Home/End 恢复整串。
+- 触发条件：`input.caret_scoped_candidates = true`（出厂 false），光标严格在编码中间。
+- 回退旧行为：`input.caret_scoped_candidates = false`。
+- 钉住的测试：`wind-coordinator/tests/it/caret_scoped_candidates.rs::temp_pinyin_*`、`mixed_schema_*`。
+- 来源：内部。
+
+## 2026-11-24 · 可选按编码光标前缀检索候选（0.134）
+
+- 合入：待填；范围：普通拼音（含双拼）；12-01 起另含临时拼音与混输方案（见下一条），不含其余 overlay 与纯码表。
+- 变化：默认不变。开启后，`fang|xiang` 前：移动只刷新 caret，候选仍查 `fangxiang`；后：
+  候选按 `fang` 查询，选中前缀后汉字暂留组合区，`xiang` 保留续转；Home/End 到两端恢复整串查询。
+  Ctrl、会话动作与裸方向键移动同样刷新；前缀 N-best 切换后仍保留尾码和完整编码显示。
+- 触发条件：`input.caret_scoped_candidates = true`（出厂 false），光标严格在编码中间字符边界。
+  双拼允许停在键对中间：`vsg|o` 按 `vsg` 查，选中消费前三键的候选后保留 `o`。
+- 回退旧行为：`input.caret_scoped_candidates = false`。
+- 钉住的测试：`wind-coordinator/tests/it/caret_scoped_candidates.rs`（默认与实例隔离、前缀选词、
+  各移动入口、Home/End、双拼键对中间、整句切换、候选扩容）；原 `caret_syllable_jump` 保持默认行为。
+- 来源：内部（光标限定候选配置接入）。
+
 ## 2026-11-20 · 直接辅助码：退格重打不再冒出连打时没有的生僻字（0.133）
 
 - 合入：待填（push 前回填）；范围：双拼方案，`direct` 开（连续模式与逃生口下的串尾直接辅助都受影响），
@@ -65,7 +196,7 @@
   模糊音、不接用户词；对偶声母本义读音提示（`hint_literal`）对辅码候选可能少一条
 - 触发条件：双拼 + `schema.pinyin.aux_code.enabled = true` + `direct = true`（全局或方案 `[engine.aux_code]`）+
   有辅码来源；方案来源的反查索引未就绪时本键整条走旧路径、派后台构建
-- 回退旧行为：方案 `[engine.aux_code] continuous = false`（内部项，不进设置页；回到 0.124 起的串尾直接辅助，
+- 回退旧行为：设置页关「连续辅助码」，或方案 `[engine.aux_code] continuous = false`（回到 0.124 起的串尾直接辅助，
   除「退格重打时生僻命中被当孤儿码位放行」那条缺陷修复外逐字节不变）；或 `direct = false` 关掉直接辅助
 - 钉住的测试：`wind-coordinator/src/handle_direct_aux.rs::tests`（`continuous_off_is_byte_identical`、
   `continuous_escape_hatch_restores_tail`、`continuous_mid_sentence_aux`、`tail_rules_in_continuous_are_last_char`、

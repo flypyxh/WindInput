@@ -282,7 +282,7 @@ fn caret_switches_are_read_in_the_factory_config() {
     // 出厂加词是 false（见 `CaretPlacementConfig::default`）：加词弹的是预览窗，对坐标精度不敏感，
     // 回退链够用，「保住用户选中的字」赢过「坐标最准」。改回 true 会红在本行。
     assert!(
-        !Config::default().input.caret.add_word_via_composition,
+        Config::default().input.caret.add_word_via_composition == cfg!(target_os = "macos"),
         "出厂加词开关变了，请重新审视 t123 的取舍与本组测试的前提"
     );
 
@@ -290,9 +290,15 @@ fn caret_switches_are_read_in_the_factory_config() {
     match enter_add_word(&c) {
         // 出厂 false ⇒ 完全不碰 composition。不能退而发空组合区：对 composition
         // 做任何操作都可能清空选中内容（与宿主有关）。
-        KeyAction::Consumed => {}
+        KeyAction::Consumed if !cfg!(target_os = "macos") => {}
+        // macOS 出厂为 true：发占位组合（Electron 宿主里确认回车不再发送消息）。
+        KeyAction::UpdateComposition { text, .. } if cfg!(target_os = "macos") => assert_eq!(
+            text,
+            wind_bridge::handler::COMPOSITION_PLACEHOLDER,
+            "macOS 出厂加词须发占位组合"
+        ),
         other => {
-            panic!("出厂加词应不建任何组合区（否则仍会吃掉选中的文字），实际: {other:?}")
+            panic!("出厂加词的组合区行为与平台默认不符，实际: {other:?}")
         }
     }
 

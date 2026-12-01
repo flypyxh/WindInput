@@ -40,6 +40,9 @@
 | `wind-bridge` | Named Pipe 服务器 + Push 管道，桥接 Rust 服务与 C++ TSF DLL | [AGENTS.md](wind_input/crates/wind-bridge/AGENTS.md) |
 | `wind-ipc` | IPC 协议定义与编解码（TSF 二进制协议 + JSON-RPC） | — |
 | `wind-hook` | 扩展程序通道（纯逻辑）：协议消息与帧、授权档位、扩展清单与选项校验；宿主进程在 `apps/extension_host`（产物 `wind_input_ext`），设计见 docs/design/extension-hook-channel.md | — |
+| `wind-sync` | 数据同步纯逻辑（加密、清单、裁决、合并；feature `net` 为 WebDAV/S3 后端）；进程外壳在 `apps/sync`（包 `wind_sync_host`，产物 `wind_input_sync`，带变体后缀），协议在 `wind-sync-ipc`，设计见 docs/design/data-sync.md | — |
+| `wind-sync-ipc` | 同步进程与 core 的管道协议（帧、`Hello` / `Command` / `Status`，含冲突副本路径与 `joined`）；不含机密落盘 | — |
+| `wind-supervise` | 子进程监护共享逻辑（拉起、收尸、退避重启、熔断、随父进程生死、stderr 日志轮转），扩展宿主与同步进程共用 | — |
 | `wind-keys` | 键名/VK 映射、导航键分类（纯逻辑）+ 按键注入（平台层）；**VK 常量 SSOT** | — |
 | `wind-candidate` | 候选词数据类型、排序与过滤 | — |
 | `wind-phrase` | 短语系统：静态/动态模板展开 + cmdbar 双路径 | — |
@@ -189,6 +192,31 @@ AI 附加 trailer。
 以及含用户名或个人目录布局的本机路径（如 `/home/<用户名>/…`、`C:\Users\<用户名>\…`、
 `D:\Develop\…`）。引用文件一律写仓库相对路径。
 
+## 本机目录与磁盘约定（多会话共机）
+
+一次完整的测试编译就是几十 GB，各会话各自起目录又没人收尾，磁盘会在两周内重新占满
+（实际发生过：数百 GB 的 `target` 与缓存散落在家目录根下）。**新建任何目录前先按下表放，
+不要在家目录根下自创 `tmp-*` / `cargo-target-*` / `cache` / `wi-tgt-*`。**
+
+| 用途 | 位置 | 清理时机 |
+|---|---|---|
+| worktree | 本仓的平级目录 `wt-<任务名>/`（里面再放各仓同名子目录） | **分支合入 main 后当场** `git worktree remove` 并删其 target；分支本身留着 |
+| 编译缓存（`CARGO_TARGET_DIR`） | `$HOME/build-cache/<任务名>/` | 随 worktree 一起删 |
+| 测试临时目录（`TMPDIR`） | `$HOME/tmp/<任务名>/`，路径要短 | 任务结束即删 |
+| 一次性脚本 / 日志 / 评测输出 | 会话的 scratchpad | 不入库，不保证留存 |
+
+- `TMPDIR` 不用 scratchpad：路径过长会让 socket 类测试假红；所以走 `$HOME/tmp/`，
+  代价是**必须自己删**。
+- 同一份 target 不要给多个 worktree 共用，也不要每个会话各起一份：同一分支族共用
+  一份 `build-cache/<任务名>/`。
+- 测试里写出只读文件（如 WebDAV 模拟）的，收尾时 `chmod -R u+w` 再删；不要用 root 起容器往
+  `$HOME/tmp` 里写，普通用户删不掉。
+- 定期（或磁盘 >80% 时）跑 `scripts/clean-stale.sh`：默认只预览，`--apply` 才删；
+  它会列出陈旧的 `tmp` / `build-cache` 条目、`target/debug/build` 里陈旧的测试产物目录，
+  以及已合入 main 却还没移除的 worktree。
+- 开发机上若要缩小单个测试二进制，可在个人 `~/.cargo/config.toml` 里设
+  `[profile.dev] debug = "line-tables-only"`，不要改仓里的 profile。
+
 ## 格式化（强制）
 
 仓库自带 `.githooks/pre-commit`（提交前自动跑 `cargo fmt --check`），默认未激活，
@@ -254,6 +282,36 @@ mod tests;
 
 测试注释同样从简：每个测试上方写「钉住什么行为、不这样会坏什么」，1～3 句；夹具取值不显然时留一句理由。
 扫源码类门禁测试的 `//!` 文件头（扫什么、跳过什么、钉不住什么）是契约，可以写短但每条都要在。
+
+### 集成测试组织（`tests/it/` 合并）
+
+每个 `tests/*.rs` 都会被编成一个独立 exe，各自完整链接被测 crate 与全部依赖（几十到上百 MB）。
+文件一多，改一行 lib 就要重链接几十上百个，写盘量大、增量编译慢、`target` 体积爆炸。
+所以**无全局状态的集成测试合并成 `tests/it/` 单个二进制**（目录名固定为 `it`，入口 `tests/it/main.rs`
+里一行 `mod <名>;` 一个文件）。已采用：`wind-coordinator`、`wind-engine`、`wind-sync`、`wind-config`、
+`wind-userdata`、`wind-store`。
+
+**新增集成测试怎么放：**
+
+1. 默认建 `tests/it/<名>.rs`，并在 `tests/it/main.rs` 补 `mod <名>;`（保持字母序，`cargo fmt` 会查）。
+2. 满足下列任一条的，**必须**仍放 `tests/<名>.rs` 独立成二进制——它们在同一进程里并行跑会互相踩：
+   - 读写环境变量、当前目录：`set_var` / `remove_var` / `set_current_dir`；
+   - 声明或使用进程级静态：`static` / `OnceLock` / `thread_local` / `lazy_static`；
+   - **调用会改全局的 setter 或构造器**，这类最容易漏：`Config::set_dir_override`、各类 `set_*_hook`、
+     `register_data_root`、`MobileCore::new`（构造时注入全局目录；`wind-mobile` 因此全部保持独立）；
+   - 需要特定 feature 才有意义（`#![cfg(feature = "…")]`，或要在 `--no-default-features` 下编译，
+     如 `headless_smoke`、`aux_continuous_eval`）。
+3. 单个文件特别大（上千行）的可以留独立：合并后任何改动都会重编整个 `it` crate。
+4. 跑 `scripts/check-it-tests.sh` 自检（`dev.sh t` / `tt` 会先自动跑）：命中上面第 2 条的写法就红；
+   确属误报时在该文件里写一行 `// it-allow-global: <理由>` 放行。**它只认文本模式，认不全间接写全局的
+   函数**——新写测试调用了某个会改全局的库函数时，要自己判断，拿不准就放独立文件。
+
+**怎么跑：** 单跑一个文件 `dev.sh tt -p <crate> --test it <模块名>::`，单个用例 `… --test it <模块名>::<用例>`。
+`--test <旧文件名>` 的写法对已合并的文件失效，改文档、脚本里的命令时记得同步。
+
+**新 crate 的起点：** 集成测试文件预计 ≥ 5 个的，一开始就建 `tests/it/`；更少的不必折腾。已有 crate
+合并时逐个核对：合并前后「用例总数、失败集合」逐项一致，并连跑数次排除偶发（先在无数据的 worktree
+里跑会让依赖 `build_dev/data` 的用例静默跳过，要把数据整份拷进去再对比）。
 
 ## 日志规范
 
@@ -401,6 +459,30 @@ $env:WIND_REMOTE_SLOT = "off"    # 关掉槽位，与主树共用目录（串台
 - 候选逻辑速验：`dev.sh r`（repl）。
 - 部署 / 远程诊断：`dev.sh pd1`、`rproc`、`shot` 等（推的是编译机产出的产物）。
 
+#### ARM64（Windows on ARM）交叉：`ak` / `ab` / `abr`
+
+`ARCH=arm64`（缺省 `x64`，x64 行为与产物路径不变）让 `dev.sh` 交叉到 `aarch64-pc-windows-msvc`。
+只用于「编不编得过 / 链得出 PE32+ AArch64」，不是交付链路。
+
+| 命令 | 做什么 |
+|---|---|
+| `dev.sh ak` | ARM64 全 workspace check（等价 `ARCH=arm64 dev.sh k`，`l` / `sk` 同理） |
+| `dev.sh ab` / `abr` | 构建服务 + 扩展宿主 + 同步进程 + wind-setting + wind-portable（dev / release），落 `.cache/arm64-cross/<profile>/`，并逐个校验 PE 机器类型 = `0xAA64` |
+
+- **前置：`clang-19`**。`ring` 0.17 在 aarch64 Windows 上 build.rs 强制用 `clang`（clang-cl 不算数；
+  依赖链 wind-sync → ureq → rustls → ring，wind_sync_host 与 wind-setting 都有）。cargo-xwin 给的
+  `/imsvc` 参数 gnu 模式 clang 不认，`dev.sh` 在 `$XWIN_BIN/arm64-shim/` 放一个 `clang` 包装
+  （把 `/imsvc` 换成 `-isystem`）并只在 arm64 时前置进 PATH，x64 与 pack-installer 共用的软链不动。
+  缺 clang 时 `setup_arm64_env` 会报错。xwin 需有 aarch64 的 CRT/SDK（arm64 时 `XWIN_ARCH` 取
+  `x86_64,aarch64`，可用 `XWIN_ARCH_ARM64` 覆盖）。
+- `ARCH=arm64` 下本机交叉只做检查与链接验证；部署 / 发布中转 / 签名命令会被拒（交付物布局仍是 x64）。
+- 邻仓不在 `../` 时用 `WIND_SETTING_DIR` / `WIND_PORTABLE_DIR` 指路（worktree 里常用）。
+- 已验证（Linux 交叉）：核心三个 exe、wind-setting、wind-portable、wind-installer / uninstaller 均链接出
+  `PE32+ Aarch64`。**未验证**：任何 ARM64 上的运行；编译机
+  `dev.ps1 -Arch arm64` 的打包 / 部署 / sign。
+
+编译机原生 MSVC 构建 ARM64 包：`ARCH=arm64 dev.sh dm1|dm2|dm3|dm4|d1`（或 Windows 上 `dev.ps1 -Arch arm64 <cmd>`，`remote-build.ps1 -Arch arm64` 同），产物落 `build[_dev]_arm64/`；TSF 一次出 ARM64X 转发器 `wind_tsf` + `wind_tsf_arm64` / `wind_tsf_x64` / `wind_tsf_x86` 三份实现，构建后按 PE 头校验（ARM64X 看 `.a64xrm` 节）。`8` / `9` 在编译机上出**未签名**的 `-arm64` 安装包 / 便携包（文件名与升级元数据约定见 [docs/design/windows-arm64.md](docs/design/windows-arm64.md)）；部署仍拒绝；`stage` / `unstage` / `sign` 已放开（仅 Windows 上的 `dev.ps1 -Arch arm64`，`ARCH=arm64 dev.sh` 仍拒；发版流程见「版本 / 发布」一节）。
+
 #### 邻仓 wind-setting：交叉 + wine（`sk` / `st` / `sg`）
 
 `wind-setting` 依赖的 `windui` 已有原生 Linux 后端（默认 X11，Wayland 桌面经 XWayland；Nix 包见
@@ -462,6 +544,12 @@ cargo test -p wind-rpc --test wind_setting_assets
 
 - 部分集成测试依赖 `build_dev/` 下的数据（junction/词库）；**数据缺失时测试族静默跳过，
   0.0x 秒全绿＝假绿**，在 worktree 里跑测试尤其要核对耗时是否合理。
+- **本机迭代跑测试用 `dev.sh tt <cargo test 参数>`，别动不动 `t` / `--workspace`**：全量会把所有
+  测试二进制重新链接一遍（写盘量大、内核时间占 CPU 近一半）；`tt -p wind-coordinator --test it <模块名>::`
+  只编 lib 加合并后的 `it`。全量 `t` 留给提交前 / CI 对齐。
+- 集成测试的组织（哪些并进 `tests/it/`、哪些必须独立）见上文「集成测试组织」。
+- `t` / `tt` 经 `scripts/lib/cargo-slot.sh` 限制本机同时跑的数量（`WIND_CARGO_SLOTS`，默认 3，
+  0 = 不限）：多个会话同时全量编译时机器负载会到数百，每个都慢数倍。直接敲 `cargo` 不受约束。
 
 ## 版本 / 发布
 
@@ -480,6 +568,10 @@ cargo test -p wind-rpc --test wind_setting_assets
 - Linux 包（`.deb`，amd64 + arm64；另有试验性 `.rpm`，x86_64 + aarch64，设计见 [docs/design/linux-rpm.md](docs/design/linux-rpm.md)）由 `release.yml` 并行调 `linux-build.yml` 构建，与 Windows/macOS **同为硬依赖**（任一平台失败都不建草稿；rpm 不在其内，缺了只告警）；
   想先单独发 Linux：手动触发 `release-linux.yml`（可填 tag 挂到该 tag 的 Release）。设计与取舍见
   [docs/design/linux-port.md](docs/design/linux-port.md) §9；本机出包 `scripts/linux/package-deb.sh`（rpm：随后 `package-rpm.sh`），核对 `scripts/linux/verify-deb.sh` / `verify-rpm.sh`。
+- Windows ARM64 是独立的 `-arm64` 正式包（`WindInput-Setup-<版本>-arm64.exe` / `WindInput-Portable-<版本>-arm64.zip`），与 x64 同版同发：
+  `release.yml` 的 `build-windows-arm64`（windows-2022 + MSVC 交叉）是 `publish` 的硬依赖，`sign-draft` 同一次会话里签两个架构，
+  升级清单以 `exes.arm64` 并入 `latest.json`（`scripts/merge_update_manifest.py`），签名后用 `scripts/pe_tool.py` 校验 ARM64X 转发器未被破坏。
+  流程、检查点与未验证项见 [docs/design/windows-arm64.md](docs/design/windows-arm64.md) 的「CI 与发布」与 release-from-linux.md 的「ARM64 包」；脚本自测 `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`。
 - 包管理器（winget `WindInput.WindInput` / Scoop `windinput-np`，在自有桶 huanfeng/scoop-bucket，Nonportable 待收录）只是调用标准安装包，
   清单开关绑定 wind-installer 的提权、退出码与 ARP 键名；契约与上架步骤见
   [docs/design/package-managers.md](docs/design/package-managers.md)。

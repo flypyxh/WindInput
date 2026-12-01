@@ -98,6 +98,9 @@ impl Coordinator {
     ) -> KeyAction {
         state.input_buffer.clear();
         state.candidates.clear();
+        // 别的模式（如 z 夺取进的临拼）遗留的回退登记：热键直达 special 时不会经 `try_activate_mode`
+        // 清它，留着的话 `can_rewind` 会把 special 里的退格误判成「撤销夺取」。
+        state.rewind = None;
         state.active = Some(ModeKind::Special(idx));
         state.special_id = idx;
         // `[overlay]` 段快照：布局与进入即展示都取它，见 `State::overlay_spec`。
@@ -112,6 +115,15 @@ impl Coordinator {
         state.special_prefix = keymap::vk_to_prefix_char_with_letters(key_code)
             .map(|c| c.to_string())
             .unwrap_or_default();
+        // z 首键进入且开了「进入即浏览」：登记，好让 `zz*` 短语在第二个字母处退回正常输入。
+        // 只在活跃方案是码表时置位：拼音 / 混输里 `has_code_prefix("zX")` 几乎恒真，会把 special 里打的
+        // 第一个字母全踢回正常输入（夺取回路同样限定码表，见 `try_z_fallback`）。
+        state.special_z_lead = key_code == keymap::VK_Z
+            && matches!(
+                self.engine_mgr.current_engine_type(),
+                Some(wind_engine::EngineType::CodeTable)
+            )
+            && self.special_mode_show_all(state);
         self.update_special_candidates(state);
         self.notify_ui_update(state);
         let display = state.preedit.clone();
@@ -130,6 +142,7 @@ impl Coordinator {
     pub(crate) fn enter_rare_char_mode(&self, state: &mut State, key_code: u32) -> KeyAction {
         state.input_buffer.clear();
         state.candidates.clear();
+        state.rewind = None; // 理由同 `enter_special_mode`
         state.active = Some(ModeKind::RareChar);
         state.special_id = 0;
         state.overlay_spec = None;
@@ -295,12 +308,27 @@ impl Coordinator {
         state.special_buffer.clear();
         state.special_cursor = 0;
         state.special_prefix.clear();
+        state.special_z_lead = false;
         state.candidates.clear();
         state.preedit.clear();
         // 反查模式会写这三位，不复位的话退出后主路径翻页会误扩充、下次组码直接处于放宽态。
         state.has_more = false;
         state.candidate_limit = 0;
         state.scope_relaxed = false;
+    }
+
+    /// 退出特殊模式，把 `code` 作为正常码表输入的缓冲重新开始（`z` 首键进入后又打了字母，且 `z…` 是活码
+    /// 前缀，如 `zz*` 短语）。与夺取回退的 `RewindOrigin::Normal` 同一收尾。
+    fn special_back_to_normal(&self, state: &mut State, code: String) -> KeyAction {
+        self.exit_special_mode(state);
+        state.input_buffer = code;
+        state.input_cursor_pos = state.input_buffer.len();
+        self.update_candidates(state);
+        self.notify_ui_update(state);
+        KeyAction::UpdateComposition {
+            text: state.preedit.clone(),
+            caret_pos: state.input_buffer.chars().count() as u32,
+        }
     }
 
     /// [`Self::update_special_candidates`] 请求的全码自动上屏：命令候选走命令路径，
@@ -368,6 +396,20 @@ impl Coordinator {
                 if let Some(n) = self.engine_mgr.browse_display_limit_of(&schema) {
                     state.candidates.truncate(n);
                 }
+            }
+            // z 首键进来的浏览帧：开了 `z_key_repeat` 且有上屏历史，重复上屏排第 1 位。放在 shadow 与
+            // 呈现上限之后：它不是这个码的候选，既不受调整也不占呈现名额。
+            if state.special_z_lead
+                && let Some(last) = self.z_key_repeat_text()
+            {
+                state.candidates.insert(
+                    0,
+                    Candidate {
+                        text: last,
+                        natural_order: crate::handle_candidate::LEADING_REPEAT_ORDER,
+                        ..Default::default()
+                    },
+                );
             }
             return None;
         }
@@ -475,6 +517,10 @@ impl Coordinator {
     /// 生僻字模式不记词频，正常输入的候选顺序不受影响；但统计与上屏历史照记，否则
     /// 「重复上屏」取不到刚打出的生僻字。
     fn record_special_selection(&self, state: &State, cand: &Candidate) {
+        // 重复上屏项不是这个码的候选，不记词频（形态同主路径的重复项）。
+        if crate::candidate_grid::is_leading_repeat(cand) {
+            return;
+        }
         // 反查模式：缓冲是查询串（含通配）而非码位，记账码取候选**全码**（
         // 同主路通配的 `main_freq_code`）；归属 active（`effective_data_schema` 给 None）。
         if matches!(state.active, Some(ModeKind::Reverse)) {
@@ -483,23 +529,31 @@ impl Coordinator {
             } else {
                 cand.code.clone()
             };
-            self.record_selection_cased_in(None, &code, cand.freq_text(), &cand.text, cand.source);
+            self.record_selection_shown_in(
+                None,
+                &code,
+                cand.freq_text(),
+                &cand.text,
+                cand.s2t_override.as_deref(),
+                cand.source,
+            );
             return;
         }
         if !matches!(state.active, Some(ModeKind::RareChar)) {
             let code = state.special_buffer.clone();
             // 词频记 `freq_text`（模板词为源文本，与 `update_special_candidates` 的重排读端
             // 同键），历史记实际上屏的 `text`。
-            self.record_selection_cased_in(
+            self.record_selection_shown_in(
                 self.effective_data_schema(state).as_deref(),
                 &code,
                 cand.freq_text(),
                 &cand.text,
+                cand.s2t_override.as_deref(),
                 cand.source,
             );
         } else {
             // 上屏历史是 `record_selection_in` 的一部分，跳过词频时须单独补上。
-            self.push_commit_history(&cand.text);
+            self.push_commit_history_cand(cand);
         }
     }
 
@@ -669,6 +723,13 @@ impl Coordinator {
             keymap::VK_A..=keymap::VK_Z => {
                 // 字母：小写归一，在光标处插入
                 let ch = (b'a' + (data.key_code - 0x41) as u8) as char;
+                // z 首键进来、还没打码：`z` + 这个字母若是活码前缀（出厂 `zz*` 短语），用户要的是正常输入。
+                if state.special_z_lead && state.special_buffer.is_empty() {
+                    let combined = format!("z{ch}");
+                    if self.has_code_prefix(&combined) {
+                        return self.special_back_to_normal(state, combined);
+                    }
+                }
                 preedit_cursor::BufEdit::new(&mut state.special_buffer, &mut state.special_cursor)
                     .insert(ch);
                 if let Some(cand) = self.update_special_candidates(state) {

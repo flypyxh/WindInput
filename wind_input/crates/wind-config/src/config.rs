@@ -199,6 +199,35 @@ fn prune_retired(root: &mut toml::Value) -> usize {
         .count()
 }
 
+/// 类型级全局设置的四个段名（`schema.<段>`）。
+pub const LEGACY_TYPE_SECTIONS: [&str; 4] = ["codetable", "pinyin", "mix", "english"];
+
+/// 从一层配置里摘掉类型级全局设置，返回摘下的内容（键为段名）。
+///
+/// 模糊音旧键（`schema.pinyin.fuzzy`）若还在，留在原处由 [`Config::migrate_fuzzy_value`] 搬。
+pub fn take_legacy_type_settings(layer: &mut toml::Value) -> toml::Table {
+    let mut out = toml::Table::new();
+    let Some(toml::Value::Table(schema)) = layer.get_mut("schema") else {
+        return out;
+    };
+    for name in LEGACY_TYPE_SECTIONS {
+        let Some(toml::Value::Table(mut section)) = schema.remove(name) else {
+            continue;
+        };
+        if name == "pinyin"
+            && let Some(fuzzy) = section.remove("fuzzy")
+        {
+            let mut keep = toml::Table::new();
+            keep.insert("fuzzy".into(), fuzzy);
+            schema.insert(name.into(), toml::Value::Table(keep));
+        }
+        if !section.is_empty() {
+            out.insert(name.into(), toml::Value::Table(section));
+        }
+    }
+    out
+}
+
 /// 用户层是否已完成引导键物化（版本号 >= [`KEY_ACTIONS_MATERIALIZE_VERSION`]）。
 /// 只认显式版本号，不做「key_actions 非空就算迁过」之类推断：手工配过 key_actions 的用户会被猜错，
 /// 导致出厂绑定永久丢失。
@@ -580,6 +609,11 @@ pub struct Config {
     /// 它不是被禁止的 `skip_serializing_if`（那个用于让配置键退出体系），本字段从来就不是配置键。
     #[serde(skip)]
     pub degradation: ConfigDegradation,
+    /// 用户层里残留的类型级全局设置（`schema.codetable` / `pinyin` / `mix` / `english` 四段，
+    /// 键为段名）。这四段不再从用户层生效，由 `EngineManager` 搬进各方案的设置后清掉；
+    /// 非空表示还没搬。不是配置键。见 `docs/design/scheme-settings-flatten.md` §4.2。
+    #[serde(skip)]
+    pub legacy_type_settings: toml::Table,
     #[serde(default)]
     pub schema: SchemaConfig,
     #[serde(default)]
@@ -1044,7 +1078,9 @@ pub struct PinyinGlobalConfig {
     /// 拼音分隔策略（"auto" 等）。原 input.pinyin_separator 收拢至此。
     #[serde(default = "default_pinyin_separator")]
     pub separator: String,
-    #[serde(default)]
+    /// 模糊音的运行时副本：它是拼音族共用的全局项，配置键在 `input.fuzzy`，这里不进配置文件，
+    /// 由 [`Config::pinyin_effective`] 填入、随本结构体带进引擎。
+    #[serde(skip)]
     pub fuzzy: PinyinFuzzy,
     /// 英文候选混入（[schema.pinyin.english_merge]）。见 [`PinyinEnglishMerge`]。
     ///
@@ -1054,9 +1090,8 @@ pub struct PinyinGlobalConfig {
     /// 单字输入：开启后候选只出单字。出厂关。
     ///
     /// 与码表那份（[`CodetableGlobal::single_char`]）不共享取值：码表开单字是为定长盲打（满码唯一即
-    /// 上屏），拼音开了只是「不出词」，分开才能表达「五笔只出单字、拼音照常出词」。拼音没有方案级覆盖，
-    /// 要加先读 [`CodeTableSpec::single_char`] 的文档。运行时热键切换不写回本项
-    /// （临时态，见 `State::single_char_override`）。
+    /// 上屏），拼音开了只是「不出词」，分开才能表达「五笔只出单字、拼音照常出词」。运行时热键切换
+    /// 不写回本项（临时态，见 `State::single_char_override`）。
     #[serde(default)]
     pub single_char: bool,
     /// 拼音调频（衰减参数；全局唯一，按引擎分——见 docs/redesign/schema-config-layering.md §3.4）。
@@ -1082,13 +1117,60 @@ pub struct PinyinGlobalConfig {
     pub grammar: PinyinGrammar,
 }
 
+impl AutoPhraseConfig {
+    /// 叠上方案 `[engine.codetable.auto_phrase]` 里写的项。返回值同
+    /// [`PinyinGlobalConfig::for_scheme`]。
+    pub fn for_scheme(&self, patch: &toml::Table) -> (Self, Vec<String>) {
+        crate::scheme_fold::fold(self, patch, "schema.codetable.auto_phrase", &[])
+    }
+}
+
+impl MixGlobal {
+    /// 某个混输方案的生效设置：以 `self` 为基线，叠上方案 `[engine.mixed]` 里写的项。
+    /// 返回值同 [`PinyinGlobalConfig::for_scheme`]。
+    pub fn for_scheme(&self, spec: &crate::schema::MixedSpec) -> (Self, Vec<String>) {
+        crate::scheme_fold::fold(self, &spec.settings, "schema.mix", &[])
+    }
+}
+
+impl EnglishGlobal {
+    /// 某个英文方案的生效设置：以 `self` 为基线，叠上方案 `[engine.english]` 里写的项。
+    /// 返回值同 [`PinyinGlobalConfig::for_scheme`]。
+    pub fn for_scheme(&self, spec: &crate::schema::EnglishSpec) -> (Self, Vec<String>) {
+        crate::scheme_fold::fold(self, &spec.settings, "schema.english", &[])
+    }
+}
+
+impl PinyinGlobalConfig {
+    /// 某个拼音方案的生效设置：以 `self` 为基线，叠上方案 `[engine.pinyin]` 里写的项。
+    /// 第二个返回值是被丢弃的项（键名 + 原因），供日志与设置页提示。
+    ///
+    /// 模糊音是拼音族共用的，辅助码有自己的 `[engine.aux_code]` 段，两者不在这里收。
+    pub fn for_scheme(&self, spec: &crate::schema::PinyinSpec) -> (Self, Vec<String>) {
+        let mut patch = spec.settings.clone();
+        if !spec.shuangpin.settings.is_empty() {
+            patch.insert(
+                "shuangpin".into(),
+                toml::Value::Table(spec.shuangpin.settings.clone()),
+            );
+        }
+        if let Some(sep) = spec.separator.as_deref().filter(|s| !s.is_empty()) {
+            patch.insert("separator".into(), toml::Value::String(sep.to_string()));
+        }
+        let (mut out, problems) =
+            crate::scheme_fold::fold(self, &patch, "schema.pinyin", &["fuzzy", "aux_code"]);
+        // `fuzzy` 不进序列化，折叠一趟会被重置，接回来。
+        out.fuzzy = self.fuzzy.clone();
+        (out, problems)
+    }
+}
+
 /// 辅助码的全局基线（`[schema.pinyin.aux_code]`）：拼音候选的字形二次筛选。
 ///
 /// 与方案段 `[engine.aux_code]`（[`crate::schema::AuxCodeSpec`]）的分工同码表那套
 /// （schema-config-layering.md §4）：那里放 `files`（方案属性），本段放行为基线，方案可用 tri-state
-/// `Option` 逐字段覆盖。全部字段出厂即类型默认值（`false` / `0`），故 `derive(Default)`：
-/// 出厂值必须是「什么都不发生」。
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+/// `Option` 逐字段覆盖。出厂值必须是「什么都不发生」（`continuous` 只在 `direct` 开后才起作用，故例外取 `true`）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuxCodeGlobal {
     /// 总开关，出厂 `false`。辅助码会改变已有按键的语义（双拼下反引号从标点变成进入筛选），并把
     /// 数十万条码表读进内存，不该在用户没表态时发生。方案配了 `files` 只表示推荐，不构成开启意图，
@@ -1107,13 +1189,28 @@ pub struct AuxCodeGlobal {
     /// （`lim` 既可能是 li+m 也可能是简拼），见 `EngineManager::aux_code_settings_of`。
     #[serde(default)]
     pub direct: bool,
+    /// 直接辅助码的风格（仅 `direct` 生效时有意义）：`true` = 连续（辅码可打在任一音节后，适合长句），
+    /// `false` = 串尾（只在整串末尾敲 1～2 位，词组任一字命中，适合单次打词组）。出厂 `true`。
+    /// 见 `docs/design/aux-code-continuous.md` §5.4。
+    #[serde(default = "default_true")]
+    pub continuous: bool,
+}
+
+impl Default for AuxCodeGlobal {
+    /// 除 `continuous` 外全是「什么都不发生」的零值；`continuous` 只在 `direct` 开后才起作用，出厂取连续。
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_phrase_len: 0,
+            direct: false,
+            continuous: true,
+        }
+    }
 }
 
 impl AuxCodeGlobal {
-    /// 折叠方案 `[engine.aux_code]` 的内联/override 到全局基线：`Some` 覆盖、`None` 回落。
-    ///
-    /// 与 [`CodetableGlobal::resolved`] 同构——方案内联与 `schema_overrides` 已在
-    /// `read_schema` 经 `merge_toml` 合并成单个 `AuxCodeSpec`，此处只做一次折叠。
+    /// 把方案 `[engine.aux_code]`（方案文件 ⊕ `schema_overrides`，已在 `read_schema` 经
+    /// `merge_toml` 合并）叠到内置默认上：`Some` 取方案值、`None` 取内置默认。
     pub fn resolved(&self, ov: Option<&crate::schema::AuxCodeSpec>) -> AuxCodeGlobal {
         let mut out = self.clone();
         let Some(o) = ov else {
@@ -1127,6 +1224,9 @@ impl AuxCodeGlobal {
         }
         if let Some(v) = o.direct {
             out.direct = v;
+        }
+        if let Some(v) = o.continuous {
+            out.continuous = v;
         }
         out
     }
@@ -2104,142 +2204,21 @@ impl Default for CodetableGlobal {
 }
 
 impl CodetableGlobal {
-    /// 折叠方案 `[engine.codetable]` 的内联/override 行为到全局基线：各 `Some(_)` 字段覆盖，
-    /// `None` 回落全局。schema 内联与 `schema_overrides` 已在 `read_schema` 经 `merge_toml`
-    /// 合并成单个 `CodeTableSpec`，此处只做「方案 → 全局」一次折叠。见 schema-config-layering.md §4。
-    pub fn resolved(&self, ov: Option<&crate::schema::CodeTableSpec>) -> CodetableGlobal {
-        let mut out = self.clone();
-        let Some(o) = ov else {
-            return out;
-        };
-        if let Some(v) = o.top_code_commit {
-            out.top_code_commit = v;
+    /// 某个码表方案的生效设置：以 `self` 为基线，叠上方案 `[engine.codetable]` 里写的项。
+    /// 返回值同 [`PinyinGlobalConfig::for_scheme`]。
+    ///
+    /// 码元字符集 `input_chars` / `leading_chars` 是方案的具名字段（引擎也直接读），空串表示
+    /// 没写，非空才覆盖。
+    pub fn for_scheme(&self, spec: &crate::schema::CodeTableSpec) -> (Self, Vec<String>) {
+        let (mut out, problems) =
+            crate::scheme_fold::fold(self, &spec.settings, "schema.codetable", &[]);
+        if !spec.input_chars.is_empty() {
+            out.input_chars = spec.input_chars.clone();
         }
-        if let Some(v) = o.clear_on_empty_max {
-            out.clear_on_empty_max = v;
+        if !spec.leading_chars.is_empty() {
+            out.leading_chars = spec.leading_chars.clone();
         }
-        if let Some(v) = o.auto_commit_at_full {
-            out.auto_commit_at_full = v;
-        }
-        if let Some(v) = o.auto_commit_min_len {
-            out.auto_commit_min_len = v;
-        }
-        if let Some(v) = o.punct_commit {
-            out.punct_commit = v;
-        }
-        if let Some(v) = o.show_code_hint {
-            out.show_code_hint = v;
-        }
-        if let Some(v) = o.single_code_input {
-            out.single_code_input = v;
-        }
-        if let Some(v) = o.single_code_complete {
-            out.single_code_complete = v;
-        }
-        if let Some(v) = o.short_code_yield_level {
-            out.short_code_yield_level = v;
-        }
-        // 字词范围：方案表了态才覆盖。`Follow`（含「没写这一项」）交出 `None`，回落全局
-        // 方案没表态（`None`）就保留全局值。
-        if let Some(v) = o.single_char {
-            out.single_char = v;
-        }
-        if let Some(v) = o.z_key_repeat {
-            out.z_key_repeat = v;
-        }
-        // 码元字符集是 `String` 而非 `Option`，故「未设置」由空串表达（与上面那些
-        // tri-state 字段不同）。非空才覆盖——否则方案没写这项时会把全局基线抹成空串，
-        // 落到 `CodeCharSet::new` 又被回落成 `a-z`，全局配的字符集就被静默丢弃了。
-        if !o.input_chars.is_empty() {
-            out.input_chars = o.input_chars.clone();
-        }
-        if !o.leading_chars.is_empty() {
-            out.leading_chars = o.leading_chars.clone();
-        }
-        if let Some(v) = &o.z_key_action {
-            out.z_key_action = v.clone();
-        }
-        if let Some(v) = o.wildcard {
-            out.wildcard = v;
-        }
-        if let Some(v) = &o.wildcard_key {
-            out.wildcard_key = v.clone();
-        }
-        if let Some(v) = o.wildcard_single_only {
-            out.wildcard_single_only = v;
-        }
-        if let Some(v) = o.sentence_count {
-            out.sentence_count = v;
-        }
-        if let Some(v) = o.sentence_max_count {
-            out.sentence_max_count = v;
-        }
-        if let Some(v) = &o.sentence_cycle_key {
-            out.sentence_cycle_key = v.clone();
-        }
-        if let Some(v) = o.sentence_grammar_weight {
-            out.sentence_grammar_weight = v;
-        }
-        // 调频段逐字段折叠，整段缺省 = 全部跟随基线。消费方是 `EngineManager::freq_settings`，
-        // 与上屏行为字段（`build_engine` 的 CommitOptions）不同路径；加字段时两条都要看。
-        if let Some(f) = &o.frequency {
-            if let Some(v) = f.enabled {
-                out.frequency.enabled = v;
-            }
-            if let Some(v) = f.record_always {
-                out.frequency.record_always = v;
-            }
-            if let Some(v) = &f.strategy {
-                out.frequency.strategy = v.clone();
-            }
-            if let Some(v) = &f.promote_prefix {
-                out.frequency.promote_prefix = v.clone();
-            }
-            if let Some(v) = f.half_life {
-                out.frequency.half_life = v;
-            }
-            if let Some(v) = f.protect_top_n {
-                out.frequency.protect_top_n = v;
-            }
-            if let Some(v) = f.protect_top_n_len1 {
-                out.frequency.protect_top_n_len1 = v;
-            }
-            if let Some(v) = f.protect_top_n_len2 {
-                out.frequency.protect_top_n_len2 = v;
-            }
-            if let Some(v) = f.protect_top_n_len3 {
-                out.frequency.protect_top_n_len3 = v;
-            }
-        }
-        // 英文混入子段：同 `frequency` 的逐字段稀疏折叠。消费方是 `EngineManager::english_merge_ctx`
-        // （按活跃方案取 resolved 值），不是 `build_engine` 的 CommitOptions。
-        if let Some(e) = &o.english_merge {
-            if let Some(v) = e.enable {
-                out.english_merge.enable = v;
-            }
-            if let Some(v) = e.min_length {
-                out.english_merge.min_length = v;
-            }
-            if let Some(v) = e.block_commit {
-                out.english_merge.block_commit = v;
-            }
-            if let Some(v) = e.complete_min_length {
-                out.english_merge.complete_min_length = v;
-            }
-            if let Some(v) = e.block_commit_on_word {
-                out.english_merge.block_commit_on_word = v;
-            }
-            if let Some(v) = e.exact_position {
-                out.english_merge.exact_position = v;
-            }
-            if let Some(v) = e.complete_position {
-                out.english_merge.complete_position = v;
-            }
-            if let Some(v) = e.max_count {
-                out.english_merge.max_count = v;
-            }
-        }
-        out
+        (out, problems)
     }
 
     /// 生效的通配键：关闭 ⇒ `None`；键非法 ⇒ 告警并视为关闭（spec §4）。
@@ -2731,9 +2710,9 @@ pub struct PinyinEnglishMerge {
     /// 见 `wind_engine::english_merge::prefix_complete_applies`。双拼方案下不生效（几乎任何串都解得开）。
     #[serde(default)]
     pub complete_min_length: usize,
-    /// 完整单词英文最靠前排第几位（1 起）。0 = 按方案自动：全拼 1、双拼 2（出厂值）；非 0 则都用它。
-    /// 仍先让过开头吃满整串的中文。双拼默认让一位：两键一音节，`the` / `good` 这类常用词几乎都解得出中文。
-    #[serde(default)]
+    /// 完整单词英文最靠前排第几位（1 起；0 = 默认 1）。仍先让过开头吃满整串的中文。
+    /// 出厂双拼方案写 2：两键一音节，`the` / `good` 这类常用词几乎都解得出中文。
+    #[serde(default = "default_english_exact_position")]
     pub exact_position: usize,
     /// 前缀补全英文最靠前排第几位（1 起；0 = 默认 2）。恒在完整单词英文之后。
     #[serde(default = "default_english_complete_position")]
@@ -2750,14 +2729,14 @@ impl Default for PinyinEnglishMerge {
             enable: false,
             min_length: 0,
             complete_min_length: 0,
-            exact_position: 0,
+            exact_position: default_english_exact_position(),
             complete_position: default_english_complete_position(),
             max_count: default_english_max_count(),
         }
     }
 }
 
-/// 全局模糊音（[schema.pinyin.fuzzy]）。字段对齐引擎 FuzzyConfig。
+/// 全局模糊音（[input.fuzzy]）。字段对齐引擎 FuzzyConfig。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PinyinFuzzy {
     #[serde(default)]
@@ -2788,6 +2767,10 @@ pub struct PinyinFuzzy {
     pub un_ong: bool,
     #[serde(default)]
     pub eng_ong: bool,
+    /// 与精确拼音统一词频排序：模糊命中不再按处数打折，也不让模糊整句让位于精确整词，
+    /// 精确与模糊的词都按原词频竞争（出厂关：精确优先）。纠错（错拼）不受影响。
+    #[serde(default)]
+    pub equal_rank: bool,
 }
 
 /// 拼音纠错与正确拼音提示（`[input.correction]`）。
@@ -3603,8 +3586,10 @@ impl Default for CaretPlacementConfig {
     fn default() -> Self {
         // 加词出厂为 false、其余为 true，是逐个取值而非笔误：加词弹预览窗，对坐标精度不敏感，
         // 「保住选中文字」优先；另三个弹候选列表，错位代价更大。理由见本结构体文档。
+        // macOS 例外：Electron 等宿主看不出输入法吃过回车，无组合时会把回车交给网页（快捷加词
+        // 确认变成发送消息），所以 mac 出厂为 true；mac 上选中文字被占位替换可以接受。
         Self {
-            add_word_via_composition: false,
+            add_word_via_composition: cfg!(target_os = "macos"),
             temp_pinyin_via_composition: true,
             special_via_composition: true,
             rare_char_via_composition: true,
@@ -3614,6 +3599,12 @@ impl Default for CaretPlacementConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InputConfig {
+    /// 模糊音（`[input.fuzzy]`）：全拼、双拼与混输里的拼音共用。
+    #[serde(default)]
+    pub fuzzy: PinyinFuzzy,
+    /// 拼音（含双拼）、混输方案与临时拼音按光标前缀检索候选，选中后保留余码；默认关闭。
+    #[serde(default)]
+    pub caret_scoped_candidates: bool,
     #[serde(default = "default_filter_mode")]
     pub filter_mode: String,
     /// 含生僻字的词要不要吃 `filter_mode` 这一刀：`keep`（出厂，整词放行）/ `filter`（与单字同判）。
@@ -3818,6 +3809,8 @@ impl InputConfig {
 impl Default for InputConfig {
     fn default() -> Self {
         Self {
+            fuzzy: PinyinFuzzy::default(),
+            caret_scoped_candidates: false,
             filter_mode: "smart".to_string(),
             rare_phrase: default_rare_phrase(),
             commit_newline: default_commit_newline(),
@@ -4481,6 +4474,7 @@ impl Config {
     /// ——理由见 [`MobileConfig`]：合并后移动端设置页一保存，就把移动端的值写进了桌面基线。
     pub fn pinyin_effective(&self, overlay: ConfigOverlay) -> PinyinGlobalConfig {
         let mut p = self.schema.pinyin.clone();
+        p.fuzzy = self.input.fuzzy.clone();
         if overlay == ConfigOverlay::Mobile {
             p.grammar = PinyinGrammar {
                 enabled: self.mobile.grammar.enabled,
@@ -6142,6 +6136,15 @@ pub struct UiCandidateConfig {
     /// 关掉后 PageUp/PageDown 也逐行。
     #[serde(default = "default_true")]
     pub grid_pageupdown_screen: bool,
+    /// 翻页键 / 翻页箭头首次展开时，高亮同时下移一行（出厂开；关则只展开、高亮不动）。
+    /// 想翻页就说明首行没有要的字，下移省掉几乎必按的一次 ↓。设置页「候选排版」里有开关。
+    #[serde(default = "default_true")]
+    pub grid_expand_advance: bool,
+    /// 展开态下逐行的翻页键（如 `=`）一次跳过带序号的行，落到第一行没序号的行（出厂关）。
+    /// 带号行数随 `grid_index_fill`：rows 每页 5 个时 2 行、cells 按 10 格折算、off 只 1 行（同逐行）。
+    /// 只作用于向下的逐行翻页键；整屏翻页、↑↓、滚轮不变。
+    #[serde(default)]
+    pub grid_page_skip_numbered: bool,
     /// 展开态的分类标签：`all` 全部 / `single` 单字 / `phrase` 词组 / `rare` 生僻 / `symbol` 符号。
     /// 只决定有哪些，顺序固定按上面这个次序（「全部」恒在首位）。少于两个时不显示标签栏。
     /// 未知名字忽略。
@@ -6330,6 +6333,8 @@ impl Default for UiCandidateConfig {
             grid_cell_max_chars: default_grid_cell_max_chars(),
             grid_index_fill: default_grid_index_fill(),
             grid_pageupdown_screen: true,
+            grid_expand_advance: true,
+            grid_page_skip_numbered: false,
             grid_categories: default_grid_categories(),
             comment_above: false,
             auto_comment_dicts: true,
@@ -7480,12 +7485,25 @@ impl Config {
                 Self::read_toml_value_reporting(&custom_config, "custom", &mut unparsable)
             {
                 Self::migrate_user_layer_value(&mut v);
+                let ignored = take_legacy_type_settings(&mut v);
+                if !ignored.is_empty() {
+                    warn!(
+                        "定制版 config.toml 里的 [schema.{}] 不再读取：按类型共用的设置已取消，\
+                         请把这些值写进 data_custom 下对应方案文件的 [engine.*] 段。",
+                        ignored
+                            .keys()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join("] / [schema.")
+                    );
+                }
                 merge_value(&mut merged, v);
                 info!("Loaded custom config: {}", custom_config.display());
             }
         }
 
         // Layer 3: 用户配置 (%APPDATA%/WindInput/config.toml)
+        let mut legacy_type_settings = toml::Table::new();
         match Self::user_config_dir() {
             Some(user_dir) => {
                 let user_config = user_dir.join("config.toml");
@@ -7493,6 +7511,7 @@ impl Config {
                     Self::read_toml_value_reporting(&user_config, "user", &mut unparsable)
                 {
                     Self::migrate_user_layer_value(&mut v);
+                    legacy_type_settings = take_legacy_type_settings(&mut v);
                     merge_value(&mut merged, v);
                     info!("Loaded user config: {}", user_config.display());
                 }
@@ -7515,6 +7534,7 @@ impl Config {
         // 语法故障挂在段级降级之后：`deserialize_with_section_fallback` 会整个改写
         // `config.degradation`（unparsable 恒空），先挂会被覆盖。两者可同时发生。
         config.degradation.unparsable = unparsable;
+        config.legacy_type_settings = legacy_type_settings;
         config.normalize();
         Ok(config)
     }
@@ -7742,6 +7762,35 @@ impl Config {
         Self::migrate_tooltip_sections_value(layer);
         Self::migrate_stale_factory_tooltip_sections_value(layer);
         Self::migrate_grammar_enabled_value(layer);
+        Self::migrate_fuzzy_value(layer);
+    }
+
+    /// 存量迁移（层内）：`[schema.pinyin.fuzzy]` 改名 `[input.fuzzy]`。本层已写了新键的项不覆盖。
+    pub(crate) fn migrate_fuzzy_value(layer: &mut toml::Value) {
+        let Some(old) = get_nested(layer, &["schema", "pinyin", "fuzzy"])
+            .and_then(toml::Value::as_table)
+            .cloned()
+        else {
+            return;
+        };
+        let toml::Value::Table(root) = layer else {
+            return;
+        };
+        remove_nested(root, &["schema", "pinyin", "fuzzy"]);
+        let input = root
+            .entry("input")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let Some(input) = input.as_table_mut() else {
+            return;
+        };
+        let new = input
+            .entry("fuzzy")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        if let Some(new) = new.as_table_mut() {
+            for (k, v) in old {
+                new.entry(k).or_insert(v);
+            }
+        }
     }
 
     /// 存量迁移（层内）：本层手写了 `[schema.pinyin.grammar]` 的 `weight`（非 0）与 `model`（非空）、
@@ -8081,6 +8130,7 @@ impl Config {
         Self::migrate_stale_factory_tooltip_sections_value(&mut root);
         Self::migrate_comment_max_chars_value(&mut root);
         Self::migrate_grammar_enabled_value(&mut root);
+        Self::migrate_fuzzy_value(&mut root);
         let migrated = usize::from(root != before);
         // 退役键（[`RETIRED_KEYS`]）先清：它们与出厂默认无关，不能被 preset 取不到时的
         // 提前返回挡住——否则没装 data/config.toml 的环境永远清不掉。
@@ -8099,6 +8149,32 @@ impl Config {
         std::fs::rename(&tmp, &file)?;
         info!("Pruned {} stale key(s) from user config", removed);
         Ok(removed)
+    }
+
+    /// 把用户层里残留的类型级全局设置删掉（见 [`Config::legacy_type_settings`]），返回是否改了文件。
+    /// 调用方须先把这些值搬进各方案的设置。文件语法不合法时不动它。
+    pub fn clear_legacy_type_settings() -> anyhow::Result<bool> {
+        let Some(dir) = Self::user_config_dir() else {
+            return Ok(false);
+        };
+        let file = dir.join("config.toml");
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            return Ok(false);
+        };
+        let mut root: toml::Value = toml::from_str(&text)?;
+        if take_legacy_type_settings(&mut root).is_empty() {
+            return Ok(false);
+        }
+        if let Some(toml::Value::Table(schema)) = root.get("schema")
+            && schema.is_empty()
+            && let toml::Value::Table(t) = &mut root
+        {
+            t.remove("schema");
+        }
+        let tmp = file.with_extension("toml.tmp");
+        std::fs::write(&tmp, toml::to_string_pretty(&root)?)?;
+        std::fs::rename(&tmp, &file)?;
+        Ok(true)
     }
 
     /// 一次性物化：把折算后的引导键绑定写进用户层 `keys.key_actions`，此后停止折算。
@@ -9010,6 +9086,7 @@ impl Config {
         // 语法模型总开关：老用户只写了 weight + model 时，要在写新值之前补上 enabled = true，
         // 否则别的键的保存会把与出厂相同的 weight / model 剪掉，补 true 的依据就丢了。
         Self::migrate_grammar_enabled_value(&mut root);
+        Self::migrate_fuzzy_value(&mut root);
         // 供落盘后通知钩子用：下方 set_nested 会 move 掉 value。
         let value_for_hook = value.clone();
         // 注释分配的单格 / 单个模板：按名字寻址，不走静态注册表（见 `CommentDynKey`）。

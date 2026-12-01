@@ -24,6 +24,7 @@ pub mod hotkey;
 pub mod patch;
 pub mod runtime_state;
 pub mod schema;
+mod scheme_fold;
 pub mod section_fallback;
 pub mod startup_trace;
 pub mod tolerant_de;
@@ -33,6 +34,7 @@ pub mod user_meta;
 #[cfg(test)]
 mod value_domain_guard;
 pub mod variant;
+pub mod win_arch;
 
 pub use code_charset::{CodeCharSet, CodeCharSetError};
 pub use config::{

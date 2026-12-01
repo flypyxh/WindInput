@@ -1,0 +1,51 @@
+[package]
+name = "wind-sync"
+version.workspace = true
+edition.workspace = true
+
+# 数据同步的纯逻辑：后端 trait、加密、清单、裁决、合并、同步编排。
+# 不含网络、文件监听与异步运行时（设计 docs/design/data-sync.md）。
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+chacha20poly1305 = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+hkdf = { workspace = true }
+getrandom = { workspace = true }
+base64 = { workspace = true }
+data-encoding = { workspace = true }
+argon2 = { workspace = true }
+# 配置链接里的存储设置与 SyncSettings.backend 同构
+wind-sync-ipc = { path = "../wind-sync-ipc" }
+miniz_oxide = "0.8"
+wind-utils = { path = "../wind-utils" }
+# 真实后端（feature `net`，默认关闭，同步进程启用）
+ureq = { version = "2", default-features = false, features = ["tls", "socks-proxy"], optional = true }
+rusty-s3 = { version = "0.8", optional = true }
+quick-xml = { version = "0.37", optional = true }
+percent-encoding = { version = "2", optional = true }
+url = { version = "2", optional = true }
+# 与 ureq 同一份 rustls（同 ring 特性）：只为「跳过证书验证」构造 ClientConfig
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+# 官方同步签名申报里的 Content-MD5
+md-5 = { version = "0.10", optional = true }
+
+[features]
+net = [
+    "dep:ureq",
+    "dep:rusty-s3",
+    "dep:quick-xml",
+    "dep:percent-encoding",
+    "dep:url",
+    "dep:rustls",
+    "dep:md-5",
+]
+# 官方同步的测试用假服务端（`net::official::fake`）
+fake-cloud = ["net"]
+
+[lints]
+workspace = true

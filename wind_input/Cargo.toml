@@ -33,8 +33,12 @@ members = [
     "crates/wind-wdict",
     "crates/wind-rpc",
     "crates/wind-hook",
+    "crates/wind-supervise",
+    "crates/wind-sync-ipc",
+    "crates/wind-sync",
     "apps/service",
     "apps/extension_host",
+    "apps/sync",
     "apps/rpc",
     "apps/repl",
     "apps/wind-tools",
@@ -70,6 +74,16 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "chrono"] }
 tracing-appender = "0.2"
 file-rotate = "0.8"
+# 同步（wind-sync）：加密与编码
+chacha20poly1305 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+getrandom = "0.2"
+base64 = "0.22"
+data-encoding = "2"
+# 配置链接口令的密钥派生（纯 Rust，不要默认的 password-hash / rand）
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 # Error handling
 anyhow = "1"
 thiserror = "2"

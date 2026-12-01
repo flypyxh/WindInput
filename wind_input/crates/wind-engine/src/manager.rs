@@ -278,8 +278,8 @@ pub struct AuxCodeSettings {
     /// 是双拼（`[engine] type = "pinyin"` + `[engine.pinyin] scheme = "shuangpin"`）。
     /// 全拼写了 `direct = true` 这里为 false 并告警一次（设计 §7）。
     pub direct: bool,
-    /// 直接辅助码走连续辅助码（击键图 + 辅码表）：`direct` 为真且方案没写内部逃生口
-    /// `[engine.aux_code] continuous = false`。
+    /// 直接辅助码走连续辅助码（击键图 + 辅码表）：`direct` 为真且 `continuous` 经方案 tri-state 折叠为真；
+    /// 否则退回只做串尾。
     pub continuous: bool,
     /// 编码栏辅码分隔符（方案内部项 `[engine.aux_code] preedit_separator`，已校验）；`None` =
     /// [`crate::engine::AUX_PREEDIT_SEPARATOR`]。取值见 [`Self::preedit_separator`]。
@@ -391,6 +391,26 @@ pub fn schema_reads_on_current_thread() -> u64 {
     SCHEMA_READS.with(|n| n.get())
 }
 
+/// `scheme_settings_snapshot` 的结果，键为旧全局键名（`schema.<类型>.<项>`）。
+#[derive(Debug, Clone, Default)]
+pub struct SchemeSettingsSnapshot {
+    /// 现在按什么跑。
+    pub effective: toml::Table,
+    /// 方案默认值：恢复默认后的值。
+    pub default: toml::Table,
+    /// 方案文件改过的项在类型内置默认里的值（只含与方案默认不同的项），界面据此标出方案预设。
+    pub builtin: toml::Table,
+}
+
+/// `migrate_legacy_type_settings` 的结果。
+#[derive(Debug, Clone, Default)]
+pub struct LegacyMigration {
+    /// `(方案 id, 写入的项数)`。
+    pub done: Vec<(String, usize)>,
+    /// 每个同类方案都搬成了（没有读不到、写不进的方案）。
+    pub complete: bool,
+}
+
 /// 引擎管理器（懒加载：仅在需要时构建对应方案引擎，降低启动内存）。
 pub struct EngineManager {
     /// schema_id -> 引擎实例（懒加载，Arc 便于无锁 convert）+ 最后使用时刻
@@ -483,6 +503,12 @@ pub struct EngineManager {
     /// 词库清单这类随词库目录变化的字段不要从这里取：缓存只随方案失效与配置重载清，
     /// 不随词库目录变化清。失效同 `aux_settings_cache`（整表清 + 代次）。
     schema_def_cache: Mutex<HashMap<String, Option<Arc<Schema>>>>,
+    /// 各拼音方案的生效设置（内置默认 ⊕ 方案 `[engine.pinyin]`），与 `schema_def_cache` 同生同灭。
+    pinyin_settings_cache: Mutex<HashMap<String, Arc<wind_config::config::PinyinGlobalConfig>>>,
+    /// 同上，混输方案的融合设置（`[engine.mixed]`）。
+    mix_settings_cache: Mutex<HashMap<String, Arc<wind_config::MixGlobal>>>,
+    /// 同上，英文方案的设置（`[engine.english]`）。
+    english_settings_cache: Mutex<HashMap<String, Arc<wind_config::config::EnglishGlobal>>>,
     /// `schema_def_cache` 的失效代次（同 `aux_settings_gen`）。
     schema_def_gen: std::sync::atomic::AtomicU64,
     /// 词库统计结果（方案 id → (缓存键, 结果)），见 [`Self::dict_stats`]。键含各库摘要，
@@ -610,6 +636,11 @@ pub struct EngineManager {
     /// 测试钩子：上面那份事实被真正重算的次数。
     #[cfg(test)]
     data_facts_builds: std::sync::atomic::AtomicUsize,
+    /// 手机九宫格形态的键面映射；`None` = 26 键（电脑端恒为 `None`）。
+    ///
+    /// 是宿主的运行时状态，不进配置：只在活跃方案是拼音类时生效（[`Self::active_keypad`]），
+    /// 码表方案照旧按字母解码。
+    keypad: std::sync::RwLock<Option<Arc<crate::pinyin::t9::KeypadMap>>>,
 }
 
 /// 诊断：[`EngineManager::memory_report`] 的结果。字节数都按容量估、不含分配器开销。
@@ -898,6 +929,9 @@ impl EngineManager {
             codetable_settings_gen: std::sync::atomic::AtomicU64::new(0),
             schema_type_cache: Mutex::new(HashMap::new()),
             schema_def_cache: Mutex::new(HashMap::new()),
+            pinyin_settings_cache: Mutex::new(HashMap::new()),
+            mix_settings_cache: Mutex::new(HashMap::new()),
+            english_settings_cache: Mutex::new(HashMap::new()),
             schema_def_gen: std::sync::atomic::AtomicU64::new(0),
             dict_stats_cache: Mutex::new(HashMap::new()),
             dict_stats_gates: Mutex::new(HashMap::new()),
@@ -925,7 +959,7 @@ impl EngineManager {
             misread: Mutex::new(Arc::new(misread)),
             correct_pinyin_in_templates: std::sync::atomic::AtomicBool::new(false),
             pinyin_hint: crate::pinyin::fuzzy::HintSwitch::new(pinyin_hint_on(
-                &config.schema.pinyin.fuzzy,
+                &config.input.fuzzy,
                 &config.input.correction,
                 false,
             )),
@@ -943,9 +977,11 @@ impl EngineManager {
             data_facts_gen: std::sync::atomic::AtomicU64::new(0),
             #[cfg(test)]
             data_facts_builds: std::sync::atomic::AtomicUsize::new(0),
+            keypad: std::sync::RwLock::new(None),
         };
         // 仅同步构建活跃方案；其余方案由 Coordinator 启动后台预热（prewarm_schema）提前构建，
         // 避免首次切换时同步重熔大词库卡顿。单飞构建锁保证预热与切换不重复构建。
+        mgr.settle_legacy_type_settings(config);
         mgr.ensure_loaded(&active_id);
         mgr
     }
@@ -977,19 +1013,9 @@ impl EngineManager {
     /// （`shuangpin.schema.toml` 的 `backtick = "aux_code"`），全局唯一的 `separator`
     /// 一改就会夺走双拼的辅助码触发键。
     pub fn pinyin_separator_mode_of(&self, schema_id: &str) -> String {
-        let global = self
-            .pinyin
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        self.pinyin_settings_of(&self.pinyin_owner_id(schema_id))
             .separator
-            .clone();
-        if schema_id.is_empty() {
-            return global;
-        }
-        self.schema_def_cached(schema_id)
-            .and_then(|s| s.engine.pinyin.separator.clone())
-            .filter(|v| !v.is_empty())
-            .unwrap_or(global)
+            .clone()
     }
 
     /// 当前活跃拼音方案是否为双拼（`engine.pinyin.scheme == "shuangpin"`）。
@@ -2912,11 +2938,7 @@ impl EngineManager {
             // 词组分词：英文方案读 `schema.english.phrase_seg`，临英与快捷输入英文共读
             // `input.temp_english.phrase_seg`，两份开关相或。引擎只需知道「要不要具备
             // 这个能力」——按作用域把关是协调器的事，见 `build_engine` 的参数说明。
-            let phrase_seg_anywhere = self
-                .english
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .phrase_seg
+            let phrase_seg_anywhere = self.english_settings_of(ENGLISH_SCHEMA).phrase_seg
                 || self
                     .temp_english
                     .lock()
@@ -3093,8 +3115,70 @@ impl EngineManager {
             .unwrap_or_else(wind_config::CodeCharSet::default_alpha)
     }
 
+    /// 设置九宫格键面映射（`None` 回到 26 键）。调用方负责先清掉正在组的编码。
+    pub fn set_keypad(&self, keypad: Option<Arc<crate::pinyin::t9::KeypadMap>>) {
+        *self.keypad.write().unwrap_or_else(|e| e.into_inner()) = keypad;
+    }
+
+    /// 九宫格下击键串的拼音字母（首选读法的全拼，去掉分词符），如 `64426` → `nihao`。
+    /// 回车「上屏原码」在九宫格下上屏它，数字对用户没有意义。九宫格未生效或解不出时 `None`。
+    pub fn keypad_spelling(&self, input: &str) -> Option<String> {
+        self.active_keypad()?;
+        let r = self.convert(input, 1);
+        let spelled: String = r
+            .preedit_display
+            .chars()
+            .filter(|&c| c != crate::pinyin::t9::SEPARATOR as char)
+            .collect();
+        // 预编辑里还留着数字 = 尾部没解出来的键；那部分没有拼音，整串放弃
+        (!spelled.is_empty() && spelled.chars().all(|c| c.is_ascii_lowercase())).then_some(spelled)
+    }
+
+    /// 九宫格左栏逐段选拼音：键串 `unit` 开头那一段的读法（见 [`Engine::keypad_readings`]）。
+    /// 九宫格未生效 → 空。
+    pub fn keypad_readings(&self, unit: &str) -> Vec<String> {
+        let Some(map) = self.active_keypad() else {
+            return Vec::new();
+        };
+        self.active_engine()
+            .map(|e| e.keypad_readings(unit, &map))
+            .unwrap_or_default()
+    }
+
+    /// 指定方案能否用九宫格输入（宿主据此在键盘列表里给不给「九宫格」那一格）。
+    ///
+    /// 读方案文件判断，不加载引擎：全拼恒可；双拼限纯字母布局（同 [`Engine::keypad_supported`]）；
+    /// 码表、混输、英文不能。不缓存：只在宿主摆列表时问，双拼布局改了也即时反映。
+    pub fn keypad_supported_of(&self, schema_id: &str) -> bool {
+        if self.schema_engine_type(schema_id).as_deref() != Some("pinyin") {
+            return false;
+        }
+        match self.shuangpin_layout_id_of(schema_id) {
+            None => true,
+            Some(_) => self
+                .load_shuangpin_layout(schema_id)
+                .is_some_and(|l| crate::pinyin::t9::shuangpin_layout_is_letter_only(&l)),
+        }
+    }
+
+    /// 当前生效的九宫格映射：设置了映射且活跃引擎能按九宫格解码时才有（全拼；双拼限纯字母
+    /// 布局，见 [`Engine::keypad_supported`]）。其余方案照旧按 26 键，宿主据此换回 26 键。
+    pub fn active_keypad(&self) -> Option<Arc<crate::pinyin::t9::KeypadMap>> {
+        let km = self
+            .keypad
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()?;
+        self.active_engine()?.keypad_supported().then_some(km)
+    }
+
     /// 该字符在活跃方案下是否为码元（可进输入缓冲）。按键热路径上每键调用，故不克隆整张位图。
+    ///
+    /// 九宫格形态下改按键面映射判（`2`-`9`、字母、分词键）。
     pub fn active_is_code_char(&self, ch: char) -> bool {
+        if let Some(km) = self.active_keypad() {
+            return km.is_code_char(ch);
+        }
         match self.active_engine().as_ref().and_then(|e| e.input_chars()) {
             Some(cs) => cs.contains(ch),
             None => wind_config::CodeCharSet::default_contains(ch),
@@ -3106,6 +3190,9 @@ impl EngineManager {
     /// 典型用途：数字是码元（打得出 `Win10`）但不是首码——空缓冲下的数字键仍须是
     /// 选词/透传，否则用户既选不了「第 1 个候选」也拿不回原生数字输入。
     pub fn active_is_leading_char(&self, ch: char) -> bool {
+        if let Some(km) = self.active_keypad() {
+            return ch != crate::pinyin::t9::SEPARATOR as char && km.is_code_char(ch);
+        }
         match self.active_engine().as_ref().and_then(|e| e.input_chars()) {
             Some(cs) => cs.contains_leading(ch),
             None => wind_config::CodeCharSet::default_contains(ch),
@@ -3528,6 +3615,20 @@ impl EngineManager {
         self.schema_def_cached(schema_id)
             .map(|s| s.engine.mixed.secondary_schema.clone())
             .filter(|p| !p.is_empty())
+    }
+
+    /// 拼音段（分隔符、辅助码等）设置的折叠归属：混输方案自身没有拼音段，取拼音子方案；
+    /// 其余方案取自身。设置页对混输写拼音项落在拼音子方案（`scheme_alias_target`）。
+    fn pinyin_owner_id(&self, schema_id: &str) -> String {
+        self.mixed_secondary_schema(schema_id)
+            .unwrap_or_else(|| schema_id.to_string())
+    }
+
+    /// 码表调频等「码表段」设置的折叠归属：混输方案自身没有码表段，取主码表方案；
+    /// 其余方案取自身。与 `resolve_codetable_settings` 同一口径。
+    fn codetable_owner_id(&self, schema_id: &str) -> String {
+        self.mixed_primary_schema(schema_id)
+            .unwrap_or_else(|| schema_id.to_string())
     }
 
     /// 写入/词频归属 id：非混输 = `data_schema_id(自身)`（source 无关，零回归）；
@@ -4107,6 +4208,7 @@ impl EngineManager {
     /// 清空引擎/词频/名称缓存使其按新配置/词典重建，并切到新的活跃方案。
     /// 返回活跃方案是否发生变化（供上层决定是否清输入缓冲、刷新 UI）。
     pub fn reload_from_config(&self, config: &Config) -> bool {
+        self.settle_legacy_type_settings(config);
         // 与构造同源：活跃方案被定制版 hide 掉时降级（不改写用户配置）。
         let cfg_active = config.active_schema().to_string();
         let new_active = Self::resolve_active_schema_id(
@@ -4383,6 +4485,19 @@ impl EngineManager {
             return ConvertResult::default();
         };
         self.push_blocked_words(engine.as_ref());
+        // 九宫格：数字串只有拼音引擎的九宫格入口认得，英文混入对数字无意义，一并跳过。
+        if let Some(keypad) = self.active_keypad() {
+            let opts = ConvertOptions {
+                keypad: Some(keypad),
+                ..opts.unwrap_or_default()
+            };
+            return engine
+                .convert_with_opts(input, max_candidates, opts)
+                .unwrap_or_else(|e| {
+                    warn!("convert error: {}", e);
+                    ConvertResult::default()
+                });
+        }
         let r = match opts {
             None => self.convert_unblocked(
                 engine.as_ref(),
@@ -4484,12 +4599,7 @@ impl EngineManager {
                 })
             }
             EngineType::Pinyin => {
-                let p = self
-                    .pinyin
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .english_merge
-                    .clone();
+                let p = self.pinyin_settings_of(schema_id).english_merge.clone();
                 Some(crate::english_merge::Effective {
                     enable: p.enable,
                     min_length: p.min_length,
@@ -4589,8 +4699,7 @@ impl EngineManager {
     ///
     /// 码表取方案级折叠后的 `english_merge.{exact,complete}_position`，混输取
     /// `schema.mix.english_{exact,complete}_position`，拼音取 `schema.pinyin.english_merge`
-    /// 的同名两项（完整单词那项 0 = 按方案自动：全拼 1、双拼 2）；英文方案恒 `(1, 1)`
-    /// （= 不额外限制）。
+    /// 的同名两项；英文方案恒 `(1, 1)`（= 不额外限制）。
     pub fn active_english_positions(&self) -> (usize, usize) {
         let Some(engine) = self.active_engine() else {
             return (1, 1);
@@ -4603,32 +4712,18 @@ impl EngineManager {
                 (e.exact_position, e.complete_position)
             }
             EngineType::Mixed => {
-                let m = self.mix.lock().unwrap_or_else(|e| e.into_inner());
+                let m = self.mix_settings_of(&self.active_schema_id());
                 (m.english_exact_position, m.english_complete_position)
             }
             EngineType::Pinyin => {
                 let e = self
-                    .pinyin
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
+                    .pinyin_settings_of(&self.active_schema_id())
                     .english_merge
                     .clone();
-                // 英文候选没开时列表里不会有英文，不必再问方案是不是双拼。
                 if !e.enable {
                     return (1, 1);
                 }
-                // 双拼两键一音节，`the` / `good` 这类常用词几乎都解得出中文，英文不抢首选。
-                let auto = if self.pinyin_is_shuangpin_of(&self.active_schema_id()) {
-                    2
-                } else {
-                    1
-                };
-                let exact = if e.exact_position > 0 {
-                    e.exact_position
-                } else {
-                    auto
-                };
-                (exact, e.complete_position)
+                (e.exact_position, e.complete_position)
             }
             EngineType::English => return (1, 1),
         };
@@ -5024,7 +5119,9 @@ impl EngineManager {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
-            let eff = Self::codetable_baseline(Some(&schema), &global).resolved(Some(ct));
+            let eff = Self::codetable_baseline(Some(&schema), &global)
+                .for_scheme(ct)
+                .0;
             eff.wildcard
                 .then(|| wind_config::config::parse_wildcard_key(&eff.wildcard_key))
                 .flatten()
@@ -5211,6 +5308,11 @@ impl EngineManager {
         } else {
             schema_id.to_string()
         };
+        if let Some(def) = self.schema_def_cached(&resolve_id) {
+            let (_, problems) =
+                Self::codetable_baseline(Some(&def), &global).for_scheme(&def.engine.codetable);
+            warn_scheme_problems(&resolve_id, "[engine.codetable]", &problems);
+        }
         Self::resolve_codetable(
             &resolve_id,
             self.data_dir.as_deref(),
@@ -5221,16 +5323,12 @@ impl EngineManager {
 
     /// 拼音自动造词配置（[schema.pinyin.auto_learn]）。
     pub fn auto_learn_settings(&self) -> wind_config::config::AutoLearnConfig {
-        self.pinyin
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .auto_learn
-            .clone()
+        self.pinyin_settings().auto_learn.clone()
     }
 
     /// 拼音词频衰减参数（用户配置；0 表示使用 store 默认值）。
     pub fn pinyin_freq_profile(&self) -> wind_store::freq::FreqProfile {
-        let pf = self.pinyin.lock().unwrap_or_else(|e| e.into_inner());
+        let pf = self.pinyin_settings();
         let def = wind_store::freq::FreqProfile::default();
         wind_store::freq::FreqProfile {
             base_scale: if pf.frequency.base_scale > 0.0 {
@@ -5280,7 +5378,7 @@ impl EngineManager {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let ct = Self::resolve_codetable(
-            schema_id,
+            &self.codetable_owner_id(schema_id),
             self.data_dir.as_deref(),
             &global,
             self.override_dir.as_deref(),
@@ -5294,12 +5392,7 @@ impl EngineManager {
 
     /// 英文方案的词频衰减参数。与码表/拼音三者互不相干，各读各的 `half_life`。
     pub fn english_freq_profile(&self) -> wind_store::freq::FreqProfile {
-        let hl = self
-            .english
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .frequency
-            .half_life;
+        let hl = self.english_settings().frequency.half_life;
         let def = wind_store::freq::FreqProfile::default();
         wind_store::freq::FreqProfile {
             half_life_hours: Self::resolve_half_life(hl, def.half_life_hours),
@@ -5374,7 +5467,10 @@ impl EngineManager {
     ) -> wind_config::CodetableGlobal {
         let schema = Self::read_schema(schema_id, data_dir, override_dir);
         let base = Self::codetable_baseline(schema.as_ref(), global);
-        base.resolved(schema.as_ref().map(|s| &s.engine.codetable))
+        match &schema {
+            Some(s) => base.for_scheme(&s.engine.codetable).0,
+            None => base,
+        }
     }
 
     /// 折叠方案行为时用哪份基线：普通方案用全局 `schema.codetable`，overlay 方案用内置默认值。
@@ -5487,6 +5583,524 @@ impl EngineManager {
         s
     }
 
+    /// 按方案取设置的公共骨架：查缓存 → 取方案定义 → `fold` 折叠 → 代次未变才回填。
+    /// `fold` 返回 `None` 表示该方案读不到，用基线。
+    fn scheme_settings_cached<T>(
+        &self,
+        cache: &Mutex<HashMap<String, Arc<T>>>,
+        schema_id: &str,
+        section: &str,
+        base: T,
+        fold: impl FnOnce(&T, &Schema) -> (T, Vec<String>),
+    ) -> Arc<T> {
+        if let Some(v) = cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(schema_id)
+        {
+            return Arc::clone(v);
+        }
+        let generation = self
+            .schema_def_gen
+            .load(std::sync::atomic::Ordering::Acquire);
+        let settings = match self.schema_def_cached(schema_id) {
+            Some(def) if !schema_id.is_empty() => {
+                let (s, problems) = fold(&base, &def);
+                warn_scheme_problems(schema_id, section, &problems);
+                s
+            }
+            _ => base,
+        };
+        let settings = Arc::new(settings);
+        // 持 `schema_def_cache` 的锁比对代次：失效方清这几张表时也持着它。
+        let _defs = self
+            .schema_def_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if self
+            .schema_def_gen
+            .load(std::sync::atomic::Ordering::Acquire)
+            == generation
+        {
+            cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(schema_id.to_string(), Arc::clone(&settings));
+        }
+        settings
+    }
+
+    /// 指定拼音方案的生效设置：内置默认叠上方案 `[engine.pinyin]`（含 `schema_overrides`）里
+    /// 写的项。`schema_id` 为空或方案读不到时返回内置默认。
+    pub fn pinyin_settings_of(
+        &self,
+        schema_id: &str,
+    ) -> Arc<wind_config::config::PinyinGlobalConfig> {
+        self.scheme_settings_cached(
+            &self.pinyin_settings_cache,
+            schema_id,
+            "[engine.pinyin]",
+            self.pinyin_global(),
+            |base, def| base.for_scheme(&def.engine.pinyin),
+        )
+    }
+
+    /// 指定混输方案的融合设置，取法同 [`Self::pinyin_settings_of`]。
+    pub fn mix_settings_of(&self, schema_id: &str) -> Arc<wind_config::MixGlobal> {
+        let base = self.mix.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.scheme_settings_cached(
+            &self.mix_settings_cache,
+            schema_id,
+            "[engine.mixed]",
+            base,
+            |base, def| base.for_scheme(&def.engine.mixed),
+        )
+    }
+
+    /// 指定英文方案的设置，取法同 [`Self::pinyin_settings_of`]。
+    pub fn english_settings_of(&self, schema_id: &str) -> Arc<wind_config::config::EnglishGlobal> {
+        let base = self
+            .english
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        self.scheme_settings_cached(
+            &self.english_settings_cache,
+            schema_id,
+            "[engine.english]",
+            base,
+            |base, def| base.for_scheme(&def.engine.english),
+        )
+    }
+
+    /// 把用户层残留的类型级全局设置搬进各方案的设置（见 `Config::legacy_type_settings`）。
+    ///
+    /// 写给每个已安装、非 overlay 的同类方案；方案自己已有值的项跳过。这样搬完后每个方案的
+    /// 生效值与搬之前逐项相同。幂等：第二次调用时各项都已有值。
+    /// 某个方案读不到定义、设置文件读不了或写盘失败时 [`LegacyMigration::complete`] 为假。
+    pub fn migrate_legacy_type_settings(&self, legacy: &toml::Table) -> LegacyMigration {
+        const SECTIONS: [(&str, &str, &str); 4] = [
+            ("codetable", "codetable", "engine.codetable"),
+            ("pinyin", "pinyin", "engine.pinyin"),
+            ("mix", "mixed", "engine.mixed"),
+            ("english", "english", "engine.english"),
+        ];
+        let mut done = Vec::new();
+        let mut complete = true;
+        if legacy.is_empty() || self.override_dir.is_none() {
+            return LegacyMigration { done, complete };
+        }
+        for id in self.installed_schemas() {
+            let Some(def) = self.schema_def_cached(&id) else {
+                warn!("方案 {id} 的定义读不到，旧全局设置未搬入");
+                complete = false;
+                continue;
+            };
+            if def.overlay.is_some() {
+                continue;
+            }
+            let ty = def.engine.engine_type.to_lowercase();
+            let Some((section, _, prefix)) = SECTIONS.iter().find(|(_, t, _)| *t == ty) else {
+                continue;
+            };
+            let Some(values) = legacy.get(*section) else {
+                continue;
+            };
+            let Ok(current) = def.to_toml_value() else {
+                warn!("方案 {id} 的定义转换失败，旧全局设置未搬入");
+                complete = false;
+                continue;
+            };
+            let Some(path) = self.schema_override_path(&id) else {
+                complete = false;
+                continue;
+            };
+            // 设置文件读不了或坏了就跳过这个方案：拿空表起步写回会冲掉里面其它内容。
+            let mut ov = match std::fs::read_to_string(&path) {
+                Ok(text) => match toml::from_str::<toml::Table>(&text) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        warn!("方案 {id} 的设置文件解析失败，旧全局设置未搬入：{e}");
+                        complete = false;
+                        continue;
+                    }
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => toml::Table::new(),
+                Err(e) => {
+                    warn!("方案 {id} 的设置文件读取失败，旧全局设置未搬入：{e}");
+                    complete = false;
+                    continue;
+                }
+            };
+            let shuangpin = def.engine.pinyin.scheme.eq_ignore_ascii_case("shuangpin");
+            let mut written = 0;
+            for (leaf, value) in wind_config::config_schema::leaf_entries(values) {
+                // 注册表认不出的键、类型不对的值折叠时也会被丢掉，搬过去只是往方案文件里写垃圾。
+                if let Err(e) = wind_config::config_schema::validate(
+                    &format!("schema.{section}.{leaf}"),
+                    &value,
+                ) {
+                    warn!("旧全局设置 schema.{section}.{leaf} 无效，未搬入方案 {id}：{e}");
+                    continue;
+                }
+                if *section == "pinyin" && leaf.starts_with("shuangpin.") && !shuangpin {
+                    continue;
+                }
+                // 辅助码在方案里有自己的段。
+                let target = match leaf.strip_prefix("aux_code.") {
+                    Some(rest) if *section == "pinyin" => format!("engine.aux_code.{rest}"),
+                    _ => format!("{prefix}.{leaf}"),
+                };
+                let has_own = target
+                    .split('.')
+                    .try_fold(&current, |cur, part| cur.get(part))
+                    .is_some_and(|v| v.as_str() != Some(""));
+                if has_own {
+                    continue;
+                }
+                set_toml_leaf(&mut ov, &target, value);
+                written += 1;
+            }
+            if written == 0 {
+                continue;
+            }
+            match self.persist_schema_override(&id, &toml::Value::Table(ov)) {
+                Ok(()) => done.push((id, written)),
+                Err(e) => {
+                    warn!("方案 {id} 的旧全局设置搬入失败：{e}");
+                    complete = false;
+                }
+            }
+        }
+        if !done.is_empty() {
+            self.invalidate_schema_def_cache();
+            self.invalidate_codetable_settings_cache();
+            self.invalidate_aux_settings_cache();
+            self.freq_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+            info!("旧的类型级全局设置已搬入方案设置：{done:?}");
+        }
+        LegacyMigration { done, complete }
+    }
+
+    /// [`Self::migrate_legacy_type_settings`] 全部搬成后才把用户层里的旧段删掉，否则留到下次启动重试；
+    /// 配置里没有残留时不做事。
+    fn settle_legacy_type_settings(&self, config: &Config) {
+        if config.legacy_type_settings.is_empty() || self.override_dir.is_none() {
+            return;
+        }
+        if !self
+            .migrate_legacy_type_settings(&config.legacy_type_settings)
+            .complete
+        {
+            warn!("有方案未搬入旧全局设置，用户配置里的旧段暂不移除（下次启动重试）");
+            return;
+        }
+        match Config::clear_legacy_type_settings() {
+            Ok(true) => info!("已从用户配置里移除类型级全局设置"),
+            Ok(false) => {}
+            Err(e) => warn!("移除用户配置里的类型级全局设置失败（下次启动重试）：{e}"),
+        }
+    }
+
+    /// 旧全局键此刻指向哪个方案：当前方案属于该类型就是它（混输取对应成员），否则是该类型的
+    /// 主方案。找不到返回 `None`。
+    pub fn scheme_alias_target(
+        &self,
+        kind: wind_config::config_schema::SchemeKind,
+    ) -> Option<String> {
+        use wind_config::config_schema::SchemeKind;
+        let active = self.active_schema_id();
+        let active_type = self.schema_engine_type(&active);
+        let id = match kind {
+            SchemeKind::Codetable => match active_type.as_deref() {
+                Some("codetable") => active,
+                Some("mixed") => self
+                    .mixed_primary_schema(&active)
+                    .unwrap_or_else(|| self.primary_codetable_id()),
+                _ => self.primary_codetable_id(),
+            },
+            SchemeKind::Pinyin => self.pinyin_scheme_in_effect(),
+            SchemeKind::Mixed => match active_type.as_deref() {
+                Some("mixed") => active,
+                _ => self
+                    .available_schemas()
+                    .into_iter()
+                    .find(|id| self.schema_engine_type(id).as_deref() == Some("mixed"))
+                    .unwrap_or_default(),
+            },
+            SchemeKind::English => self.english_scheme_in_effect(),
+        };
+        (!id.is_empty() && self.schema_def_cached(&id).is_some()).then_some(id)
+    }
+
+    /// 方案属于哪一类（按 `[engine] type`）；不是这四类返回 `None`。
+    pub fn scheme_kind_of(
+        &self,
+        schema_id: &str,
+    ) -> Option<wind_config::config_schema::SchemeKind> {
+        use wind_config::config_schema::SchemeKind;
+        match self.schema_engine_type(schema_id)?.as_str() {
+            "codetable" => Some(SchemeKind::Codetable),
+            "pinyin" => Some(SchemeKind::Pinyin),
+            "mixed" => Some(SchemeKind::Mixed),
+            "english" => Some(SchemeKind::English),
+            _ => None,
+        }
+    }
+
+    /// 一份方案定义下某类设置的全实值，结构同类型结构体（`schema.<类型>` 之下的那棵树）。
+    /// `def = None` 即类型内置默认。
+    fn scheme_settings_tree(
+        &self,
+        kind: wind_config::config_schema::SchemeKind,
+        def: Option<&Schema>,
+    ) -> anyhow::Result<toml::Value> {
+        use wind_config::config_schema::SchemeKind;
+        Ok(match kind {
+            SchemeKind::Codetable => {
+                let global = self
+                    .codetable
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                toml::Value::try_from(match def {
+                    Some(d) => {
+                        Self::codetable_baseline(Some(d), &global)
+                            .for_scheme(&d.engine.codetable)
+                            .0
+                    }
+                    None => Self::codetable_baseline(None, &global),
+                })?
+            }
+            SchemeKind::Pinyin => {
+                let base = self.pinyin_global();
+                let mut p = match def {
+                    Some(d) => base.for_scheme(&d.engine.pinyin).0,
+                    None => base,
+                };
+                // 辅助码有自己的方案段，不经 `[engine.pinyin]` 折叠。
+                p.aux_code = p.aux_code.resolved(def.map(|d| &d.engine.aux_code));
+                toml::Value::try_from(p)?
+            }
+            SchemeKind::Mixed => {
+                let base = self.mix.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                toml::Value::try_from(match def {
+                    Some(d) => base.for_scheme(&d.engine.mixed).0,
+                    None => base,
+                })?
+            }
+            SchemeKind::English => {
+                let base = self
+                    .english
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+                toml::Value::try_from(match def {
+                    Some(d) => base.for_scheme(&d.engine.english).0,
+                    None => base,
+                })?
+            }
+        })
+    }
+
+    /// 某方案的全部设置项，按旧全局键名（`schema.<类型>.<项>`）拍平。
+    /// 方案默认值 = 不看用户设置层时的值，「恢复方案默认」回到它。方案不属于四类时返回 `None`。
+    pub fn scheme_settings_snapshot(
+        &self,
+        schema_id: &str,
+    ) -> Option<anyhow::Result<SchemeSettingsSnapshot>> {
+        use wind_config::config_schema::SchemeKind;
+        let kind = self.scheme_kind_of(schema_id)?;
+        let section = match kind {
+            SchemeKind::Codetable => "codetable",
+            SchemeKind::Pinyin => "pinyin",
+            SchemeKind::Mixed => "mix",
+            SchemeKind::English => "english",
+        };
+        let flat = |def: Option<&Schema>| -> anyhow::Result<toml::Table> {
+            let tree = self.scheme_settings_tree(kind, def)?;
+            Ok(wind_config::config_schema::leaf_entries(&tree)
+                .into_iter()
+                .map(|(leaf, v)| (format!("schema.{section}.{leaf}"), v))
+                .filter(|(k, _)| wind_config::config_schema::is_known_key(k))
+                .collect())
+        };
+        Some((|| {
+            let merged = self.schema_def_cached(schema_id);
+            let base = self.schema_base(schema_id);
+            let default = flat(base.as_ref())?;
+            let builtin = flat(None)?
+                .into_iter()
+                .filter(|(k, v)| default.get(k).is_some_and(|d| d != v))
+                .collect();
+            Ok(SchemeSettingsSnapshot {
+                effective: flat(merged.as_deref())?,
+                default,
+                builtin,
+            })
+        })())
+    }
+
+    /// 改某方案的设置：`sets` 逐项写入、`resets` 逐项恢复方案默认，键用旧全局键名。一次读改写。
+    ///
+    /// 写入值等于方案默认值时改为删掉那一项：用户层只留与方案默认不同的值，方案文件日后改了
+    /// 默认，没动过的项跟着走。值的类型由调用方按注册表校验。
+    pub fn scheme_settings_apply(
+        &self,
+        schema_id: &str,
+        sets: Vec<(String, toml::Value)>,
+        resets: &[String],
+    ) -> anyhow::Result<()> {
+        let kind = self
+            .scheme_kind_of(schema_id)
+            .ok_or_else(|| anyhow::anyhow!("方案 {schema_id} 不存在或没有可设置的项"))?;
+        let path_of = |key: &str| -> anyhow::Result<String> {
+            match wind_config::config_schema::scheme_alias(key) {
+                Some(a) if a.kind == kind => Ok(a.path),
+                _ => anyhow::bail!("{key} 不是方案 {schema_id} 的设置项"),
+            }
+        };
+        let defaults = self
+            .scheme_settings_snapshot(schema_id)
+            .ok_or_else(|| anyhow::anyhow!("方案 {schema_id} 不存在"))??
+            .default;
+        let file = self
+            .schema_override_path(schema_id)
+            .ok_or_else(|| anyhow::anyhow!("无 override 目录"))?;
+        // 文件在但解析不了时不能拿空表起步：写回会把里面其它内容整份冲掉。
+        let mut ov = match std::fs::read_to_string(&file) {
+            Ok(text) => toml::from_str::<toml::Table>(&text)
+                .map_err(|e| anyhow::anyhow!("方案 {schema_id} 的设置文件解析失败，未写入：{e}"))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => toml::Table::new(),
+            Err(e) => return Err(e.into()),
+        };
+        for key in resets {
+            remove_toml_leaf(&mut ov, &path_of(key)?);
+        }
+        for (key, value) in sets {
+            let path = path_of(&key)?;
+            if defaults
+                .get(&key)
+                .is_some_and(|d| toml_scalar_eq(d, &value))
+            {
+                remove_toml_leaf(&mut ov, &path);
+            } else {
+                set_toml_leaf(&mut ov, &path, value);
+            }
+        }
+        self.write_schema_override(schema_id, &toml::Value::Table(ov))
+    }
+
+    /// 读一个旧全局键：取它所指方案的生效值。不是别名返回 `None`；没有可指的方案时取类型
+    /// 内置默认。
+    pub fn scheme_alias_get(&self, key: &str) -> Option<anyhow::Result<toml::Value>> {
+        let alias = wind_config::config_schema::scheme_alias(key)?;
+        let def = self
+            .scheme_alias_target(alias.kind)
+            .and_then(|id| self.schema_def_cached(&id));
+        // `key` 形如 `schema.<类型>.<余下路径>`，余下路径即类型结构体里的路径。
+        let rest = key.splitn(3, '.').nth(2).unwrap_or("");
+        Some(
+            self.scheme_settings_tree(alias.kind, def.as_deref())
+                .and_then(|t| {
+                    rest.split('.')
+                        .try_fold(&t, |cur, part| cur.get(part))
+                        .cloned()
+                        .ok_or_else(|| anyhow::anyhow!("配置缺少键 {key}"))
+                }),
+        )
+    }
+
+    /// 四个旧类型段（`schema.codetable` / `pinyin` / `mix` / `english`）各自的当前值：别名所指
+    /// 方案的设置树。整份配置的快照用它替换同名段——那几段在配置里只是类型内置默认。
+    pub fn scheme_alias_sections(&self) -> Vec<(&'static str, toml::Value)> {
+        use wind_config::config_schema::SchemeKind;
+        [
+            (SchemeKind::Codetable, "codetable"),
+            (SchemeKind::Pinyin, "pinyin"),
+            (SchemeKind::Mixed, "mix"),
+            (SchemeKind::English, "english"),
+        ]
+        .into_iter()
+        .filter_map(|(kind, name)| {
+            let def = self
+                .scheme_alias_target(kind)
+                .and_then(|id| self.schema_def_cached(&id));
+            self.scheme_settings_tree(kind, def.as_deref())
+                .ok()
+                .map(|t| (name, t))
+        })
+        .collect()
+    }
+
+    /// 写一个旧全局键：落到它所指方案的用户层（`schema_overrides/<id>.toml`）并让该方案失效
+    /// 重建。不是别名返回 `None`；成功返回写入的方案 id。值的类型由调用方按注册表校验。
+    pub fn scheme_alias_set(
+        &self,
+        key: &str,
+        value: toml::Value,
+    ) -> Option<anyhow::Result<String>> {
+        let alias = wind_config::config_schema::scheme_alias(key)?;
+        Some((|| {
+            let target = self
+                .scheme_alias_target(alias.kind)
+                .ok_or_else(|| anyhow::anyhow!("没有可应用 {key} 的方案"))?;
+            self.scheme_settings_apply(&target, vec![(key.to_string(), value)], &[])?;
+            Ok(target)
+        })())
+    }
+
+    /// 此刻起作用的英文方案：活跃方案是英文类就是它，否则是出厂英文方案（临时英文、混入的
+    /// 英文候选都用它）。
+    pub fn english_scheme_in_effect(&self) -> String {
+        let active = self.active_schema_id();
+        if self.schema_engine_type(&active).as_deref() == Some("english") {
+            active
+        } else {
+            ENGLISH_SCHEMA.to_string()
+        }
+    }
+
+    /// [`Self::english_settings_of`] 取 [`Self::english_scheme_in_effect`]。
+    pub fn english_settings(&self) -> Arc<wind_config::config::EnglishGlobal> {
+        self.english_settings_of(&self.english_scheme_in_effect())
+    }
+
+    /// 此刻起作用的拼音方案：活跃方案是拼音就是它，是混输取它的拼音成员，否则取主拼音方案
+    /// （临时拼音的目标）。
+    pub fn pinyin_scheme_in_effect(&self) -> String {
+        let active = self.active_schema_id();
+        // 按方案定义判类型，不问引擎实例：方案还没加载完时也要答得对。
+        match self.schema_engine_type(&active).as_deref() {
+            Some("pinyin") => active,
+            Some("mixed") => self
+                .mixed_secondary_schema(&active)
+                .unwrap_or_else(|| self.primary_pinyin_or_default()),
+            _ => self.primary_pinyin_or_default(),
+        }
+    }
+
+    fn primary_pinyin_or_default(&self) -> String {
+        let p = self
+            .primary_pinyin
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if p.is_empty() {
+            "pinyin".to_string()
+        } else {
+            p
+        }
+    }
+
+    /// [`Self::pinyin_settings_of`] 取 [`Self::pinyin_scheme_in_effect`]。
+    pub fn pinyin_settings(&self) -> Arc<wind_config::config::PinyinGlobalConfig> {
+        self.pinyin_settings_of(&self.pinyin_scheme_in_effect())
+    }
+
     /// 方案定义（合并 override 后），走 `schema_def_cache`。只取方案级标量字段，见该字段文档。
     fn schema_def_cached(&self, schema_id: &str) -> Option<Arc<Schema>> {
         if let Some(v) = self
@@ -5527,6 +6141,18 @@ impl EngineManager {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         cache.clear();
+        self.pinyin_settings_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.mix_settings_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.english_settings_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.schema_def_gen
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
@@ -5624,6 +6250,8 @@ impl EngineManager {
     /// 辅助码可以从临拼进入，而临拼在五笔方案下引用的是拼音方案——码表配在那个方案的
     /// `[engine.aux_code].files` 里。按活跃方案取的话 `files` 恒空，门卫静默拒绝进入。
     pub fn aux_code_settings_of(&self, schema_id: &str) -> AuxCodeSettings {
+        let schema_id = self.pinyin_owner_id(schema_id);
+        let schema_id = schema_id.as_str();
         let global = self
             .pinyin
             .lock()
@@ -5647,7 +6275,7 @@ impl EngineManager {
             tracing::warn!("直接辅助码只支持双拼方案，方案 {schema_id} 的 direct = true 不生效");
         }
         let direct = direct && is_shuangpin;
-        let continuous = direct && spec.as_ref().and_then(|s| s.continuous) != Some(false);
+        let continuous = direct && resolved.continuous;
         let preedit_separator = spec
             .as_ref()
             .and_then(|s| s.preedit_separator.as_deref())
@@ -5768,7 +6396,7 @@ impl EngineManager {
         // 英文记账口径按候选来源生效、不按当前方案（混输里的英文候选同样读它），故在分流
         // 之外取一次、三个分支共用。
         let english_code_by_input = {
-            let en = self.english.lock().unwrap_or_else(|e| e.into_inner());
+            let en = self.english_settings_of(ENGLISH_SCHEMA);
             en.frequency.code_scope == "input"
         };
         // 同上：跨引擎共用一个值。
@@ -5776,7 +6404,7 @@ impl EngineManager {
         let engine_type = self.schema_engine_type(&id);
         let settings = match engine_type.as_deref() {
             Some("english") => {
-                let en = self.english.lock().unwrap_or_else(|e| e.into_inner());
+                let en = self.english_settings_of(&id);
                 FreqSettings {
                     enabled: en.frequency.enabled,
                     record_always: en.frequency.record_always,
@@ -5790,7 +6418,7 @@ impl EngineManager {
                 }
             }
             Some("pinyin") => {
-                let pf = self.pinyin.lock().unwrap_or_else(|e| e.into_inner());
+                let pf = self.pinyin_settings_of(&id);
                 // 拼音 strategy/protect 字段不参与（仅码表 used-first 排序用），取默认。
                 FreqSettings {
                     enabled: pf.frequency.enabled,
@@ -5811,7 +6439,7 @@ impl EngineManager {
                     .unwrap_or_else(|e| e.into_inner())
                     .clone();
                 let ct = Self::resolve_codetable(
-                    &id,
+                    &self.codetable_owner_id(&id),
                     self.data_dir.as_deref(),
                     &global,
                     self.override_dir.as_deref(),
@@ -6082,6 +6710,26 @@ impl EngineManager {
         pairs
             .iter()
             .map(|(code, text)| engine.resolve_boundary(code, text))
+            .collect()
+    }
+
+    /// [`Self::resolve_boundaries`]，另带回落库该用的编码形态（n/l 后 `ue` 的 üe / `nu|e` 取舍，
+    /// 见 [`Engine::resolve_code_form`]）。方案未加载时原样返回 `code` 与 `NoInfo`。
+    pub fn resolve_code_forms(
+        &self,
+        schema_id: &str,
+        pairs: &[(&str, &str)],
+    ) -> Vec<(String, BoundaryResolution)> {
+        let engine = self
+            .ensure_loaded(schema_id)
+            .then(|| self.loaded_engine(schema_id))
+            .flatten();
+        pairs
+            .iter()
+            .map(|(code, text)| match &engine {
+                Some(e) => e.resolve_code_form(code, text),
+                None => (code.to_string(), BoundaryResolution::NoInfo),
+            })
             .collect()
     }
 
@@ -6462,6 +7110,11 @@ impl EngineManager {
         // 混输方案：递归构建主（码表）+ 次（拼音）子引擎，包装为 MixedEngine
         if schema.engine.engine_type.to_lowercase() == "mixed" {
             let m = &schema.engine.mixed;
+            // 本方案的融合设置。子引擎递归仍传未折叠的基线：成员若是混输，自己再折自己的。
+            let mix_base = mix_cfg;
+            let (mix_own, problems) = mix_base.for_scheme(m);
+            warn_scheme_problems(schema_id, "[engine.mixed]", &problems);
+            let mix_cfg = &mix_own;
             if m.primary_schema.is_empty() {
                 warn!("mixed schema {} 缺少 primary_schema", schema_id);
                 return None;
@@ -6486,7 +7139,7 @@ impl EngineManager {
                 Some(data_dir),
                 store.clone(),
                 codetable_cfg,
-                mix_cfg,
+                mix_base,
                 override_dir,
                 pinyin_cfg,
                 pinyin_hint,
@@ -6531,7 +7184,7 @@ impl EngineManager {
                     Some(data_dir),
                     store.clone(),
                     codetable_cfg,
-                    mix_cfg,
+                    mix_base,
                     override_dir,
                     pinyin_cfg,
                     pinyin_hint,
@@ -6671,7 +7324,9 @@ impl EngineManager {
                 }
             };
             // 从全局拼音配置构建引擎配置和模糊音。enabled 作总开关：未启用时所有模糊标志归零。
-            let pg = pinyin_cfg;
+            let (pg, problems) = pinyin_cfg.for_scheme(&schema.engine.pinyin);
+            warn_scheme_problems(schema_id, "[engine.pinyin]", &problems);
+            let pg = &pg;
             // 双拼不启用换位纠错（规则是全拼字母层的），纠错置空。
             let shuangpin = schema
                 .engine
@@ -6727,13 +7382,13 @@ impl EngineManager {
             // `PinyinGrammar::active`），否则根本不读文件。模型名默认空串，免得只改 weight 就
             // 静默启用一个评测上是负收益的模型（docs/design/language-model-integration.md §8）。
             // 模型数据不随安装包分发，缺失时降级为关闭而非报错（同文档 §5）。
-            if pinyin_cfg.grammar.active() {
+            if pg.grammar.active() {
                 let gram_path = schemas
                     .join("pinyin")
                     .join("grammar")
-                    .join(&pinyin_cfg.grammar.model);
+                    .join(&pg.grammar.model);
                 let gcfg = crate::pinyin::octagram::OctagramConfig {
-                    weight: pinyin_cfg.grammar.weight,
+                    weight: pg.grammar.weight,
                     ..Default::default()
                 };
                 match crate::pinyin::octagram::OctagramGrammar::open(&gram_path, gcfg) {
@@ -6742,7 +7397,7 @@ impl EngineManager {
                             "Loaded grammar model {} ({} units, weight={})",
                             gram_path.display(),
                             g.unit_count(),
-                            pinyin_cfg.grammar.weight
+                            pg.grammar.weight
                         );
                         engine = engine.with_grammar(Arc::new(g));
                     }
@@ -6802,7 +7457,8 @@ impl EngineManager {
             // 与 resolve_codetable 是两个平行的折叠点，基线判据必须一致——
             // 一处改了另一处没改，会得到「引擎按 A 行为构建、协调器按 B 行为决策」。
             let eff = Self::codetable_baseline(Some(&schema), codetable_cfg)
-                .resolved(Some(&schema.engine.codetable));
+                .for_scheme(&schema.engine.codetable)
+                .0;
             let commit_opts = crate::codetable::CommitOptions {
                 auto_commit_at_full: eff.auto_commit_at_full,
                 auto_commit_min_len: eff.auto_commit_min_len,
@@ -8410,6 +9066,7 @@ fn fuzzy_config_from_global(
         uan_uang: on && f.uan_uang,
         un_ong: on && f.un_ong,
         eng_ong: on && f.eng_ong,
+        equal_rank: on && f.equal_rank,
         hint: hint.clone(),
         correction: correction.clone(),
         misread: misread.cloned(),
@@ -8446,3 +9103,61 @@ fn pinyin_hint_on(
 #[cfg(test)]
 #[path = "manager_tests.rs"]
 mod tests;
+
+/// 方案设置里未生效的项统一告警一句。
+fn warn_scheme_problems(schema_id: &str, section: &str, problems: &[String]) {
+    if !problems.is_empty() {
+        warn!(
+            "方案 {schema_id} 的 {section} 有 {} 项未生效：{}",
+            problems.len(),
+            problems.join("；")
+        );
+    }
+}
+
+/// 按点分路径写一个叶子，沿途缺的表补上、不是表的替换成表。
+fn set_toml_leaf(tree: &mut toml::Table, path: &str, value: toml::Value) {
+    match path.split_once('.') {
+        None => {
+            tree.insert(path.to_string(), value);
+        }
+        Some((head, rest)) => {
+            let child = tree
+                .entry(head.to_string())
+                .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+            if !child.is_table() {
+                *child = toml::Value::Table(toml::Table::new());
+            }
+            if let toml::Value::Table(t) = child {
+                set_toml_leaf(t, rest, value);
+            }
+        }
+    }
+}
+
+/// 按点分路径删一个叶子，顺带回收因此变空的父表。
+fn remove_toml_leaf(tree: &mut toml::Table, path: &str) {
+    match path.split_once('.') {
+        None => {
+            tree.remove(path);
+        }
+        Some((head, rest)) => {
+            let Some(toml::Value::Table(t)) = tree.get_mut(head) else {
+                return;
+            };
+            remove_toml_leaf(t, rest);
+            if t.is_empty() {
+                tree.remove(head);
+            }
+        }
+    }
+}
+
+/// 两个配置值是否相同；整数与浮点按数值比（`half_life = 48` 与 `48.0` 是同一个值）。
+fn toml_scalar_eq(a: &toml::Value, b: &toml::Value) -> bool {
+    match (a, b) {
+        (toml::Value::Integer(i), toml::Value::Float(f))
+        | (toml::Value::Float(f), toml::Value::Integer(i)) => *i as f64 == *f,
+        _ => a == b,
+    }
+}

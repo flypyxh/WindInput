@@ -1736,6 +1736,10 @@ impl MessageHandler for Coordinator {
                 // 段回退优先于光标（不看光标位置，对齐 Go handleBackspace 的分支顺序）。
                 if let Some(act) = self.collapse_expanded_group(&mut state) {
                     act
+                } else if let Some(act) = self.pop_keypad_lock(&mut state) {
+                    // 九宫格左栏锁定过读法：先撤最后锁的那一段。锁定一定晚于已上屏的段
+                    // （缓冲一变锁定就失效），所以排在段回退之前。
+                    act
                 } else if !state.committed_segs.is_empty() {
                     self.pop_committed_seg(&mut state)
                 } else if !state.input_buffer.is_empty() {
@@ -1798,11 +1802,7 @@ impl MessageHandler for Coordinator {
                     }
                     let prefix = self.take_committed(&mut state);
                     // 上屏的是用户所打的形态：Shift+字母的大写存在影子串里，缓冲恒小写。
-                    let raw_code = preedit_cursor::cased_or_buffer(
-                        &state.input_buffer,
-                        &state.input_buffer_cased,
-                    )
-                    .to_string();
+                    let raw_code = self.raw_code_to_commit(&state);
                     // 上屏剩余拼音原码：prefix(committed) 段已在选词时记过，此处只记 input_buffer 避免重复。
                     self.record_commit(
                         &raw_code,
@@ -1868,35 +1868,9 @@ impl MessageHandler for Coordinator {
                         self.notify_ui_hide();
                         return KeyAction::ClearComposition;
                     }
-                    let prefix = self.take_committed(&mut state);
-                    // 上屏的是用户所打的形态：Shift+字母的大写存在影子串里，缓冲恒小写。
-                    let raw_code = preedit_cursor::cased_or_buffer(
-                        &state.input_buffer,
-                        &state.input_buffer_cased,
-                    )
-                    .to_string();
-                    // 上屏剩余拼音原码：prefix(committed) 段已在选词时记过，此处只记 input_buffer 避免重复。
-                    self.record_commit(
-                        &raw_code,
-                        raw_code.len() as u32,
-                        -1,
-                        CommitSource::RawInput,
-                    );
-                    // 本块与上方 VK_SPACE 空码分支同形，唯一差别是不补英文空格
+                    // 与上方 VK_SPACE 空码分支同形，唯一差别是不补英文空格
                     // （`schema.english.commit_space`）：回车是终结性动作，刻意不对称。
-                    let raw_text = format!("{}{}", prefix, raw_code);
-                    let text = self.maybe_convert(&state, &raw_text);
-                    // 原码类上屏也进上屏历史（`;` 重复上屏取得到）。记转换前形态（与选词
-                    // 出口一致）：重复上屏时会再过一次简繁转换。原码不是词库词，不记词频。
-                    self.push_commit_history(&raw_text);
-                    // 英文方案回车上屏原码：英文自动造词的信号（回车是英文里最常用的「上屏原文」）。
-                    if prefix.is_empty() && self.engine_mgr.active_is_english() {
-                        self.learn_english_raw(&self.engine_mgr.active_schema_id(), &raw_code);
-                    }
-                    state.input_buffer.clear();
-                    state.input_buffer_cased.clear();
-                    state.candidates.clear();
-                    self.notify_ui_hide();
+                    let text = self.commit_raw_code(&mut state);
                     Self::commit_action(text, true)
                 } else {
                     KeyAction::PassThrough
@@ -2025,9 +1999,9 @@ impl MessageHandler for Coordinator {
                 // 左右键若被配成翻页/高亮等会话动作，或被展开网格接管，上面的
                 // `apply_session_action` 已先行拦截，走不到这里。
                 //
-                // 移动后默认只刷新 caret：光标不参与引擎查询，候选与 preedit 文本均不变，
+                // 移动后默认只刷新 caret：光标默认不参与引擎查询，候选与 preedit 文本均不变，
                 // 但自绘编码栏要据新 caret 重画插入符，所以仍须 `notify_ui_update`。
-                // `cursor_by_syllable` 开关打开时例外：光标在中间时候选只查光标前一段
+                // `caret_scoped_candidates` 开关打开时例外：光标在中间时候选只查光标前一段
                 // （`query_cut`），移动后必须重算。
                 if state.input_buffer.is_empty() {
                     if state.committed_text.is_empty() {
@@ -2057,16 +2031,7 @@ impl MessageHandler for Coordinator {
                         }
                     };
                     if moved {
-                        if crate::handle_candidate::cursor_by_syllable() {
-                            self.update_candidates(&mut state);
-                        }
-                        let display = state.preedit.clone();
-                        let caret_pos = self.composition_caret(&state);
-                        self.notify_ui_update(&state);
-                        KeyAction::UpdateComposition {
-                            caret_pos,
-                            text: display,
-                        }
+                        self.caret_moved_action(&mut state)
                     } else {
                         KeyAction::Consumed
                     }
@@ -2947,7 +2912,21 @@ impl MessageHandler for Coordinator {
             // 「菜单开着」）。这里之后没有菜单命令要派发，不受 clear_tooltip_menu_flag 的截图时序
             // 约束，可以立即解除。UI 侧另有兜底（Tooltip::on_menu_dismissed），两处幂等叠加。
             self.clear_tooltip_menu_flag();
-            self.hide_tip(); // 失焦隐藏状态提示（常驻模式尤需）
+            // 失焦隐藏状态提示（常驻模式尤需）。docMgr 级噪声（Edge 切回时 DocChanged/NoEditCtx
+            // 毫秒级连发）不收临时气泡：否则刚弹出的焦点气泡立刻闪没，挂起的也被作废。
+            let docmgr_noise = matches!(
+                reason,
+                FocusLostReason::DocChanged | FocusLostReason::NoEditCtx
+            ) && !self
+                .rt()
+                .config
+                .ui
+                .status
+                .display_mode
+                .eq_ignore_ascii_case("always");
+            if !docmgr_noise {
+                self.hide_tip();
+            }
             self.terminate_auto_phrase("focus_lost"); // 换窗口 = 一段输入结束
         }
         // CtxLost 刻意不碰候选窗：输入态还在（Excel 抖动保护），候选窗应跟随输入态而非

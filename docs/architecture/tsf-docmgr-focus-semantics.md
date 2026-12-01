@@ -108,6 +108,24 @@
   `_isProcessForeground`（`GetForegroundWindow` 判据）。热键三处门卫要求两者同时成立，
   `OnChange` 只看前者。单进程宿主下两者恒相等，**热键行为不变**。
 
+### 3.6 组合中焦点往返到只读 DocMgr：收口必败、残留误删
+
+Chromium 页面脚本 blur→focus（X.com 的编辑器、QQ 浏览器页面都见过）会让焦点在可编辑 DocMgr 与
+**只读 DocMgr**（`dynFlags=0x41`）之间往返，间隔 3~100ms，几乎总是回到同一个文档。
+
+- **指纹**：`Focus gained ... sameDoc=0` 后紧跟 `_DocMgrHasEditableCtx: -> 0`；组合中则出现
+  `EndComposition: RequestEditSession failed` + `Releasing orphaned composition`（孤儿，字母留在页面）；
+  核心同时收到 `DocChanged` + `NoEditCtx` 清缓冲，随后空格被放行。
+- **根因**：往返到只读文档被当成「换了文档」，对旧文档收口。旧 context 此刻不是焦点，请求必败；
+  恢复（`OnCompositionTerminated` 保留缓冲）被 `_DisarmRecover("doc change")` 解除，而 Chromium 上不清残留。
+- **修法**（`FocusFlipPolicy.h`）：组合进行中或恢复期内，焦点切到不可编辑文档时推迟收口 250ms；
+  期间回到原文档就当抖动。判据只在新文档不可编辑时生效，可编辑说明用户真去了别处。
+- **连带**：往返后 Chromium 的 TSF 文本缓存可能与页面不同步，恢复里「按位置删残留」会被译成
+  「删页面光标前一个字」，误删已上屏的字。故恢复期间往返过就放弃删除（`_recoverAfterFlip`），宁留残留。
+- **已知限制**：宿主在输入 200ms 之后才终止组合、整个编辑节点被替换（ACP 偏移全部失效）、推迟窗口内
+  按键会被放行，这三种不处理。预编辑区显示字母的方案，往返时可能留下字母残留。
+- **复现**：本地测试页模拟「每次输入后 5~80ms 往返」最贴近真实；日志判据见上。
+
 ## 4. 可推广的判据
 
 1. **先问"这个判据属于哪一层"**，再问"它取什么值"。跨层复用时，原判据的注释和实测支撑都
@@ -124,3 +142,18 @@
 4. **改动 `OnSetFocus` 里任一守卫的命中条件时，必须同步检查其它守卫的预判**。收口分支会
    预判 XamlIsland 守卫是否将命中来决定发不发 `focus_lost`——两个决策各自都对，组合起来
    却可能让服务端只收到半边失焦。
+
+## 5. 可编辑性判据：`ITfContext::GetStatus`
+
+纯判据在 `wind_tsf/include/EditableContextPolicy.h`（`ContextIsEditable`），取数与发 IPC 在
+`TextService.cpp` 的 `_DocMgrHasEditableContext`。
+
+- 成功时只认动态标志 `TF_SD_READONLY`。`TS_SS_TRANSITORY` 不能单独判可编辑性：Chrome 与 JetBrains
+  都会把它挂在能打字的 context 上。
+- `TF_E_EMPTYCONTEXT`（`0x80040509`）判不可编辑：Chromium 系在焦点不在可编辑元素上时照常建
+  DocMgr/context 但不挂 text store（`TEXT_INPUT_TYPE_NONE`），`GetStatus` 恒返回它。指纹见于
+  Win10 Edge（点网页空白处）与 Win11 CEF 宿主（Illustrator 的 CEPHtmlEngine，同一 context 上
+  `RequestEditSession` 也返回它）。此前它被当成未知失败判成可编辑，每次点空白处都照发
+  `focus_gained`，服务端 `has_edit_context` 回不到假。
+- 其余失败码判可编辑。代价不对称：判宽了工具栏多显示一会儿；判窄了工具栏不显示，且本焦点会话内
+  不自愈（`no_edit_ctx` 分支清掉 `_needsFocusRecovery`，要等下一次 `OnSetFocus` / `OnSetThreadFocus`）。

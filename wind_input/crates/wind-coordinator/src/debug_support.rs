@@ -174,6 +174,16 @@ impl Coordinator {
             wind_phrase::PhraseLayer::from_records(records);
     }
 
+    /// 直接进入指定特殊方案（仅测试用；模拟热键直达：`key_code = 0`，不经 `try_activate_mode`）。
+    pub fn debug_enter_special(&self, id: &str, key_code: u32) -> bool {
+        let Some(idx) = self.special_mode_idx(id) else {
+            return false;
+        };
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.enter_special_mode(&mut state, idx, key_code);
+        true
+    }
+
     /// 当前激活的 overlay 模式类别名；`None` = 普通输入。仅供测试断言。
     pub fn debug_active_mode(&self) -> Option<&'static str> {
         match self.state.lock().unwrap_or_else(|e| e.into_inner()).active {
@@ -364,6 +374,12 @@ impl Coordinator {
         self.run_menu_cmd(cmd);
     }
 
+    /// 求值一条纯文本的 `$CC` 命令源，返回拼出的文本（测试用）。与按键线程上的
+    /// 顶码求值同一条路径，用来观察 `last(n)` 等取值函数实际看到的上屏历史。
+    pub fn debug_eval_cc_text(&self, src: &str) -> Option<String> {
+        self.eval_command_text_only(src, "")
+    }
+
     /// 简繁两方向：`((s2t 开, t2s 开), (s2t 转换器已加载, t2s 转换器已加载))`（测试/诊断用）。
     pub fn debug_conversion(&self) -> ((bool, bool), (bool, bool)) {
         let on = {
@@ -448,6 +464,15 @@ impl Coordinator {
     /// 要 emoji 候选的集成测试经此补上。表从 `Config::data_dir()` 读，不认构造时注入的目录。
     pub fn debug_sync_emoji_dict(&self) {
         self.sync_emoji_dict();
+    }
+
+    /// 诊断：当前已挂载 emoji 表对 `text` 的查询结果（各表按序拼接）。
+    pub fn debug_emoji_lookup(&self, text: &str) -> Option<String> {
+        self.emoji_dict
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|t| t.lookup(text))
     }
 
     /// 诊断：桌面构造器 `new` 在 `build` 之后的非 UI 装载与启动预热线程的主体，同步跑完。

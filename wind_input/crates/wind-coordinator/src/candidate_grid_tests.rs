@@ -26,6 +26,7 @@ fn coord(grid_on: bool) -> (Arc<Coordinator>, Receiver<UiCommand>) {
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = grid_on;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     let (c, rx) = Coordinator::new_headless_with_ui(cfg, None);
     c.debug_mark_coords_ready();
     (c, rx)
@@ -293,6 +294,7 @@ fn page_up_down_moves_a_row_when_screen_off() {
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.ui.candidate.grid_pageupdown_screen = false;
     let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
     c.debug_mark_coords_ready();
@@ -305,11 +307,92 @@ fn page_up_down_moves_a_row_when_screen_off() {
     assert_eq!(view(&c), (0, 0, Some(0)), "首行停住，不收起");
 }
 
+/// `grid_expand_advance` 开着：首次翻页键展开并下移一行，保持列号；之后照常逐行。
+#[test]
+fn first_page_key_expands_and_advances_a_row() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = true;
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, PP * 3);
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c), (1, 0, Some(0)), "展开且高亮落到第 2 行");
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c), (2, 0, Some(0)), "已展开后仍逐行");
+}
+
+/// `grid_page_skip_numbered`：逐行翻页键一次跳过带序号的行，随序号顺延档位而不同。
+#[test]
+fn page_key_skips_numbered_rows_per_fill() {
+    // (每页数, 顺延档位, 期望每次下滚行数)：rows 5/页 → 带号 2 行；cells 7/页 → 10 格占 2 行；
+    // off → 只高亮行带号，仍 1 行。
+    for (pp, fill, step) in [(5, "rows", 2), (7, "cells", 2), (5, "off", 1)] {
+        let mut cfg = wind_config::Config::default();
+        cfg.input.default.chinese_mode = true;
+        cfg.ui.candidate.grid_expand = true;
+        cfg.ui.candidate.grid_expand_advance = false;
+        cfg.ui.candidate.grid_page_skip_numbered = true;
+        cfg.ui.candidate.per_page = pp;
+        cfg.ui.candidate.grid_index_fill = fill.into();
+        let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+        c.debug_mark_coords_ready();
+        seed(&c, pp * 8);
+        c.handle_key_event(&key(keymap::VK_EQUAL)); // 展开
+        assert_eq!(view(&c).0, 0, "{fill}：首次只展开");
+        c.handle_key_event(&key(keymap::VK_EQUAL));
+        assert_eq!(view(&c).0, step, "{fill}：一次跳过带号行");
+    }
+}
+
+/// 不足时滚到最后一行；开关关着仍逐行。
+#[test]
+fn page_key_skip_clamps_at_last_row_and_is_off_by_default() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.per_page = 5;
+    assert!(!cfg.ui.candidate.grid_page_skip_numbered, "出厂关");
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg.clone(), None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 8);
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 1, "关着逐行");
+
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 4);
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    for _ in 0..3 {
+        c.handle_key_event(&key(keymap::VK_EQUAL));
+    }
+    assert_eq!(view(&c).0, 3, "共 4 行，滚到最后一行为止");
+}
+
+/// 只有一页时不展开，也就不下移。
+#[test]
+fn advance_does_nothing_when_single_page() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = true;
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, PP);
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).2, None);
+}
+
 /// 把 `.` / `,` 绑成「翻屏」动词；`grid_on` 控制是否开展开。
 fn coord_screen_verbs(grid_on: bool) -> (Arc<Coordinator>, Receiver<UiCommand>) {
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = grid_on;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.keys
         .session_actions
         .insert("period".into(), "page_screen_next".into());
@@ -424,6 +507,32 @@ fn escape_collapses_first_then_cancels() {
     ));
 }
 
+/// 绑成取消键 / 清码键的 Tab 在展开态直接放弃输入，不像 Esc 先收起。
+#[test]
+fn bound_cancel_key_clears_directly_in_grid() {
+    for verb in ["cancel", "clear"] {
+        let mut cfg = wind_config::Config::default();
+        cfg.input.default.chinese_mode = true;
+        cfg.ui.candidate.grid_expand = true;
+        cfg.ui.candidate.grid_expand_advance = false;
+        cfg.keys
+            .session_actions
+            .insert("tab".to_string(), verb.to_string());
+        let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+        c.debug_mark_coords_ready();
+        seed(&c, PP * 3);
+        c.handle_key_event(&key(keymap::VK_EQUAL));
+        assert!(view(&c).2.is_some(), "前置条件：已展开");
+        assert!(
+            matches!(
+                c.handle_key_event(&key(keymap::VK_TAB)),
+                KeyAction::ClearComposition
+            ),
+            "{verb}：展开态一键清码"
+        );
+    }
+}
+
 /// 回车上屏这类出口只清候选、不经视图复位：组合结束后 ←→ / Esc 必须交还宿主，
 /// 不能被残留的展开态吞掉（Linux / macOS 每个键都会进协调器）。
 #[test]
@@ -506,6 +615,7 @@ fn vertical_layout_does_not_expand() {
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.ui.candidate.layout = "vertical".into();
     let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
     seed(&c, PP * 3);
@@ -518,6 +628,7 @@ fn coord_with(per_page: usize, fill: &str) -> (Arc<Coordinator>, Receiver<UiComm
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.ui.candidate.per_page = per_page;
     cfg.ui.candidate.grid_index_fill = fill.into();
     let (c, rx) = Coordinator::new_headless_with_ui(cfg, None);
@@ -625,6 +736,7 @@ fn number_key_selects_in_the_highlighted_row() {
     cfg.schema.active = "pinyin".into();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     let (c, rx) = Coordinator::new_headless_with_ui(cfg, Some(&data_dir()));
     c.debug_mark_coords_ready();
     for ch in "YI".chars() {
@@ -656,6 +768,7 @@ fn typed_expanded(code: &str) -> Option<(Arc<Coordinator>, Receiver<UiCommand>)>
     cfg.schema.active = "pinyin".into();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     let (c, rx) = Coordinator::new_headless_with_ui(cfg, Some(&data_dir()));
     c.debug_mark_coords_ready();
     for ch in code.chars() {
@@ -1083,6 +1196,7 @@ fn tab_left_alone_when_bound_elsewhere() {
     );
     let mut cfg = wind_config::Config::default();
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.schema.pinyin.sentence_cycle_key = "tab".into();
     let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
     assert!(!c.tab_free_for_grid(false), "Tab 是整句切换键 ⇒ 不截");
@@ -1104,6 +1218,7 @@ fn rare_category_keeps_only_uncommon_han() {
     cfg.schema.active = "pinyin".into();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     let (c, _rx) = Coordinator::new_headless_with_ui(cfg, Some(&data_dir()));
     c.debug_mark_coords_ready();
     crate::charset_test_support::set_common_chars(&c, "以一亿已亦易矣乙译意依".chars());
@@ -1137,6 +1252,7 @@ fn number_key_follows_indices_onto_the_next_row() {
     cfg.schema.active = "pinyin".into();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     cfg.ui.candidate.per_page = 5;
     let (c, _rx) = Coordinator::new_headless_with_ui(cfg, Some(&data_dir()));
     c.debug_mark_coords_ready();
@@ -1167,6 +1283,7 @@ fn temp_pinyin_under_wubi_expands() {
         cfg.schema.active = "wubi86".into();
         cfg.input.default.chinese_mode = true;
         cfg.ui.candidate.grid_expand = true;
+        cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
         if rebind {
             cfg.keys
                 .key_actions
@@ -1221,6 +1338,7 @@ fn mix_coord_with(
     cfg.schema.active = "wubi86".into();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false; // 这组测试只看展开本身，下移另有专测
     if global_vertical {
         cfg.ui.candidate.layout = "vertical".into();
     }

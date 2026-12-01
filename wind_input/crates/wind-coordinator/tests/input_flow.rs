@@ -4503,6 +4503,35 @@ fn test_s2t_one_to_many_variant_expansion() {
     }
 }
 
+/// 选了 1 对多变体「齣」，命令栏 `last()` 要的是屏幕上那个「齣」，不是默认转换的「出」。
+#[test]
+fn test_last_follows_chosen_s2t_variant() {
+    if !has_schemas() {
+        return;
+    }
+    let coord = Coordinator::new_headless(config_with("pinyin"), Some(&data_dir()));
+    if !coord.debug_set_s2t(true) {
+        eprintln!("跳过：缺少 opencc 数据");
+        return;
+    }
+    for c in "chu".chars() {
+        press_letter(&coord, c);
+    }
+    let display = coord.debug_page_display_texts();
+    let p = display.iter().position(|t| t == "出").expect("应含「出」");
+    match coord.handle_key_event(&key_event(0x31 + (p + 1) as u32, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => assert_eq!(text, "齣", "前提：选中变体上屏「齣」"),
+        other => panic!("应上屏 InsertText，实际: {:?}", other),
+    }
+    assert_eq!(
+        coord
+            .debug_eval_cc_text("$CC(\"x\", type(last()))")
+            .as_deref(),
+        Some("齣"),
+        "last() 应是实际上屏的变体"
+    );
+}
+
 #[test]
 fn test_s2t_variant_absent_when_disabled() {
     if !has_schemas() {
@@ -5939,24 +5968,29 @@ fn test_web_override_summary_counts_each_schema_once() {
     let data = override_summary_data_dir(
         "once",
         &[
-            // 方案文件自带 top_code_commit，override 层再写一次（值不同也仍是同一次覆盖）。
+            // 方案文件自带排列方向，override 层再写一次（值不同也仍是同一次覆盖）。
+            // `[engine.codetable]` 是方案自己的设置，不算覆盖全局。
             (
                 "ovs_a",
                 "[engine.codetable]\ntop_code_commit = true\n[candidate]\nlayout = \"vertical\"\n",
             ),
             ("ovs_b", ""),
             // 装了但没启用：它的覆盖不该出现在反查里。
-            ("ovs_c", "[engine.codetable]\ntop_code_commit = true\n"),
+            ("ovs_c", "[candidate]\nlayout = \"vertical\"\n"),
         ],
     );
     let ov = std::env::temp_dir().join(format!("wind_ovsum_ov_once_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ov);
     std::fs::create_dir_all(&ov).unwrap();
     for id in ["ovs_a", "ovs_b"] {
-        let v = if id == "ovs_a" { "false" } else { "true" };
+        let v = if id == "ovs_a" {
+            "horizontal"
+        } else {
+            "vertical"
+        };
         std::fs::write(
             ov.join(format!("{id}.toml")),
-            format!("[engine.codetable]\ntop_code_commit = {v}\n"),
+            format!("[candidate]\nlayout = \"{v}\"\n"),
         )
         .unwrap();
     }
@@ -5969,17 +6003,16 @@ fn test_web_override_summary_counts_each_schema_once() {
         .web_data_rpc("schema.overrideSummary", &serde_json::json!({}))
         .unwrap();
     assert_eq!(
-        sum["schema.codetable.top_code_commit"],
+        sum["ui.candidate.layout"],
         serde_json::json!(["ovs_a", "ovs_b"]),
         "{sum}"
     );
-    assert_eq!(
-        sum["ui.candidate.layout"],
-        serde_json::json!(["ovs_a"]),
+    // 方案自己的设置不在反查里；谁都没写的键不出现（不是空数组）。
+    assert!(
+        sum.get("schema.codetable.top_code_commit").is_none(),
         "{sum}"
     );
-    // 谁都没写的键不出现（不是空数组）。
-    assert!(sum.get("schema.codetable.punct_commit").is_none(), "{sum}");
+    assert!(sum.get("ui.candidate.per_page").is_none(), "{sum}");
 
     let got = coord
         .web_data_rpc("schema.getConfig", &serde_json::json!({ "id": "ovs_a" }))
@@ -8392,8 +8425,8 @@ fn test_shuangpin_fuzzy_final_ziranma() {
     }
     let ov = shuangpin_layout_override("zrm_fuzzy", "ziranma");
     let mut cfg = shuangpin_cfg();
-    cfg.schema.pinyin.fuzzy.enabled = true;
-    cfg.schema.pinyin.fuzzy.in_ing = true;
+    cfg.input.fuzzy.enabled = true;
+    cfg.input.fuzzy.in_ing = true;
     let coord = Coordinator::new_headless_with_override(cfg, Some(&d), Some(ov.clone()));
     press_letter(&coord, 'd');
     press_letter(&coord, 'n');
@@ -8423,8 +8456,8 @@ fn test_shuangpin_fuzzy_preedit_ziranma() {
         for (on, (top, want)) in [(true, fuzzy), (false, plain)] {
             let ov = shuangpin_layout_override(&format!("zrm_fuzzy_pre_{keys}_{on}"), "ziranma");
             let mut cfg = shuangpin_cfg();
-            cfg.schema.pinyin.fuzzy.enabled = on;
-            cfg.schema.pinyin.fuzzy.in_ing = true;
+            cfg.input.fuzzy.enabled = on;
+            cfg.input.fuzzy.in_ing = true;
             let coord = Coordinator::new_headless_with_override(cfg, Some(&d), Some(ov.clone()));
             for c in keys.chars() {
                 press_letter(&coord, c);
@@ -8510,7 +8543,7 @@ fn test_shuangpin_shared_key_finals_both_readings() {
     for (tag, edit, keys, want) in cases {
         let (data, ov) = shuangpin_custom_layout_data(tag, &format!("zrm_{tag}"), edit);
         let mut cfg = shuangpin_cfg();
-        cfg.schema.pinyin.fuzzy.enabled = false;
+        cfg.input.fuzzy.enabled = false;
         let coord = Coordinator::new_headless_with_override(cfg, Some(&data), Some(ov));
         for c in keys.chars() {
             press_letter(&coord, c);
@@ -10029,6 +10062,75 @@ fn completion_fills_after_shadow_empties_the_list() {
         "短语被滤光后应补出更长编码候选，而非空屏——判空须在 apply_filter/apply_shadow 之后"
     );
 
+    let _ = std::fs::remove_file(&store_path);
+}
+
+/// 引擎层有精确候选、但全是生僻字时，检索范围（常用）滤光后仍应补全。
+///
+/// `bhk` 在极点词库里只有生僻字「屮」，更长编码有常用字。引擎层看到的不是空码，不会备
+/// `completion_hints`；协调器过滤后列表为空，补全池也为空，于是整屏无候选。
+#[test]
+fn completion_fills_when_scope_filter_removes_all_exact() {
+    if !has_schemas() {
+        eprintln!("跳过：缺少 schema");
+        return;
+    }
+    let mut cfg = config_with("wubi86");
+    cfg.schema.codetable.single_code_input = true;
+    cfg.schema.codetable.single_code_complete = true;
+    cfg.input.filter_mode = "general".into();
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+
+    for ch in ['b', 'h', 'k'] {
+        press_letter(&coord, ch);
+    }
+    let texts = coord.debug_all_candidate_texts();
+    assert!(
+        !texts.is_empty(),
+        "bhk 的精确候选只有生僻字「屮」，被「常用」滤掉后应补出更长编码的候选，而非空屏"
+    );
+}
+
+/// 冷启动后第一次打含 `dict.rev` 的 `$SS` 短语：反查索引没建好时元素全空、整条短语被丢；
+/// 索引在后台建好后必须自己重建候选补上，不能要用户把码清掉再打一遍。
+#[test]
+fn phrase_with_dict_rev_appears_after_cold_index_build() {
+    if !has_schemas() {
+        eprintln!("跳过：缺少 schema");
+        return;
+    }
+    let store_path = std::env::temp_dir().join("wind_phrase_dict_rev_cold.redb");
+    let _ = std::fs::remove_file(&store_path);
+    let store = std::sync::Arc::new(wind_store::Store::open(&store_path).unwrap());
+    store
+        .add_phrase(
+            "rvt",
+            r#"$SS("反查", "{dict.rev("好", 1, min_len=2, format="${char}：${code_all:_}")}")"#,
+            0,
+            100,
+        )
+        .unwrap();
+    let mut cfg = config_with("wubi86");
+    cfg.schema.primary_codetable = "wubi86".into();
+    let coord = Coordinator::new_headless_with_store(cfg, Some(&data_dir()), store);
+
+    for ch in ['r', 'v', 't'] {
+        press_letter(&coord, ch);
+    }
+    // 索引在后台线程里建；等它，期间不再按任何键。
+    let mut texts = Vec::new();
+    for _ in 0..100 {
+        texts = coord.debug_all_candidate_texts();
+        if texts.iter().any(|t| t == "反查") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        texts.iter().any(|t| t == "反查"),
+        "索引建好后 rvt 的 dict.rev 短语应自行补出，实际: {:?}",
+        &texts[..texts.len().min(6)]
+    );
     let _ = std::fs::remove_file(&store_path);
 }
 

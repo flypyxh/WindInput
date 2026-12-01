@@ -322,7 +322,35 @@ impl Coordinator {
         // 该键走到 `NotBound` 会落到 `is_toggle_mode_keycode`（lshift/rshift 出厂即 toggle_mode），
         // 由 `Coordinator::schema_switch_arrival` 记录 + `handle_bound_modifier_key_up` 的
         // `NotBound` 分支吞键兜底。
-        match self.bound_action_yield_reason(key_code, &action) {
+        // 用户在方案 `[key_actions]` 里亲手写的绑定：不再按「活码前缀」让位。写这一行就是声明这个
+        // 字母归功能，其下的短语 / 编码（如出厂 `zz*`）由用户自己腾挪，我们无从检测、也不该替他否决。
+        // 例外是有夺取回路的目标（临拼 / 临英 / mix / special / 生僻字 / 反查）：它们让位后打 `z…` 仍会被夺取进模式，
+        // 出厂 `zz*` 与功能能共存，保持原仲裁。其余目标让位一次就再也进不去，形同虚设。
+        // 只认方案表里的显式条目：全局层绑定仍按原仲裁（`z_key_action` 兜底只受下面 `z_browse` 影响）。
+        let has_hijack_path = matches!(
+            action,
+            BoundAction::TempPinyin
+                | BoundAction::TempEnglish
+                | BoundAction::Mix(_)
+                | BoundAction::Special(_)
+                | BoundAction::RareChar
+                | BoundAction::Reverse
+        );
+        // 另一类例外：z 绑了开着「进入即浏览」的特殊方案——首键直接进特殊模式给整表（版式 / 每页数 /
+        // 命令标记都随特殊方案），`zz*` 在模式里第二个字母处退回正常输入。开了 `z_key_repeat` 时
+        // 重复上屏排整表第 1 位（`update_special_candidates`），关掉它整表原样。
+        let z_browse = key_code == keymap::VK_Z
+            && use_schema_layer
+            && from_schema
+            && self.special_browses_on_enter(&action)
+            // `z` 自己是一简码 / 精确码短语时，按 z 必须出它，不能被整表抢走（郑码、二笔这类 z 是活码）。
+            && !self.has_exact_code("z");
+        let explicit = z_browse
+            || (use_schema_layer
+                && from_schema
+                && !has_hijack_path
+                && self.schema_table_binds(key_code));
+        match self.bound_action_yield_reason(key_code, &action, explicit) {
             Some(reason) => {
                 debug!("key_action: vk=0x{key_code:02X} 让位 —— {reason}");
                 BoundKeyDecision::Yield
@@ -468,6 +496,7 @@ impl Coordinator {
     ///
     /// 字母键的两条判据（只在码表引擎判；拼音/混输绑了就生效，引导键只在空缓冲触发）：
     /// - 活码前缀：本方案码表/短语里有以该字母开头的条目，不让位它就打不出编码。
+    ///   方案 `[key_actions]` 里用户显式写的绑定例外（`explicit_schema_binding`）：配置即声明。
     /// - z 的 repeat 身份：`z_key_repeat` 开且有上屏历史时 z 归重复输入（z 专有）。
     ///
     /// 符号键不让位、不限引擎：它在码表里不产出编码，按下只可能是为了触发功能。
@@ -475,6 +504,7 @@ impl Coordinator {
         &self,
         key_code: u32,
         action: &BoundAction,
+        explicit_schema_binding: bool,
     ) -> Option<&'static str> {
         if !action.is_enabled() {
             return Some("显式 none");
@@ -507,8 +537,34 @@ impl Coordinator {
         {
             return Some("z 的 repeat 身份（目标是临拼，有 z-fallback 补救）");
         }
+        // 方案表里显式写的绑定以用户配置为准，不查活码前缀。
+        if explicit_schema_binding {
+            return None;
+        }
         self.has_code_prefix(&ch.to_ascii_lowercase().to_string())
             .then_some("该字母在本方案是活码前缀")
+    }
+
+    /// `action` 是不是指向开了 `show_all_on_enter` 的特殊方案。
+    fn special_browses_on_enter(&self, action: &BoundAction) -> bool {
+        let BoundAction::Special(id) = action else {
+            return false;
+        };
+        let Some(idx) = self.special_mode_idx(id) else {
+            return false;
+        };
+        self.engine_mgr
+            .overlay_modes()
+            .get(idx as usize)
+            .is_some_and(|e| e.spec.show_all_on_enter)
+    }
+
+    /// 当前方案的 `[key_actions]` 表里是否显式写了这个键（不含全局层与 `z_key_action` 兜底）。
+    fn schema_table_binds(&self, key_code: u32) -> bool {
+        self.engine_mgr
+            .active_key_actions()
+            .keys()
+            .any(|name| crate::key_resolver::key_action_name_to_vk(name) == Some(key_code))
     }
 
     /// 执行 z 键功能：按 `action` 进对应模式（空缓冲进入语义，组合区前缀显示 `z`）。
@@ -937,6 +993,7 @@ impl Coordinator {
     pub(crate) fn reset_exclusive_modes(&self, state: &mut State) {
         let dirty = state.active.is_some();
         state.active = None;
+        state.special_z_lead = false;
         state.temp_english_buffer.clear();
         state.temp_english_cursor = 0;
         state.temp_english_prefix.clear();

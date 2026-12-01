@@ -653,3 +653,415 @@ fn literal_keys_pass_through_outside_text_buffer() {
     let out = m.press_literal("()");
     assert!(!out.consumed && out.ops.is_empty(), "{out:?}");
 }
+
+fn keypad(m: &MobileCore, keys: &str) -> KeyOutcome {
+    let mut last = KeyOutcome::default();
+    for k in keys.chars() {
+        last = m.press(PressKey::Keypad { key: k }, KeySource::Touch);
+    }
+    last
+}
+
+/// 九宫格：编码键进缓冲，出全拼候选，组合区显示拼音而不是数字。
+#[test]
+fn keypad_keys_compose_pinyin() {
+    let Some((m, _rx)) = core("kp_compose", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    assert!(m.keypad_active());
+    let out = keypad(&m, "64426");
+    assert!(m.coord.is_composing(), "{out:?}");
+    let win = m.candidates(0, 10);
+    assert_eq!(
+        win.items.first().map(String::as_str),
+        Some("你好"),
+        "{:?}",
+        win.items
+    );
+    let comp = composition(&out).unwrap_or_default();
+    assert!(!comp.contains('6'), "组合区不该是数字：{comp:?}");
+    let out = m.press(PressKey::Space, KeySource::Touch);
+    assert!(out.ops.contains(&commit("你好")), "{out:?}");
+}
+
+/// 九宫格下首键就能起头（空缓冲），分词键不能起头。
+#[test]
+fn keypad_digit_leads_but_separator_does_not() {
+    let Some((m, _rx)) = core("kp_lead", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "9");
+    assert!(m.coord.is_composing());
+    assert!(m.candidates(0, 1).total > 0);
+}
+
+/// 关掉九宫格后编码键退化成触摸数字：空闲时直接是数字，不进缓冲。
+#[test]
+fn keypad_off_keys_are_plain_digits() {
+    let Some((m, _rx)) = core("kp_off", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    let _ = m.set_keypad(false);
+    assert!(!m.keypad_active());
+    keypad(&m, "6");
+    assert!(!m.coord.is_composing());
+}
+
+/// 码表方案不受九宫格开关影响。
+#[test]
+fn keypad_ignored_for_codetable() {
+    let Some((m, _rx)) = core("kp_wubi", "wubi86", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    assert!(!m.keypad_active());
+}
+
+/// 退格逐键删，删空后不在组码。
+#[test]
+fn keypad_backspace_deletes_keys() {
+    let Some((m, _rx)) = core("kp_bs", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64");
+    m.press(PressKey::Backspace, KeySource::Touch);
+    assert!(m.coord.is_composing());
+    m.press(PressKey::Backspace, KeySource::Touch);
+    assert!(!m.coord.is_composing());
+}
+
+/// 分词键把 `9426` 钉成两个两键音节（`xi|an`、`yi|bo`…），不再出单音节的 `xian`。
+#[test]
+fn keypad_separator_splits_syllables() {
+    let Some((m, _rx)) = core("kp_sep", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    let out = keypad(&m, "94'26");
+    let comp = composition(&out).unwrap_or_default();
+    assert_eq!(comp.find('\''), Some(2), "{comp:?}");
+    let win = m.candidates(0, 30);
+    assert!(win.items.iter().any(|t| t == "西安"), "{:?}", win.items);
+    assert!(!win.items.iter().any(|t| t == "先"), "{:?}", win.items);
+}
+
+/// 选只吃前半串的单字：剩下的键留在缓冲继续组。
+#[test]
+fn keypad_partial_commit_keeps_rest() {
+    let Some((m, _rx)) = core("kp_part", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64426");
+    let win = m.candidates(0, 50);
+    let idx = win
+        .items
+        .iter()
+        .position(|t| t == "你")
+        .expect("有单字「你」");
+    let out = m.select_candidate(idx);
+    assert!(m.coord.is_composing(), "{out:?}");
+    let comp = composition(&out).unwrap_or_default();
+    assert!(comp.starts_with('你'), "{comp:?}");
+    let win = m.candidates(0, 5);
+    assert_eq!(
+        win.items.first().map(String::as_str),
+        Some("好"),
+        "{:?}",
+        win.items
+    );
+}
+
+/// 双拼（出厂小鹤，纯字母布局）也走九宫格：两键一个音节。
+#[test]
+fn keypad_active_for_letter_only_shuangpin() {
+    let Some((m, _rx)) = core("kp_sp", "shuangpin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    assert!(m.keypad_active());
+    // 小鹤 ni = ni（64），hao = hc（42）
+    keypad(&m, "6442");
+    let win = m.candidates(0, 10);
+    assert!(win.items.iter().any(|t| t == "你好"), "{:?}", win.items);
+}
+
+/// 键盘列表据此给九宫格格子：全拼、小鹤双拼可以，五笔、英文不行。
+#[test]
+fn keypad_supported_by_schema() {
+    let Some((m, _rx)) = core("kp_sup", "pinyin", no_assoc) else {
+        return;
+    };
+    assert!(m.keypad_supported("pinyin"));
+    assert!(m.keypad_supported("shuangpin"));
+    assert!(!m.keypad_supported("wubi86"));
+    assert!(!m.keypad_supported("english"));
+}
+
+/// 九宫格下回车上屏首选读法的拼音字母，不上屏数字。
+#[test]
+fn keypad_enter_commits_pinyin_letters() {
+    let Some((m, _rx)) = core("kp_enter", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64426");
+    let out = m.press(PressKey::Enter, KeySource::Touch);
+    assert!(out.ops.contains(&commit("nihao")), "{out:?}");
+    assert!(!m.coord.is_composing());
+}
+
+/// 编码栏任何时候都不出数字：读不出的键显示该键首字母；补全过的尾音节只显示已打的字母。
+#[test]
+fn keypad_composition_never_shows_digits() {
+    let Some((m, _rx)) = core("kp_comp", "pinyin", no_assoc) else {
+        return;
+    };
+    for (keys, want) in [("6442699", "ni'hao'ww"), ("644269", "ni'hao'x")] {
+        let _ = m.set_keypad(false);
+        let _ = m.set_keypad(true);
+        let comp = composition(&keypad(&m, keys)).unwrap_or_default();
+        assert_eq!(comp, want, "{keys}");
+    }
+    for keys in ["99999", "99999999", "7777"] {
+        let _ = m.set_keypad(false);
+        let _ = m.set_keypad(true);
+        let comp = composition(&keypad(&m, keys)).unwrap_or_default();
+        assert!(
+            !comp.is_empty() && !comp.chars().any(|c| c.is_ascii_digit()),
+            "{keys}: {comp:?}"
+        );
+    }
+}
+
+/// 全拼九宫格的简拼：全是声母的串（`99` 读不成完整音节）出简拼词，编码栏显示声母。
+#[test]
+fn keypad_all_initials_enter_abbreviation() {
+    let Some((m, _rx)) = core("kp_abbr", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    let comp = composition(&keypad(&m, "99")).unwrap_or_default();
+    let win = m.candidates(0, 10);
+    assert!(win.items.iter().any(|t| t == "因为"), "{:?}", win.items);
+    assert_eq!(comp, "y'w");
+}
+
+/// 读得成完整音节的串照旧以全拼读法为先，简拼词排在后面。
+#[test]
+fn keypad_full_reading_outranks_abbreviation() {
+    let Some((m, _rx)) = core("kp_abbr2", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "96");
+    assert_eq!(
+        m.candidates(0, 1).items.first().map(String::as_str),
+        Some("我")
+    );
+}
+
+/// 长串全是声母（`99999999`）：从开头起按简拼分步选，选掉一段后剩下的键接着出简拼词。
+#[test]
+fn keypad_long_initials_pick_abbreviation_step_by_step() {
+    let Some((m, _rx)) = core("kp_lab", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "99999999");
+    let win = m.candidates(0, 10);
+    assert!(win.total > 0, "整串读不通时不该无候选");
+    let first = win.items[0].clone();
+    assert_eq!(first.chars().count(), 4, "{:?}", win.items);
+    let out = m.select_candidate(0);
+    assert!(
+        m.coord.is_composing(),
+        "选掉前 4 键后剩下的键还在组码：{out:?}"
+    );
+    assert!(m.candidates(0, 1).total > 0);
+    let out = m.select_candidate(0);
+    assert!(!m.coord.is_composing(), "{out:?}");
+}
+
+/// 长串分步简拼的第一步也吃词频：整串没有吃满的候选时，分段候选按自己的码调序。
+#[test]
+fn keypad_step_abbreviation_learns_selection() {
+    let Some((m, _rx)) = core("kp_learn", "pinyin", |c| {
+        no_assoc(c);
+        c.schema.pinyin.frequency.enabled = true;
+    }) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    let pos = |m: &MobileCore| {
+        keypad(m, "99999999");
+        let items = m.candidates(0, 10).items;
+        items
+            .iter()
+            .position(|t| t == "真正意义")
+            .expect("真正意义 在首页")
+    };
+    let before = pos(&m);
+    assert!(before > 0, "前提：真正意义 原本不是首选");
+    let _ = m.select_candidate(before);
+    let _ = m.select_candidate(0);
+    assert!(!m.coord.is_composing());
+    let after = pos(&m);
+    assert!(after < before, "选过一次应前移：{before} → {after}");
+}
+
+/// 分步选完自动造的长词（临时词），下次同样的按键整串召回为首选，不用再分步选。
+#[test]
+fn keypad_step_picked_phrase_is_recalled_whole() {
+    let Some((m, _rx)) = core("kp_phr", "pinyin", |c| {
+        no_assoc(c);
+        c.schema.pinyin.auto_learn.enabled = true;
+    }) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "99999999");
+    let pick = |m: &MobileCore, w: &str| {
+        let items = m.candidates(0, 10).items;
+        let i = items
+            .iter()
+            .position(|t| t == w)
+            .unwrap_or_else(|| panic!("{w} 不在 {items:?}"));
+        m.select_candidate(i)
+    };
+    pick(&m, "真正意义");
+    let out = pick(&m, "主要原因");
+    assert!(out.ops.contains(&commit("真正意义主要原因")), "{out:?}");
+    keypad(&m, "99999999");
+    let items = m.candidates(0, 10).items;
+    assert_eq!(items[0], "真正意义主要原因", "{items:?}");
+    assert!(items.len() > 1, "仍给分步候选：{items:?}");
+}
+
+fn lock(m: &MobileCore, label: &str) -> KeyOutcome {
+    let r = m.leading_readings();
+    let x = r
+        .iter()
+        .find(|x| x.label == label)
+        .unwrap_or_else(|| panic!("{label} 不在左栏 {r:?}"));
+    m.set_leading_reading(&x.head, x.orig_len)
+        .expect("读法有效")
+}
+
+fn labels(m: &MobileCore) -> Vec<String> {
+    m.leading_readings().into_iter().map(|r| r.label).collect()
+}
+
+/// 九宫格左栏逐段选拼音：列首选用的读法在前；锁一段后候选按它重算、左栏换成下一段。
+#[test]
+fn keypad_left_column_locks_segment_by_segment() {
+    let Some((m, _rx)) = core("kp_lock", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64426");
+    let first = labels(&m);
+    assert_eq!(first[0], "ni", "{first:?}");
+    assert!(
+        first.contains(&"mi".to_string()) && first.contains(&"m".to_string()),
+        "{first:?}"
+    );
+
+    let out = lock(&m, "mi");
+    assert_eq!(composition(&out).as_deref(), Some("mi'gao"));
+    let items = m.candidates(0, 10).items;
+    assert!(
+        items.iter().all(|t| !t.starts_with('你')),
+        "锁了 mi 不该再有「你」：{items:?}"
+    );
+    let next = labels(&m);
+    assert!(
+        next.contains(&"hao".to_string()) && !next.contains(&"mi".to_string()),
+        "{next:?}"
+    );
+
+    let out = lock(&m, "hao");
+    assert_eq!(composition(&out).as_deref(), Some("mi'hao"));
+    assert!(labels(&m).is_empty(), "全锁完了左栏没得选");
+}
+
+/// 锁定后续打的键接在后面、锁定保留；退格从末尾删，删到锁定段时逐段撤锁。
+#[test]
+fn keypad_lock_survives_typing_and_backspace_unlocks_from_end() {
+    let Some((m, _rx)) = core("kp_lock2", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64");
+    lock(&m, "mi");
+    let out = keypad(&m, "426");
+    assert!(
+        composition(&out).unwrap_or_default().starts_with("mi'"),
+        "{out:?}"
+    );
+    m.press(PressKey::Backspace, KeySource::Touch);
+    m.press(PressKey::Backspace, KeySource::Touch);
+    let out = m.press(PressKey::Backspace, KeySource::Touch);
+    assert_eq!(
+        composition(&out).as_deref(),
+        Some("mi"),
+        "删完锁定后的键：{out:?}"
+    );
+    let out = m.press(PressKey::Backspace, KeySource::Touch);
+    assert_eq!(
+        composition(&out).as_deref(),
+        Some("ni"),
+        "撤锁不删键：{out:?}"
+    );
+    assert!(m.coord.is_composing());
+}
+
+/// 选词切走缓冲前部后锁定失效，即便剩下的键碰巧与锁定的键相同。
+#[test]
+fn keypad_lock_dropped_after_partial_commit() {
+    let Some((m, _rx)) = core("kp_lock3", "pinyin", no_assoc) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "99999999");
+    lock(&m, "z");
+    let items = m.candidates(0, 10).items;
+    let i = items
+        .iter()
+        .position(|t| t.chars().count() == 4)
+        .expect("有四字词");
+    m.select_candidate(i);
+    assert!(m.coord.is_composing());
+    let first = labels(&m);
+    assert!(first.len() > 1, "剩下的键重新列读法：{first:?}");
+}
+
+/// 锁定读法后选的词与直接按数字选的同一个词共用一份词频（候选码还原成数字）。
+#[test]
+fn keypad_locked_pick_shares_frequency_with_digits() {
+    let Some((m, _rx)) = core("kp_lock4", "pinyin", |c| {
+        no_assoc(c);
+        c.schema.pinyin.frequency.enabled = true;
+    }) else {
+        return;
+    };
+    let _ = m.set_keypad(true);
+    keypad(&m, "64");
+    let before = m.candidates(0, 10).items;
+    let pos = before.iter().position(|t| t == "米").expect("米");
+    assert!(pos > 0);
+    lock(&m, "mi");
+    let items = m.candidates(0, 10).items;
+    m.select_candidate(items.iter().position(|t| t == "米").expect("米"));
+    m.select_candidate(0);
+    let _ = m.set_keypad(false);
+    let _ = m.set_keypad(true);
+    keypad(&m, "64");
+    let after = m.candidates(0, 10).items;
+    let now = after.iter().position(|t| t == "米").expect("米");
+    assert!(now < pos, "{before:?} → {after:?}");
+}

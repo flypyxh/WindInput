@@ -28,6 +28,7 @@ pub mod scorer;
 pub mod shuangpin;
 pub mod spelling;
 pub mod syllable;
+pub mod t9;
 pub mod viterbi;
 
 use crate::engine::{BoundaryResolution, ConvertOptions, ConvertResult, Engine, EngineType};
@@ -444,6 +445,22 @@ const MAX_COMPLETION_CANDIDATES: usize = 1000;
 /// 最坏不到 1ms，余量靠数据分布而非代码保证；词库形态变了先重跑
 /// `tests/pinyin_abbrev_recall_latency.rs`。
 const ABBREV_INDEX_LIMIT: usize = 64;
+
+/// 两字母简拼键（`zd`）的取码上限。键越短码越多（真实词库 `zd` 下 300+ 个码，「震荡」按权重排
+/// 第 69），沿用 [`ABBREV_INDEX_LIMIT`] 会把低频词在召回层整条切掉。两字母键的变体数最多 9
+/// （`ll` 的 3×3），成本仍在 `lll` 最坏形状之内；三字母及以上键的码数骤降，保持原上限。
+/// 只用于整串击键的 step 5 / 5b；前缀回退（step 6.2）每个切点都会取码，放宽会挤掉它按切点
+/// 分配的配额，仍用 [`ABBREV_INDEX_LIMIT`]。
+const ABBREV_INDEX_LIMIT_SHORT: usize = 512;
+
+/// 按简拼键长取 `search_abbrev` 的取码上限。
+fn abbrev_index_limit(key: &str) -> usize {
+    if key.len() <= 2 {
+        ABBREV_INDEX_LIMIT_SHORT
+    } else {
+        ABBREV_INDEX_LIMIT
+    }
+}
 
 /// 混合整句的质量闸门：路径平均每字 log_prob 低于此值就不插入候选。
 ///
@@ -1322,7 +1339,7 @@ impl PinyinEngine {
                             start,
                             h.text,
                             abbr_code.clone(),
-                            fuzzy_penalized(h.weight, edits),
+                            fuzzy_penalized(h.weight, self.fuzzy_config.penalty_edits(edits)),
                             h.boundary,
                             edits > 0,
                         );
@@ -1373,7 +1390,7 @@ impl PinyinEngine {
                             start,
                             h.text,
                             abbr_code.clone(),
-                            fuzzy_penalized(h.weight, edits),
+                            fuzzy_penalized(h.weight, self.fuzzy_config.penalty_edits(edits)),
                             h.boundary,
                             edits > 0,
                         );
@@ -1408,7 +1425,7 @@ impl PinyinEngine {
                 let Some(edits) = [plain_edits, mixed_edits].into_iter().flatten().min() else {
                     continue;
                 };
-                let w = fuzzy_penalized(c.weight, edits);
+                let w = fuzzy_penalized(c.weight, self.fuzzy_config.penalty_edits(edits));
                 // 同文已在（本切点或更早切点的系统词）：合并，不丢弃（见 merge_store_abbrev_hit）。
                 if let Some(existing) = cands.iter_mut().find(|x| x.text == c.text) {
                     merge_store_abbrev_hit(existing, &c, w, edits > 0);
@@ -1513,7 +1530,7 @@ impl PinyinEngine {
     /// ## 覆盖范围
     ///
     /// 对应主路径的 step1 / step3 / step4 / step2：精确整词、各级前缀子短语、前缀补全、
-    /// 整句解码（⑤，含自带的「整句让位于精确整词」）。模糊音跟随 `[schema.pinyin.fuzzy]`，
+    /// 整句解码（⑤，含自带的「整句让位于精确整词」）。模糊音跟随 `[input.fuzzy]`，
     /// 与双拼流同一套设置（两条流表现不一致本身就是缺陷）。
     ///
     /// - 不含简拼：简拼判据本就走击键域，主路径已覆盖；
@@ -2009,7 +2026,7 @@ impl PinyinEngine {
                         text: h.text,
                         // 按变体自带的改动处数罚：单音节也可能声母、韵母同时模糊
                         // （`sen`→`sheng` 计 2 处），多音节按各音节处数累加。
-                        weight: fuzzy_penalized(h.weight, edits),
+                        weight: fuzzy_penalized(h.weight, self.fuzzy_config.penalty_edits(edits)),
                         order: h.order,
                         // 双拼同键音节计 0 处：不罚、也不标模糊（各处「非模糊」准入照常放行）。
                         is_fuzzy: edits > 0,
@@ -2121,7 +2138,7 @@ impl PinyinEngine {
                 c.meta.learn_code = Some((std::mem::take(&mut c.code), c.boundary));
                 c.code = code.to_string();
                 c.boundary = 0;
-                c.weight = fuzzy_penalized(c.weight, edits);
+                c.weight = fuzzy_penalized(c.weight, self.fuzzy_config.penalty_edits(edits));
                 c.is_fuzzy = edits > 0;
                 out.push(c);
             }
@@ -2553,51 +2570,11 @@ fn build_raw_preedit(raw_input: &str, sp: &shuangpin::SpConvertResult) -> String
     out
 }
 
-impl Engine for PinyinEngine {
-    fn set_blocked_words(&self, words: Arc<HashSet<String>>) {
-        // 按键路径上每次都会推：同一份只读锁比一次指针。
-        if Arc::ptr_eq(&self.blocked_words(), &words) {
-            return;
-        }
-        *self
-            .blocked_words
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = words;
-    }
-
-    fn memory_parts(&self) -> Vec<crate::engine::MemPart> {
-        self.char_pinyin_idx
-            .get()
-            .map(|idx| {
-                let (bytes, allocs) = idx.heap_estimate();
-                crate::engine::MemPart {
-                    name: format!(
-                        "CharPinyinIndex(字{}/读音{})",
-                        idx.char_count(),
-                        idx.total_readings()
-                    ),
-                    bytes,
-                    allocs,
-                }
-            })
-            .into_iter()
-            .collect()
-    }
-
-    /// 双拼布局带非字母键时返回该布局的码元集，否则 `None`（回落内置 `a-z`）。
-    /// 拼音没有「码表码元」那层配置，本集**完全由双拼布局推导**，不读 `[engine.codetable]`。
-    fn input_chars(&self) -> Option<&wind_config::CodeCharSet> {
-        self.input_chars.as_ref()
-    }
-
-    fn convert(&self, input: &str, max_candidates: usize) -> anyhow::Result<ConvertResult> {
-        self.convert_with_opts(input, max_candidates, ConvertOptions::default())
-    }
-
-    /// 拼音引擎的唯一转换实现（`convert` 转发至此，传全默认的 [`ConvertOptions`]）。
+impl PinyinEngine {
+    /// 拼音引擎的单次转换（[`Engine::convert_with_opts`] 在其上叠 `ue` 另一种读法的补跑）。
     /// 两项覆写各自的落点：`require_full_match` 在排序截断**之前**丢弃未消费整串的候选；
     /// `allow_partial_final` 覆写 step 2c 的入口条件。判据说明见 [`ConvertOptions`]。
-    fn convert_with_opts(
+    fn convert_pass(
         &self,
         input: &str,
         max_candidates: usize,
@@ -2618,16 +2595,20 @@ impl Engine for PinyinEngine {
         if input.is_empty() {
             return Ok(ConvertResult::default());
         }
+        if let Some(keypad) = opts.keypad.as_deref() {
+            return Ok(self.convert_keypad(input, max_candidates, keypad));
+        }
 
         // ü 拼写归一化（`xv` → `xu`、`nue` → `nve`，见 [`spelling`]）。落在 `raw_input` 之前，
         // 让归一化形态成为唯一真相：全拼下「`raw_input == query`」是下游多处判据的前提。两条
-        // 规则都是等长替换，preedit 重建与 consumed_length 不受影响。
+        // 规则都是等长替换，preedit 重建与 consumed_length 不受影响。`opts.keep_ue` 标出的
+        // `ue` 不改写（`nu|e` 读法），由 `convert_with_ue_alias` 另跑一遍。
         //
         // 仅全拼：双拼的 `v` 是布局键，换成 `u` 会毁掉双拼输入（对端在 `shuangpin::normalize_pinyin`）。
         let normalized = self
             .shuangpin
             .is_none()
-            .then(|| spelling::normalize_u_umlaut(input));
+            .then(|| spelling::normalize_u_umlaut_keeping(input, opts.keep_ue));
         let input: &str = normalized.as_deref().unwrap_or(input);
 
         // 手动音节分隔符 `'` 在双拼下同样生效：由 `ShuangpinConverter::convert` 当作配对的
@@ -2866,6 +2847,7 @@ impl Engine for PinyinEngine {
         let mut synthesized_sentence: Option<String> = None;
         // 整句 N-best 的池子，随结果带给协调器（见 `ConvertResult::sentence_pool`）。
         let mut sentence_pool: Vec<Candidate> = Vec::new();
+        let mut step2_log_prob: Option<(usize, f64)> = None;
 
         // 整串是否已被完整音节覆盖。step 2b 的混合整句与 step 5b/6.2 的混合简拼共用：都只在
         // 「输入里有成不了音节的字母」时才该启动。
@@ -3052,6 +3034,9 @@ impl Engine for PinyinEngine {
                     .and_then(|b| aux_path_of(&result, b.aux_spans()));
                 seen.push(sentence.clone());
                 let rank = seen.len() as u8;
+                if rank == 1 {
+                    step2_log_prob = Some((input_len, result.log_prob));
+                }
                 // 等效词频，见 `sentence_weight`。
                 let weight = sentence_weight(result.log_prob, result.words.len());
                 // 整句的边界 = 解码器实际选中的那条路径（多路径下只有解码器知道走的是哪条）。
@@ -3678,26 +3663,57 @@ impl Engine for PinyinEngine {
         // 下面按权重排序目前与上游返回序重复，但「名额按权重发」是本逻辑的要求，不寄存在上游
         // 的实现细节上。
         // 单音节整音节输入下本步注定只剩精确匹配（step 1 已给），整段跳过，见该函数。
+        // 双拼里 z/c/s 键只管 z/c/s 声母，是封闭声母，zh/ch/sh 另占 v/i/u 键。全拼的尾部 `z` 可能续成
+        // `zh`，query 域里却写成同一个 `z`，按字符前缀查会把 zh* 一并扫进来。这里把封闭声母展开成
+        // 「声母 + 元音」五个前缀（z 后只能接 a/e/i/o/u），天然不含 zh*。开了对应模糊音则 zh 本就算 z，
+        // 照常按单前缀查。以引擎解出的 `partial_initial` 为准，不从 query 上切尾巴。
+        let closed_initial = trailing_partial
+            && sp_result
+                .as_ref()
+                .filter(|r| r.has_partial)
+                .and_then(|r| r.partial_initial.as_deref())
+                .is_some_and(|init| match init {
+                    "z" => !self.fuzzy_config.zh_z,
+                    "c" => !self.fuzzy_config.ch_c,
+                    "s" => !self.fuzzy_config.sh_s,
+                    _ => false,
+                });
         let prefix_hits: Vec<_> = if prefix_completion_is_exact_only(trailing_partial, syllable_cap)
         {
             Vec::new()
         } else {
             #[cfg(test)]
             test_hooks::note_step4_prefix_scan();
-            dict.search_prefix_with_boundary_syllable_capped(
-                query,
-                completion_limit,
-                syllable_cap,
-                completed_len,
-            )
-            .into_iter()
-            .map(|h| {
-                let distance = effective_boundary(&h.code, h.boundary, trie)
-                    .count_ones()
-                    .saturating_sub(completed_syls);
-                (h, distance)
-            })
-            .collect()
+            let mut raw = if closed_initial {
+                let mut all = Vec::new();
+                for v in ["a", "e", "i", "o", "u"] {
+                    all.extend(dict.search_prefix_with_boundary_syllable_capped(
+                        &format!("{query}{v}"),
+                        completion_limit,
+                        syllable_cap,
+                        completed_len,
+                    ));
+                }
+                // 五路前缀互不相交；合并后按权重发名额，与单路返回序一致。
+                all.sort_by_key(|h| std::cmp::Reverse(h.weight));
+                all.truncate(completion_limit);
+                all
+            } else {
+                dict.search_prefix_with_boundary_syllable_capped(
+                    query,
+                    completion_limit,
+                    syllable_cap,
+                    completed_len,
+                )
+            };
+            raw.drain(..)
+                .map(|h| {
+                    let distance = effective_boundary(&h.code, h.boundary, trie)
+                        .count_ones()
+                        .saturating_sub(completed_syls);
+                    (h, distance)
+                })
+                .collect()
         };
         // 够得着无条件上浮的那批（`w > 0` 那条门槛见下方 `demote_to_prefix_layer`），
         // 按权重降序取前 N 个名额；其余沉回前缀层。
@@ -3776,7 +3792,7 @@ impl Engine for PinyinEngine {
                 // 精确键为 0、不罚。不罚会让模糊解压过精确解：简拼层内仍按 weight 降序，折扣是
                 // 层内唯一区分精确键与变体键的机制（混合路径见
                 // `fuzzy_mixed_abbrev_is_penalized_and_marked`）。
-                for abbr_code in dict.search_abbrev(&key, ABBREV_INDEX_LIMIT) {
+                for abbr_code in dict.search_abbrev(&key, abbrev_index_limit(&key)) {
                     // 用 search_with_boundary 而非 search：拼音引擎直接持有 CachedDict、
                     // 不经 SystemDictLayer，用 search() 会把边界丢在这里。
                     for h in dict.search_with_boundary(&abbr_code) {
@@ -3792,7 +3808,7 @@ impl Engine for PinyinEngine {
                             &mut candidates,
                             h.text,
                             abbr_code.clone(),
-                            fuzzy_penalized(h.weight, edits),
+                            fuzzy_penalized(h.weight, self.fuzzy_config.penalty_edits(edits)),
                             999999,
                             edits > 0,
                             // is_prefix=false：简拼不是前缀补全，层级由 is_abbrev 表达（见下）。
@@ -3836,7 +3852,7 @@ impl Engine for PinyinEngine {
             timer.mark("a5keys");
             for key in &keys {
                 // 与 step5 共用 `ABBREV_INDEX_LIMIT`（见其文档）。
-                for abbr_code in dict.search_abbrev(key, ABBREV_INDEX_LIMIT) {
+                for abbr_code in dict.search_abbrev(key, abbrev_index_limit(key)) {
                     for h in dict.search_with_boundary(&abbr_code) {
                         // 无边界信息 → 判据不存在 → 不参与（不是放行，见 syllables_from_boundary）。
                         let Some(syls) =
@@ -3860,7 +3876,7 @@ impl Engine for PinyinEngine {
                             &mut candidates,
                             h.text,
                             abbr_code.clone(),
-                            fuzzy_penalized(h.weight, edits),
+                            fuzzy_penalized(h.weight, self.fuzzy_config.penalty_edits(edits)),
                             999999,
                             edits > 0,
                             false,
@@ -4072,7 +4088,7 @@ impl Engine for PinyinEngine {
                     // 同文已在（系统简拼候选）：合并，不丢弃。判据要先过——没过判据的命中
                     // 不是这串击键的解释，不该给同文候选提权。
                     if let Some(existing) = candidates.iter_mut().find(|x| x.text == c.text) {
-                        let w = fuzzy_penalized(c.weight, edits);
+                        let w = fuzzy_penalized(c.weight, self.fuzzy_config.penalty_edits(edits));
                         merge_store_abbrev_hit(existing, &c, w, edits > 0);
                         continue;
                     }
@@ -4087,7 +4103,8 @@ impl Engine for PinyinEngine {
                     // 模糊命中的折扣与来源标记：纯简拼也可能是变体键命中，不罚会压过同一投影键下
                     // 精确命中的用户词。
                     if edits > 0 {
-                        c.weight = fuzzy_penalized(c.weight, edits);
+                        c.weight =
+                            fuzzy_penalized(c.weight, self.fuzzy_config.penalty_edits(edits));
                         c.is_fuzzy = true;
                     }
                     candidates.push(c);
@@ -4201,7 +4218,14 @@ impl Engine for PinyinEngine {
         // 的顶部锚定据此豁免，否则本处降权会被整个顶回去。
         let mut demote_targets: Vec<String> = synthesized_sentence.iter().cloned().collect();
         for c in candidates.iter() {
-            if c.is_sentence && c.is_fuzzy && !demote_targets.contains(&c.text) {
+            // `equal_rank`：模糊整句与精确整词统一词频，不让位。此处还分不出纠错整句（`is_corrected` 要到
+            // 正确拼音对齐才置位，晚于本步），所以纠错整句也一并不让位；它的罚分不受影响，且要求键入串
+            // 同时是某个精确整词的码，真实输入下极少。
+            if c.is_sentence
+                && c.is_fuzzy
+                && !self.fuzzy_config.equal_rank
+                && !demote_targets.contains(&c.text)
+            {
                 demote_targets.push(c.text.clone());
             }
         }
@@ -4497,7 +4521,7 @@ impl Engine for PinyinEngine {
                 if let Some(fixed) = fixed {
                     let mut sub = opts.clone();
                     sub.no_correction_tail = true;
-                    if let Ok(r) = self.convert_with_opts(&fixed, max_candidates, sub) {
+                    if let Ok(r) = self.convert_pass(&fixed, max_candidates, sub) {
                         for mut c in r.candidates {
                             if c.is_partial || c.consumed_length != fixed.len() {
                                 continue;
@@ -4681,7 +4705,10 @@ impl Engine for PinyinEngine {
         // 必须在截断之后置位、再稳定重排：截断前置位的话，腾位时从尾部先挤掉的就是它们，词频
         // 重排救不回来。位置也须在下方 preedit 读 `candidates.first()` 之前。
         let mut any_zero_weight = false;
+        // 统一词频：模糊命中（纠错除外）不被混输的来源分档挡在拼音精确档外。
+        let equal_rank = self.fuzzy_config.equal_rank;
         for c in candidates.iter_mut() {
+            c.meta.fuzzy_equal_rank = equal_rank && c.is_fuzzy && !c.is_corrected;
             c.is_zero_weight_reading = c.weight == 0
                 && c.code == completed
                 && c.text.chars().count() == 1
@@ -4837,7 +4864,232 @@ impl Engine for PinyinEngine {
             completion_hints: Vec::new(),
             shadow_code,
             sentence_pool,
+            sentence_log_prob: step2_log_prob,
         })
+    }
+
+    /// 一个确定编码形态的边界求解（[`Engine::resolve_code_form`] 对每个形态各调一次）。
+    ///
+    /// 层序是层 2 → 层 4 → 层 3，与设计文档 §3.1 的可信度排序有意不同：层 3
+    /// （`generate_word_pinyin`）枚举读音笛卡尔积，最贵；层 4 便宜且唯一解时同样确定，故只在
+    /// 它给出多解时才请层 3 消歧。
+    ///
+    /// 层 4 无解即判非法、不再试层 3：若推导码 flat 后等于 `code`，其音节序列本身就是一条
+    /// 「音节数 == 字数」的合法路径，与层 4 无解矛盾。
+    fn resolve_form_boundary(&self, code: &str, text: &str) -> (BoundaryResolution, bool) {
+        // 层 2：词典真值点查——最便宜也最权威。
+        let exact = self.syllable_boundary_of(code, text);
+        if exact != 0 {
+            return (BoundaryResolution::Exact(exact), true);
+        }
+        // bitmask 装不下 ⇒ 合法但无边界（既定降级语义），既不求解也不拒收。
+        if code.len() > 64 {
+            return (BoundaryResolution::NoInfo, false);
+        }
+        let idx = self
+            .char_pinyin_idx
+            .get_or_init(|| CharPinyinIndex::build(&self.dict));
+        // 层 4：字数约束求解。
+        let Some(sol) = generate::boundary_by_char_count(idx, &self.trie, code, text) else {
+            return (BoundaryResolution::Unresolvable, false);
+        };
+        // 读音表整体缺席（text 含无读音字符）⇒ 切分已定但验证不了。必须先于 `ambiguous` 判：
+        // 那一档的语义是「已按读音权重择一」，这里没有权重可择（层 3 也必返回 None）。
+        if sol.no_reading {
+            return (BoundaryResolution::NoReading(sol.mask), false);
+        }
+        if !sol.ambiguous {
+            return (BoundaryResolution::Derived(sol.mask), sol.verified);
+        }
+        // 层 3：仅在多解时出场——推导码与目标码逐字相同，则其切分是确定的。
+        if let Some(spaced) = generate::generate_word_pinyin(&self.dict, idx, text) {
+            let (flat, derived) = wind_store::wdict::split_spaced_code(&spaced);
+            if flat == code && derived != 0 {
+                return (BoundaryResolution::Derived(derived), sol.verified);
+            }
+        }
+        (BoundaryResolution::Ambiguous(sol.mask), sol.verified)
+    }
+
+    /// n/l 后的 `ue` 既是 üe（`nve`）又是 `nu|e`：主路径按 üe 转换，再对每个「部分处保留 `ue`」的
+    /// 击键串补跑一遍，把只有另一种读法才有的候选并进来（`lue` 的路额、`luer` 的鲁尔、`luen` 的卢恩）。
+    ///
+    /// 各遍之间比的是 step 2 首位整句的路径总对数分（[`ConvertResult::sentence_log_prob`]，覆盖更长者优先），
+    /// 等价于两种读法在同一张词图上联合解码；主路径（üe）不输时留作底稿。底稿之外的候选按
+    /// [`merge_alt_reading`] 并入。至多 3 处歧义逐一组合（≤7 遍），更多处只跑「全保留」与「各保留一处」。
+    fn convert_with_ue_alias(
+        &self,
+        input: &str,
+        max_candidates: usize,
+        opts: ConvertOptions,
+        ue_count: usize,
+    ) -> anyhow::Result<ConvertResult> {
+        let main = self.convert_pass(input, max_candidates, opts.clone())?;
+        let all = if ue_count >= 32 {
+            u32::MAX
+        } else {
+            (1u32 << ue_count) - 1
+        };
+        let masks: Vec<u32> = if ue_count <= 3 {
+            (1..=all).collect()
+        } else {
+            std::iter::once(all)
+                .chain((0..ue_count.min(32)).map(|i| 1u32 << i))
+                .collect()
+        };
+        let mut passes = vec![main];
+        for keep_ue in masks {
+            let alt_opts = ConvertOptions {
+                keep_ue,
+                ..opts.clone()
+            };
+            if let Ok(alt) = self.convert_pass(input, max_candidates, alt_opts) {
+                passes.push(alt);
+            }
+        }
+        // 底稿：主路径空码时取第一个有候选的；否则整句更优者胜，平手归主路径。
+        let mut base = passes
+            .iter()
+            .position(|r| !r.candidates.is_empty())
+            .unwrap_or(0);
+        if base == 0 {
+            let beats = |r: &ConvertResult, cur: &ConvertResult| {
+                matches!(
+                    (r.sentence_log_prob, cur.sentence_log_prob),
+                    (Some(a), Some(c)) if a.0 > c.0 || (a.0 == c.0 && a.1 > c.1)
+                )
+            };
+            for i in 1..passes.len() {
+                if beats(&passes[i], &passes[base]) {
+                    base = i;
+                }
+            }
+        }
+        let mut merged = passes.swap_remove(base);
+        for alt in passes {
+            merge_alt_reading(&mut merged, alt, input.len());
+        }
+        merged.candidates.truncate(max_candidates.max(1));
+        Ok(merged)
+    }
+}
+
+/// 把另一种读法的结果 `alt` 并进底稿 `base`：同文以底稿为准，只收底稿里没有的候选。
+///
+/// 两种读法谁的整句居首已由 [`PinyinEngine::convert_with_ue_alias`] 的整句比分定了，这里不能再靠
+/// 几何平均权重翻盘：词典词按权重插进底稿同消费长度的那一组（名次清零）；引擎合成的整句
+/// （`is_synthesized`）权重压到那一组最低之下、排在组尾，只作备选。
+fn merge_alt_reading(base: &mut ConvertResult, alt: ConvertResult, input_len: usize) {
+    use std::cmp::Ordering;
+    let same_group = |a: &Candidate, b: &Candidate| {
+        wind_candidate::cmp_by_consumed(a, b, input_len) == Ordering::Equal
+    };
+    for mut cand in alt.candidates {
+        if base.candidates.iter().any(|c| c.text == cand.text) {
+            continue;
+        }
+        cand.sentence_rank = 0;
+        let at = if cand.is_synthesized {
+            let group_min = base
+                .candidates
+                .iter()
+                .filter(|c| same_group(&cand, c))
+                .map(|c| c.weight)
+                .min();
+            if let Some(min) = group_min {
+                cand.weight = cand.weight.min(min.saturating_sub(1));
+            }
+            base.candidates
+                .iter()
+                .rposition(|c| same_group(&cand, c))
+                .map_or_else(
+                    || {
+                        base.candidates
+                            .iter()
+                            .position(|c| {
+                                wind_candidate::cmp_by_consumed(&cand, c, input_len)
+                                    == Ordering::Less
+                            })
+                            .unwrap_or(base.candidates.len())
+                    },
+                    |last| last + 1,
+                )
+        } else {
+            base.candidates
+                .iter()
+                .position(
+                    |c| match wind_candidate::cmp_by_consumed(&cand, c, input_len) {
+                        Ordering::Less => true,
+                        Ordering::Equal => c.weight < cand.weight,
+                        Ordering::Greater => false,
+                    },
+                )
+                .unwrap_or(base.candidates.len())
+        };
+        base.candidates.insert(at, cand);
+    }
+}
+
+impl Engine for PinyinEngine {
+    fn set_blocked_words(&self, words: Arc<HashSet<String>>) {
+        // 按键路径上每次都会推：同一份只读锁比一次指针。
+        if Arc::ptr_eq(&self.blocked_words(), &words) {
+            return;
+        }
+        *self
+            .blocked_words
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = words;
+    }
+
+    fn memory_parts(&self) -> Vec<crate::engine::MemPart> {
+        self.char_pinyin_idx
+            .get()
+            .map(|idx| {
+                let (bytes, allocs) = idx.heap_estimate();
+                crate::engine::MemPart {
+                    name: format!(
+                        "CharPinyinIndex(字{}/读音{})",
+                        idx.char_count(),
+                        idx.total_readings()
+                    ),
+                    bytes,
+                    allocs,
+                }
+            })
+            .into_iter()
+            .collect()
+    }
+
+    /// 双拼布局带非字母键时返回该布局的码元集，否则 `None`（回落内置 `a-z`）。
+    /// 拼音没有「码表码元」那层配置，本集**完全由双拼布局推导**，不读 `[engine.codetable]`。
+    fn input_chars(&self) -> Option<&wind_config::CodeCharSet> {
+        self.input_chars.as_ref()
+    }
+
+    fn convert(&self, input: &str, max_candidates: usize) -> anyhow::Result<ConvertResult> {
+        self.convert_with_opts(input, max_candidates, ConvertOptions::default())
+    }
+
+    /// 拼音引擎的转换入口（`convert` 转发至此，传全默认的 [`ConvertOptions`]）。
+    /// 两项覆写各自的落点：`require_full_match` 在排序截断**之前**丢弃未消费整串的候选；
+    /// `allow_partial_final` 覆写 step 2c 的入口条件。判据说明见 [`ConvertOptions`]。
+    /// 全拼击键里有 n/l 后的 `ue` 时另补跑 `nu|e` 读法，见 [`PinyinEngine::convert_with_ue_alias`]。
+    fn convert_with_opts(
+        &self,
+        input: &str,
+        max_candidates: usize,
+        opts: ConvertOptions,
+    ) -> anyhow::Result<ConvertResult> {
+        let ue_count = if self.shuangpin.is_none() && opts.keep_ue == 0 && opts.keypad.is_none() {
+            spelling::ue_alias_count(input)
+        } else {
+            0
+        };
+        if ue_count == 0 {
+            return self.convert_pass(input, max_candidates, opts);
+        }
+        self.convert_with_ue_alias(input, max_candidates, opts, ue_count)
     }
 
     fn reset(&self) {}
@@ -4856,53 +5108,32 @@ impl Engine for PinyinEngine {
             .unwrap_or(0)
     }
 
-    /// 求解 `(code, text)` 的音节边界，兼作拼音词条合法性判据。
-    ///
-    /// 层序是层 2 → 层 4 → 层 3，与设计文档 §3.1 的可信度排序有意不同：层 3
-    /// （`generate_word_pinyin`）枚举读音笛卡尔积，最贵；层 4 便宜且唯一解时同样确定，故只在
-    /// 它给出多解时才请层 3 消歧。
-    ///
-    /// 层 4 无解即判非法、不再试层 3：若推导码 flat 后等于 `code`，其音节序列本身就是一条
-    /// 「音节数 == 字数」的合法路径，与层 4 无解矛盾。
+    /// 求解 `(code, text)` 的音节边界，兼作拼音词条合法性判据；求解链见 [`Self::resolve_form_boundary`]。
     fn resolve_boundary(&self, code: &str, text: &str) -> BoundaryResolution {
-        // ü 拼写归一：用户手打 `xv` 当编码时应等价于 `xu`（规则见 [`spelling`]），否则层 2 与
-        // 层 4 都会落空、判 Unresolvable。这只保证求解正确；落库的 key 由调用侧决定，码归一须由
-        // 调用侧另做一次（wind-coordinator 的 `user_words_api::normalize_add_code`），否则加得进、
-        // 打不出。有意不按 `shuangpin` 短路：入参是词典码域（恒为全拼），不是击键域。
-        let code = spelling::normalize_u_umlaut(code);
-        let code = code.as_ref();
-        // 层 2：词典真值点查——最便宜也最权威。
-        let exact = self.syllable_boundary_of(code, text);
-        if exact != 0 {
-            return BoundaryResolution::Exact(exact);
-        }
-        // bitmask 装不下 ⇒ 合法但无边界（既定降级语义），既不求解也不拒收。
-        if code.len() > 64 {
-            return BoundaryResolution::NoInfo;
-        }
-        let idx = self
-            .char_pinyin_idx
-            .get_or_init(|| CharPinyinIndex::build(&self.dict));
-        // 层 4：字数约束求解。
-        let Some(sol) = generate::boundary_by_char_count(idx, &self.trie, code, text) else {
-            return BoundaryResolution::Unresolvable;
-        };
-        // 读音表整体缺席（text 含无读音字符）⇒ 切分已定但验证不了。必须先于 `ambiguous` 判：
-        // 那一档的语义是「已按读音权重择一」，这里没有权重可择（层 3 也必返回 None）。
-        if sol.no_reading {
-            return BoundaryResolution::NoReading(sol.mask);
-        }
-        if !sol.ambiguous {
-            return BoundaryResolution::Derived(sol.mask);
-        }
-        // 层 3：仅在多解时出场——推导码与目标码逐字相同，则其切分是确定的。
-        if let Some(spaced) = generate::generate_word_pinyin(&self.dict, idx, text) {
-            let (flat, derived) = wind_store::wdict::split_spaced_code(&spaced);
-            if flat == code && derived != 0 {
-                return BoundaryResolution::Derived(derived);
+        self.resolve_code_form(code, text).1
+    }
+
+    /// n/l 后的 `ue` 有 üe 与 `nu|e` 两种读法（规则见 [`spelling`]），按词的读音试：üe 优先，
+    /// 读音表认可的形态胜出，否则取第一个不判 Unresolvable 的；都不行则保持用户写法（`v` → `u` 仍归一）。
+    /// 落库的 key 须用返回的形态（wind-coordinator 的 `user_words_api::normalize_add_codes`），
+    /// 否则加得进、打不出。有意不按 `shuangpin` 短路：入参是词典码域（恒为全拼），不是击键域。
+    fn resolve_code_form(&self, code: &str, text: &str) -> (String, BoundaryResolution) {
+        let forms = spelling::ue_forms(code);
+        let mut first_ok: Option<(String, BoundaryResolution)> = None;
+        for form in &forms {
+            let (r, verified) = self.resolve_form_boundary(form, text);
+            if r == BoundaryResolution::Unresolvable {
+                continue;
             }
+            if verified {
+                return (form.clone(), r);
+            }
+            first_ok.get_or_insert_with(|| (form.clone(), r));
         }
-        BoundaryResolution::Ambiguous(sol.mask)
+        first_ok.unwrap_or_else(|| {
+            let kept = forms.get(1).or(forms.first()).cloned().unwrap_or_default();
+            (kept, BoundaryResolution::Unresolvable)
+        })
     }
 
     /// 为词语生成带空格的全拼音节码（多音字按词典权重消歧）。
@@ -4982,6 +5213,14 @@ impl Engine for PinyinEngine {
 
     fn shuangpin_full_syllable_count(&self, keys: &str) -> Option<usize> {
         self.shuangpin.as_ref()?.full_syllable_count(keys)
+    }
+
+    fn keypad_supported(&self) -> bool {
+        PinyinEngine::keypad_supported(self)
+    }
+
+    fn keypad_readings(&self, unit: &str, map: &t9::KeypadMap) -> Vec<String> {
+        PinyinEngine::keypad_readings(self, unit, map)
     }
 }
 

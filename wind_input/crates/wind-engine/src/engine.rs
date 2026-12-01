@@ -90,6 +90,11 @@ pub struct ConvertResult {
     /// 候选列表只露前 `sentence_count` 条，余下供协调器的切换键滚动、不必重新解码。只在
     /// `sentence_max_count > 1` 时非空，协调器据此判定切换键吃不吃键。目前只有拼音填。
     pub sentence_pool: Vec<Candidate>,
+    /// step 2 首位整句的 `(覆盖字节数, 路径总对数分)`；没有整句时为 `None`。仅拼音引擎填。
+    ///
+    /// 供同一串击键的两种读法（n/l 后的 `ue`，见 `PinyinEngine::convert_with_opts`）之间比整句：
+    /// 候选的 `weight` 是几何平均，词数不同的路径之间不可比，总对数分才是 Viterbi 的比较量。
+    pub sentence_log_prob: Option<(usize, f64)>,
 }
 
 /// [`ConvertOptions::admit`] 的候选准入判据。
@@ -178,11 +183,17 @@ pub struct ConvertOptions {
     /// 双拼走击键坐标整句图（内部开关，默认关；环境变量 `WIND_SP_RAW_LATTICE=1` 亦可打开，
     /// 仅内部调试与评测用）。
     pub sp_raw_lattice: bool,
+    /// 歧义键盘（九宫格）的键 → 字母映射；`None` = 普通键盘（默认，电脑端恒为此）。
+    /// 有值时查询串按 [`crate::pinyin::t9`] 的字母表解释，只有拼音引擎认它。
+    pub keypad: Option<std::sync::Arc<crate::pinyin::t9::KeypadMap>>,
     /// 连续辅助码用的辅码表；`None` 或 `is_empty()` = 关闭（默认）。
     pub aux_continuous: Option<std::sync::Arc<dyn AuxCharLookup>>,
     /// 编码栏里辅码前插的分隔符（带辅码候选的 `meta.preedit_split`）；`None` =
     /// [`AUX_PREEDIT_SEPARATOR`]。只在 `aux_continuous` 生效时用。
     pub aux_preedit_separator: Option<std::sync::Arc<str>>,
+    /// 引擎内部用：n/l 后的 `ue` 里哪几处（按出现顺序，bit 0 起）保留为 `nu|e` 读法、不改写成 `nve`。
+    /// 调用方不要设；`PinyinEngine::convert_with_opts` 补跑另一种读法时填。
+    pub keep_ue: u32,
 }
 
 /// 编码栏辅码前的默认分隔符：`ni hn'hc`、串尾 `ni'hc hn`（同已发布的串尾直接辅助 `ui'du p`）。
@@ -333,6 +344,12 @@ pub trait Engine: Send + Sync {
     /// `Unresolvable`，那会让码表词库导入被整体拒收。
     fn resolve_boundary(&self, _code: &str, _text: &str) -> BoundaryResolution {
         BoundaryResolution::NoInfo
+    }
+
+    /// [`Self::resolve_boundary`]，另返回落库该用的编码形态。拼音对 n/l 后的 `ue`（üe 或 `nu|e`）
+    /// 按词的读音挑能解出来的那个；默认原样返回 `code`。
+    fn resolve_code_form(&self, code: &str, text: &str) -> (String, BoundaryResolution) {
+        (code.to_string(), self.resolve_boundary(code, text))
     }
 
     /// 运行时启停某扩展词库（按 dict id），无需重建引擎：直接翻 composite 中对应
@@ -490,6 +507,18 @@ pub trait Engine: Send + Sync {
     /// 双拼拼音引擎实现；其余（含混输）默认 `None`。
     fn shuangpin_full_syllable_count(&self, _keys: &str) -> Option<usize> {
         None
+    }
+
+    /// 九宫格左栏逐段选拼音：键串 `unit`（`2`-`9`，不含分词键）开头那一段的候选读法——
+    /// 落在这些键上的完整音节与只取声母的单字母，常用的在前。不支持 → 空。
+    fn keypad_readings(&self, _unit: &str, _map: &crate::pinyin::t9::KeypadMap) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// 本引擎能否按九宫格（[`ConvertOptions::keypad`]）解码。拼音引擎实现（全拼恒可，双拼限
+    /// 纯字母布局）；其余默认不能。
+    fn keypad_supported(&self) -> bool {
+        false
     }
 
     /// 把一个标准拼音音节按当前模糊音配置展开成等价读音（`fang` → `fan`、`zi` → `zhi`）。

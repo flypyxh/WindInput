@@ -21,6 +21,15 @@
                  └─ DictManager / CompositeDict   wind-dict —— 多层词库合并查询（§2）
 ```
 
+普通输入通过 `build_candidates_at_cursor` 包装候选构建：`input.caret_scoped_candidates`
+默认关闭，保持整串查询；开启后，非 overlay 的拼音（含双拼）与混输方案在光标严格位于编码中间时，
+暂用光标前缀查询，再恢复完整缓冲。可见候选与 N-best 整句池的消费数均夹到截断位，
+候选拆分显示补回尾段；选词走既有 partial 分支，已选文字暂留组合区、余码继续转换。
+所有主路编码光标移动经 `caret_moved_action` 按开关重算，扩容与末页放宽也复用此包装。
+光标在开头或末尾仍查整串；双拼不额外限制到键对边界。
+临时拼音是平行实现（`refill_temp_pinyin_candidates`），同样按 `overlay_cursor_key` 移动后重算：前缀取数、
+编码栏用整串的切分，尾段补进候选自带切分。快捷输入 / 反查等其余 overlay 不接。
+
 ### 1.2 公共契约
 
 **`Engine` trait**（`wind-engine/src/engine.rs`）：核心方法 `convert(input, max_candidates) -> ConvertResult`，
@@ -1133,12 +1142,13 @@ merged_codes。**当前四个归并点**：`composite::merge_search`（跨词库
 筛选。文件：`wind-coordinator/src/handle_aux_code.rs` + `wind-aux-code/`（纯逻辑：三段式紧凑表
 + 纯筛选，不碰文件系统，路径由调用方解析）。
 
-- **配置（三层，同 `[schema.codetable]` 那套 tri-state，见 schema-config-layering.md §4）**：
-  全局基线 `[schema.pinyin.aux_code]`（`enabled` **出厂 false** / `max_phrase_len` / `direct`（§9.1，出厂 false））；
+- **配置（方案设置，见 `docs/design/scheme-settings-flatten.md`）**：
+  内置默认是出厂 `data/config.toml` 的 `[schema.pinyin.aux_code]`（`enabled` **出厂 false** /
+  `max_phrase_len` / `direct`（§9.1，出厂 false）），用户层不再读这一段；
   方案段 `[engine.aux_code]` 放 `files`（方案属性：全拼配笔画——出厂引用「笔画」码表方案
-  `schema:stroke`，双拼配小鹤形码文件 `aux_code/flypy_full.txt`），并可用
-  同名 `enabled` / `max_phrase_len` 逐字段覆盖全局；`schema_overrides/{id}.toml` 用**相同段名**
-  经 `read_schema` 的 `merge_toml` 深合并（设置页写入点）。折叠在
+  `schema:stroke`，双拼配小鹤形码文件 `aux_code/flypy_full.txt`），以及同名 `enabled` /
+  `max_phrase_len` / `direct`；`schema_overrides/{id}.toml` 用**相同段名**经 `read_schema` 的
+  `merge_toml` 深合并（设置页写入点，旧键 `schema.pinyin.aux_code.*` 按别名写到这里）。叠加在
   `AuxCodeGlobal::resolved`，取值出口只有 `EngineManager::aux_code_settings` 一个。
   ★ **`files` 非空 ≠ 功能开启**：方案配码表只是「这个方案推荐哪张表」。
 - **★ 为什么 `enabled` 必须能按方案覆盖**：全拼与双拼在这个功能上不是偏好不同，是**键位
@@ -1201,7 +1211,7 @@ merged_codes。**当前四个归并点**：`composite::merge_search`（跨词库
 
 > 连续辅助码（`docs/design/aux-code-continuous.md`）接管后：主转换带辅码表走击键图（`convert_active_with_opts`），
 > 辅码可在任一音节后；本步只做奇数长末字 1 位（`DirectPhraseRule::Last`），2 位交给引擎。下面描述的「任一字 /
-> 2 位」行为只在逃生口 `[engine.aux_code] continuous = false` 下仍然成立。
+> 2 位」行为只在 `continuous = false`（设置页「连续辅助码」关）下仍然成立。
 
 - **门卫**：主输入路（`state.active == None`；临拼 / 混输 / 引导键态都不做）、`enabled` 且 `direct`
   （`AuxCodeSettings::direct` 已折叠「只认双拼」）、输入 ≥ 3 键、不含 `'`、前缀恰好切成完整双拼音节
@@ -1267,7 +1277,10 @@ merged_codes。**当前四个归并点**：`composite::merge_search`（跨词库
 ## 11. 配置速查（实际生效默认值）
 
 引擎相关配置三层合并：代码默认 → 系统 `data/config.toml` → 用户 `%APPDATA%\WindInput\config.toml`。
-下表「默认」为**系统配置层实际值**（与代码默认不同处已注明）：
+下表「默认」为**系统配置层实际值**（与代码默认不同处已注明）。`schema.codetable` / `pinyin` /
+`mix` / `english` 四段只是类型内置默认：设置按方案保存在方案文件与 `schema_overrides/<id>.toml`
+（对应 `[engine.<类型>]` 段），这些旧键是「当前方案（或主方案）对应设置」的别名，见
+`docs/design/scheme-settings-flatten.md`。
 
 | 键 | 默认 | 说明 |
 |---|---|---|
@@ -1283,12 +1296,12 @@ merged_codes。**当前四个归并点**：`composite::merge_search`（跨词库
 | `schema.mix.block_commit_on_english_word` | true | 成词级英文否决（整串恰是英文单词时否决满码 / 顶码 / 清空） |
 | `schema.mix.english_complete_min_length` / `english_exact_position` / `english_complete_position` / `english_max_count` | 0 / 1 / 2 / 2 | 英文补全门槛、两项位次下限、条数上限（口径同 `schema.codetable.english_merge`） |
 | `schema.mix.show_source_hint` | false | 拼音候选「拼」标记 |
-| `schema.codetable.*`（auto_commit_at_full / auto_commit_min_len / clear_on_empty_max / top_code_commit / show_code_hint / single_code_input / single_code_complete 等） | 见 config.toml | 可被 `schema_overrides/{id}.toml [codetable]` 按方案覆盖 |
+| `schema.codetable.*`（auto_commit_at_full / auto_commit_min_len / clear_on_empty_max / top_code_commit / show_code_hint / single_code_input / single_code_complete 等） | 见 config.toml | 按方案设置（`[engine.codetable]`） |
 | `schema.pinyin.use_smart_compose` | — | Viterbi 整句开关 |
 | `schema.pinyin.sentence_uses_user_words` | **true**（2026-09-28 起，此前 false） | 用户词与临时词进整句词图（S2，简拼段也认），不接草稿层。只在 `use_smart_compose` 开着时有效，UI 的 `enabled_when` 挂在它上面 |
 | `schema.pinyin.sentence_count` / `sentence_max_count` | 1 / 1 | 整句 N-best：露几条 / 算几条（上限 8，算的不少于露的）。露 >1 时协调器把整句块强制摆到最前（`place_sentence_block`）；混输辅助引擎钉成 1/1 |
 | `schema.pinyin.sentence_cycle_key` | ""（关） | 整句切换键，**键即开关**。只在整句池 ≥ 2 条时夺取，窗口在池中滚动一格并回卷；其余时候按键照旧（Tab 出厂是高亮/翻页键）。撞车启动告警 |
-| `schema.pinyin.fuzzy.*` | — | 模糊音 11 对开关 |
+| `input.fuzzy.*` | — | 模糊音开关，拼音族全局共用（旧键 `schema.pinyin.fuzzy.*` 仍可用） |
 | `schema.pinyin.frequency.*`（half_life / base_scale / recency_peak） | — | 拼音词频衰减参数 |
 | `schema.pinyin.auto_learn.*` | — | 自动造词 |
 | `[engine.pinyin] scheme` / `[engine.pinyin.shuangpin] layout` | quanpin / — | 双拼判定与布局 |

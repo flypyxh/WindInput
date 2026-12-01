@@ -743,6 +743,18 @@ SDL2 `SDL_windowskeyboard.c`（`UILess_GetCandidateList`）。
   最后一条守的是上面那条边界：这条分界线在代码注释、提交信息和本节都反复强调，却一度没有
   任何用例钉它——谁「顺手补全」把用户关窗也收进来，全量一条都不会红。
 
+#### 已知缺口：UIElement 状态按裸 pid 记账
+
+`UiElementStatePayload` 不带 tid，服务端按裸 pid 记账，而 DLL 是每个 TSF 线程一个 `CTextService`、各有一份
+`_uiElementStateSent` 去重。同进程另一 UI 线程首次 `BeginUIElement` 报 flags=0，会把本线程主张过的位从 pid
+记账里抹掉；本线程因去重不再重报，本次激活余下时间都不收窗（`_NoteHostReadCandidates` 也因闩已合而早退）。
+
+现行缓解：有位要主张时每次组合起手强制重报一次（异步 8 字节，服务端状态没变就早退）。这只把「永久」降级成
+「到本线程下一次组合起手为止」：抹账发生在组合中途时本次组合仍不收窗；抹账方若恰是正在打字的线程，本线程
+可能再也不起组合；同进程两线程持不同位（A 声明接管、B 只是读过）时会在各自组合起手互相翻牌，而推断那条默认
+不收窗（opt-in），收不收窗随之抖动。根治要载荷加 tid、服务端按 (pid, tid) 记账、pid 级判据对同 pid 各线程
+按位或，属协议变更，单列跟进。
+
 ### 4.5 独占全屏不弹窗（P2）
 
 `is_foreground_fullscreen` 拆成 `foreground_fullscreen_kind() -> {None, D3dExclusive, Covering}`：
@@ -775,7 +787,15 @@ Dota 2 实测第一版（只有事件缓存）一输入就弹窗把游戏卡死�
 TSF DLL 部署到 `%WINDIR%\System32\IME\WindInput[Dev]\`，x86 到
 `%WINDIR%\SysWOW64\IME\WindInput[Dev]\`，**对系统副本** `regsvr32`。
 `DllRegisterServer` 内的 `GetModuleFileName` 取到的就是系统副本路径，
-`InprocServer32` 与 profile 图标路径**自然指向系统副本**，无需后处理。
+`InprocServer32` **自然指向系统副本**，无需后处理。
+
+profile 图标（`IconFile`）则指向**安装目录里的副本**（`Register.cpp` 的 `_ResolveIconFile`）：
+CTF 的 TIP 键连同 `IconFile` 是 WOW64 两个视角共享的同一份字符串，64 位读者按字面解析
+`System32\…`，32 位读者被重定向到 `SysWOW64\…`，这隐含两处文件同名的前提。本项目 x64/x86
+刻意不同名（`wind_tsf.dll` / `wind_tsf_x86.dll`，为能并排放在同一安装目录），若写系统副本，
+后注册的 x86 会写下 64 位侧不存在的路径，输入法列表取不到图标。安装目录不受文件重定向影响，
+两种位数拿到同一个文件，也不再依赖注册先后；便携形态同理（`InstallDir` 指向便携目录）。
+安装目录里没有副本时回退系统副本路径。
 
 **三条部署路径都要改**，否则出现「装的方式不同、游戏里能不能用也不同」：
 

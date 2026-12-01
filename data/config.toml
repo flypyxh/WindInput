@@ -326,9 +326,9 @@ min_length = 3
 # 开时建议 5）。另外只在打的不是完整拼音时补：整串怎么切都切不成完整全拼音节
 # （templa 补 template；shang、chang 不补）。双拼方案下不生效（判据按全拼音节定义）。
 complete_min_length = 0
-# 完整单词英文最靠前排第几位（1 起）。0 = 按方案自动：全拼 1、双拼 2（双拼下 the、good
-# 这类词几乎都解得出中文，英文不抢首选）；写了非 0 值则全拼双拼都用它。
-exact_position = 0
+# 完整单词英文最靠前排第几位（1 起）。出厂双拼方案写 2（双拼下 the、good 这类词几乎
+# 都解得出中文，英文不抢首选）。
+exact_position = 1
 # 前缀补全英文最靠前排第几位（1 起；0 = 默认 2；恒在完整单词之后）。
 complete_position = 2
 # 中文侧有候选时英文最多几条（完整单词优先，再补前缀补全）；中文侧没有候选时给一页补全。
@@ -368,26 +368,10 @@ max_phrase_len = 0
 #     enabled = true
 #     direct = true
 direct = false
-
-# 模糊音：enabled 是总开关，下面每项各自控制一组等价音（默认全关，逐项按需开启）。
-[schema.pinyin.fuzzy]
-enabled = false
-# 声母组
-zh_z = false
-ch_c = false
-sh_s = false
-n_l = false
-f_h = false
-r_l = false
-# 韵母组（前后鼻音）
-an_ang = false
-en_eng = false
-in_ing = false
-ian_iang = false
-uan_uang = false
-# 韵母组（un/eng 与 ong）
-un_ong = false
-eng_ong = false
+# 直接辅助码的风格（只在 direct 生效时起作用）：true = 连续——辅码可打在任一音节后，适合长句
+# （go + kqk → 「国情」；末字 1 位在串尾也提前）；false = 串尾——只在整串末尾敲 1～2 位，词组任一字命中，
+# 适合单次打词组（uidu + pl → 「释读」）。方案可用同名键覆盖。
+continuous = true
 
 # 拼音调频（衰减参数；三个数值 0 = 用词频 store 的内置默认）。
 [schema.pinyin.frequency]
@@ -664,6 +648,9 @@ history_max = 1000
 exclude_blocks = []
 
 [input]
+# 光标在编码中间时，候选只按光标前的内容查询，选中后余码保留。
+# 拼音（含双拼）、混输方案与临时拼音生效；默认关闭，光标在开头或末尾时仍按整串查询。
+caret_scoped_candidates = false
 filter_mode = "smart"
 # rare_phrase：含生僻字的**词组**要不要吃 filter_mode 那一刀。keep(出厂) | filter
 #   keep    整词放行——词库收录的词照样打得出来，过滤只作用在单字上。
@@ -840,6 +827,30 @@ scope = "first"
 # 提示带声调（「苹(píng)果」）；注释变量 ${correct_pinyin} 同样跟随。
 tone = false
 
+# 模糊音：全拼、双拼与混输里的拼音共用。enabled 是总开关，下面每项各自控制一组等价音
+# （默认全关，逐项按需开启）。旧键 schema.pinyin.fuzzy.* 仍可读写，等价于这里。
+[input.fuzzy]
+enabled = false
+# 声母组
+zh_z = false
+ch_c = false
+sh_s = false
+n_l = false
+f_h = false
+r_l = false
+# 韵母组（前后鼻音）
+an_ang = false
+en_eng = false
+in_ing = false
+ian_iang = false
+uan_uang = false
+# 韵母组（un/eng 与 ong）
+un_ong = false
+eng_ong = false
+# 与精确拼音统一词频排序：开启后模糊命中不再被降权，也不让模糊整句让位于精确整词，
+# 精确与模糊的词按原词频竞争（分不清前后鼻音/平翘舌的用户适用）；关闭时精确优先。纠错不受影响。
+equal_rank = false
+
 # 联想：上屏之后按**刚上屏的内容**给候选，而不是按编码。
 #
 # 有两种，回答的是完全不同的问题——同样打完「中」，一个给「中国」，另一个给「国」：
@@ -1003,7 +1014,9 @@ english_chars = ".,?!:;"
 [input.caret]
 # 加词出厂 false：t123 报的就是 Ctrl+= 造词吃掉选中文字这一个场景，而加词弹的是预览窗、
 # 对坐标精度的敏感度低于候选列表；实测关掉后选中内容保住、记事本下预览窗位置仍然正确。
-add_word_via_composition = false
+# 本项不在出厂文件里写，取程序默认：Windows false，macOS true（Electron 等宿主在无组合时会把
+# 确认加词的回车当成普通回车、直接发送消息）。
+# add_word_via_composition = false
 temp_pinyin_via_composition = true
 special_via_composition = true
 rare_char_via_composition = true
@@ -1509,6 +1522,10 @@ grid_cell_max_chars = 6
 grid_index_fill = "rows"
 # 展开态下 PageUp/PageDown 翻一整屏；关掉后也逐行。其余翻页键（如 - =）恒逐行。
 grid_pageupdown_screen = true
+# 首次按翻页键（或点翻页箭头）展开时，高亮同时下移一行；关闭则只展开、高亮不动。
+grid_expand_advance = true
+# 展开态下逐行的翻页键（如 =）一次跳过带序号的行，落到第一行没序号的行；关则一次一行。
+grid_page_skip_numbered = false
 # 展开态的分类标签（Tab / Shift+Tab 或鼠标点击切换）：all 全部、single 单字、phrase 词组、
 # rare 生僻、symbol 符号。只决定有哪些，顺序固定按这个次序；少于两个时不显示标签栏。
 grid_categories = ["all", "single", "phrase", "rare"]
