@@ -573,6 +573,9 @@ pub struct Status {
     /// 进行中或刚结束的登录。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<LoginStatus>,
+    /// 远端同步库的格式级别高于本机：需要更新程序（整轮停下，或只能接收其他设备的改动）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_notice: Option<String>,
 }
 
 /// 官方同步的账号状态（服务端口径），时间均为 Unix 秒。
@@ -666,6 +669,9 @@ pub fn status_view(st: &Status, host: &StatusHost) -> Value {
     }
     if let Some(l) = &st.login {
         v["login"] = serde_json::json!(l);
+    }
+    if let Some(n) = &st.update_notice {
+        v["update_notice"] = serde_json::json!(n);
     }
     v
 }

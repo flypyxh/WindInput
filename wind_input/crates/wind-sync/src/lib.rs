@@ -19,6 +19,7 @@ pub mod error;
 pub mod identity;
 pub mod ids;
 pub mod learn;
+pub mod level;
 pub mod link;
 pub mod local;
 pub mod manifest;
@@ -32,8 +33,8 @@ pub mod state;
 pub mod usage;
 
 pub use backend::{
-    AccountState, AccountStatus, Backend, BackendError, MemBackend, ObjMeta, PlannedOp,
-    ProviderUsage, QuotaReason, RELOGIN,
+    AccountState, AccountStatus, Backend, BackendError, LevelOutcome, MemBackend, ObjMeta,
+    PlannedOp, ProviderUsage, QuotaReason, RELOGIN,
 };
 pub use crypto::Dek;
 pub use engine::{SyncCtx, SyncReport, sync_once};

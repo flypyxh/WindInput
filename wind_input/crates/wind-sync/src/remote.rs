@@ -1,7 +1,7 @@
 //! 远端会话：创建同步库、用同步密钥加入、重置、回收 blob。
 
 use crate::backend::Backend;
-use crate::crypto::{CryptoError, Dek, Meta};
+use crate::crypto::{Access, CryptoError, Dek, FORMAT_LEVEL, Meta};
 use crate::error::SyncError;
 use crate::manifest::{self, Manifest};
 use std::collections::BTreeSet;
@@ -11,6 +11,77 @@ fn read_meta(b: &dyn Backend) -> Result<Meta, SyncError> {
         .get(&manifest::meta_key())?
         .ok_or(SyncError::NotInitialized)?;
     Ok(Meta::from_json(&raw)?)
+}
+
+/// 本机按格式级别对远端的权限要求（docs/design/sync-format-compat.md §4）。
+pub fn require_access(meta: &Meta, need: Access) -> Result<(), SyncError> {
+    match (meta.access(), need) {
+        (Access::None, _) => Err(SyncError::NeedsUpdate(crate::error::UPDATE_TO_READ.into())),
+        (Access::ReadOnly, Access::ReadWrite) => {
+            Err(SyncError::NeedsUpdate(crate::error::UPDATE_TO_WRITE.into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// 会写/删远端数据的命令（重置、移除设备、回收…）前调用：远端级别高于本机写入级别则拒绝。
+/// 远端未初始化或 meta 读不懂时放行，由各命令自己的检查处理。
+pub fn check_writable(b: &dyn Backend) -> Result<(), SyncError> {
+    check_access(b, Access::ReadWrite)
+}
+
+/// 只读远端、据此改本机的命令（加入设备组、认领设备号）前调用：远端级别高于本机读取级别则拒绝，
+/// 免得读不懂的清单被当成「远端没有」而删掉本机内容。
+pub fn check_readable(b: &dyn Backend) -> Result<(), SyncError> {
+    check_access(b, Access::ReadOnly)
+}
+
+fn check_access(b: &dyn Backend, need: Access) -> Result<(), SyncError> {
+    match b.get(&manifest::meta_key())? {
+        Some(raw) => match Meta::from_json(&raw) {
+            Ok(m) => require_access(&m, need),
+            Err(_) => Ok(()),
+        },
+        None => Ok(()),
+    }
+}
+
+/// 把远端格式级别升到 `target`（读写同升、只升不降）。返回是否真的改了 meta。
+/// 调用方须先确认所有设备都支持 `target`，并先经 [`Backend::set_level`] 向服务端登记。
+///
+/// 只改两个级别字段，其余字段（含本机不认识的）原样保留。写之前再读一次，meta 被删（重置进行中）
+/// 或被改写就放弃，不把旧 meta 写回去。
+pub fn raise_level(b: &dyn Backend, dek: &Dek, target: u32) -> Result<bool, SyncError> {
+    if target > FORMAT_LEVEL {
+        return Err(SyncError::Local(format!("本机不支持格式级别 {target}")));
+    }
+    let key = manifest::meta_key();
+    let raw = b.get(&key)?.ok_or(SyncError::NotInitialized)?;
+    let meta = Meta::from_json(&raw)?;
+    if !meta.verify(dek) {
+        return Err(CryptoError::BadKey.into());
+    }
+    if meta.read_level >= target && meta.write_level >= target {
+        return Ok(false);
+    }
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&raw).map_err(|_| CryptoError::UnsupportedMeta)?;
+    let obj = v.as_object_mut().ok_or(CryptoError::UnsupportedMeta)?;
+    obj.insert("read_level".into(), meta.read_level.max(target).into());
+    obj.insert("write_level".into(), meta.write_level.max(target).into());
+    let out = serde_json::to_vec_pretty(&v).expect("meta 可序列化");
+    if b.get(&key)?.as_deref() != Some(raw.as_slice()) {
+        return Err(SyncError::Local(
+            "远端 meta 在升级期间被改动，稍后再试".into(),
+        ));
+    }
+    b.put(&key, &out)?;
+    // 回读核对：并发重置写出了别的密钥的 meta 时不算成功
+    let back = read_meta(b)?;
+    if !back.verify(dek) || back.read_level < target || back.write_level < target {
+        return Err(SyncError::Local("升级远端格式级别后回读不一致".into()));
+    }
+    Ok(true)
 }
 
 /// 首次启用：生成同步密钥并写 meta.json。远端已有 meta 则拒绝（不覆盖）。
@@ -55,6 +126,8 @@ pub fn reset_remote(b: &dyn Backend) -> Result<Dek, SyncError> {
 
 /// 同 [`reset_remote`]，但用调用方已生成（并已在本机保存）的密钥。
 pub fn reset_remote_with(b: &dyn Backend, dek: &Dek) -> Result<(), SyncError> {
+    // 旧版不能清空新版本升级过的库：会删掉它读不懂的数据
+    check_writable(b)?;
     let meta = Meta::new(dek).to_json();
     // 先删 meta：中途失败时远端是「未初始化」，旧库各设备的同步轮就此停下，不会在半毁的远端上
     // 把已删的设备当作清除；新 meta 最后写，重试即可
@@ -112,6 +185,8 @@ pub fn referenced_blob_paths<'a>(
     Ok(referenced)
 }
 
+/// 调用方须已按格式级别确认可写（引擎在本轮开头判过，只拉取时不回收），这里不再多读一次 meta。
+///
 /// 回收：任一设备最新两代清单都不引用、且修改时间早于 `now - min_age_secs` 的 blob。
 /// 返回被删的 blob 键。后端给不出修改时间的 blob 一律保留。
 pub fn gc_blobs(

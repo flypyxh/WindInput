@@ -5421,13 +5421,23 @@ impl Coordinator {
 
     /// 编码区的音节停靠点（缓冲内字节位置，见 [`preedit_cursor::syllable_stops`]）。
     ///
-    /// 拆分串取引擎对整串缓冲的切分（`preedit_split_body` / 码表整句的 `preedit_codetable_body`），
-    /// 不随高亮候选变——否则高亮一动，光标的停靠点就跟着变。对不上缓冲（双拼等）→ `None`。
+    /// 先取当前显示的编码栏，对不上再退回引擎对整串缓冲的切分（`preedit_split_body` / 码表整句的
+    /// `preedit_codetable_body`）。都对不上缓冲 → `None`。
     fn caret_syllable_stops(state: &State) -> Option<Vec<usize>> {
-        [&state.preedit_split_body, &state.preedit_codetable_body]
-            .into_iter()
-            .filter(|split| split.contains('\''))
-            .find_map(|split| preedit_cursor::syllable_stops(&state.input_buffer, split))
+        // 先取界面正显示的编码栏切分（随高亮候选，含连续辅助码的辅码位置）：所见即所跳。引擎的双拼
+        // 切分不认辅码字母，补一个辅码后面的停靠点会整体错开一位，所以不能只靠它。
+        let shown = state
+            .preedit
+            .strip_prefix(state.committed_text.as_str())
+            .unwrap_or_default();
+        [
+            shown,
+            state.preedit_split_body.as_str(),
+            state.preedit_codetable_body.as_str(),
+        ]
+        .into_iter()
+        .filter(|split| split.contains('\''))
+        .find_map(|split| preedit_cursor::syllable_stops(&state.input_buffer, split))
     }
 
     /// 编码区光标左 / 右移一步（rime 导航器语义）。返回是否真的动了。
