@@ -1,0 +1,231 @@
+[meta]
+name = "小鹤-灰"
+version = "1.0"
+author = "散步的鹤"
+order = 5
+tags = "简约、灰"
+description = "极简"
+
+[colors]
+primary = "#AABBCC"
+bg = { light = "#FFFFFF", dark = "#121826" }
+surface = { light = "#F2F4F8", dark = "#1E2A3E" }
+border = { light = "#E2E5EB", dark = "#2E3650" }
+text = { light = "#1A1D24", dark = "#F2F3F7" }
+text_dim = { light = "#5A6072", dark = "#9AA3B4" }
+text_hint = { light = "#9AA0AE", dark = "#5C6376" }
+accent = "${primary}"
+on_accent = "#FFFFFF"
+accent_text = "${accent}"
+accent_soft = { light = "#3b82f61A", dark = "#3b82f62E" }
+accent_menu = { light = "#1D4ED8", dark = "#60a5fa" }
+shadow = { light = "#0000001F", dark = "#00000066" }
+separator = { light = "#00000012", dark = "#FFFFFF14" }
+success = { light = "#1E8E3E", dark = "#81C995" }
+warning = { light = "#B06000", dark = "#FDD663" }
+error = { light = "#D93025", dark = "#F28B82" }
+info = { light = "#1A73E8", dark = "#8AB4F8" }
+selection = "${accent_soft}"
+selection_text = "${accent_text}"
+hover = { light = "#00000008", dark = "#FFFFFF12" }
+menu_bg = "${bg}"
+menu_border = { light = "#E2E5EB", dark = "${border}" }
+menu_text = "${text}"
+menu_disabled = { light = "#A8AEBC", dark = "#6B7180" }
+menu_hover_bg = "${accent_soft}"
+menu_hover_text = "${accent_menu}"
+menu_separator = { light = "#EBEDF2", dark = "${border}" }
+tooltip_bg = { light = "#2A2F3EF5", dark = "#12151FF5" }
+tooltip_text = { light = "#FFFFFF", dark = "${text}" }
+tooltip_text_dim = { light = "#BDBDBD", dark = "#BDBDBD" }
+tooltip_text_hint = { light = "#A0A0A0", dark = "#A0A0A0" }
+tooltip_accent = { light = "#60a5fa", dark = "#60a5fa" }
+tooltip_accent_text = "${tooltip_accent}"
+tooltip_on_accent = "${tooltip_text}"
+tooltip_selection_text = "${tooltip_text}"
+tooltip_success = { light = "#81C995", dark = "#81C995" }
+tooltip_warning = { light = "#FDD663", dark = "#FDD663" }
+tooltip_error = { light = "#F28B82", dark = "#F28B82" }
+tooltip_info = { light = "#8AB4F8", dark = "#8AB4F8" }
+status_bg = { light = "#2A2F3EF0", dark = "#12151FF0" }
+status_text = { light = "#FFFFFF", dark = "${text}" }
+status_border = "${accent}"
+toast_bg = { light = "#2A2F3EF0", dark = "#12151FF0" }
+toast_text = { light = "#FFFFFF", dark = "${text}" }
+toolbar_background = { light = "#FFFFFFF7", dark = "#121826F7" }
+toolbar_border = { light = "#E2E5EB", dark = "${border}" }
+toolbar_grip = { light = "#B8BECC", dark = "#5A6072" }
+toolbar_mode_chinese_bg = "${accent_soft}"
+toolbar_mode_english_bg = { light = "#E8EAF0", dark = "#2E3650" }
+toolbar_mode_text = "${accent_text}"
+toolbar_full_width_off_bg = { light = "${surface}", dark = "${border}" }
+toolbar_full_width_off_text = "${text_dim}"
+toolbar_punct_english_bg = { light = "${surface}", dark = "${border}" }
+toolbar_punct_english_text = "${text_dim}"
+toolbar_settings_bg = { light = "${surface}", dark = "${border}" }
+toolbar_settings_icon = "${text_dim}"
+toolbar_settings_hole = { light = "${surface}", dark = "${border}" }
+toolbar_hover = { light = "#0000000D", dark = "#FFFFFF14" }
+key_bg = "${bg}"
+key_text = "${text}"
+key_hint = "${text_hint}"
+key_special_bg = "${border}"
+key_pressed_bg = "${accent_soft}"
+keyboard_bg = "${surface}"
+candidate_bar_bg = "${toolbar_background}"
+langbar_text_cn = { light = "#000000", dark = "#FFFFFF" }
+langbar_text_en = { light = "#000000", dark = "#FFFFFF" }
+
+[colors.derive]
+algorithm = "hsl-shift"
+enabled = true
+
+[behavior]
+always_show_pager = false
+show_page_number = false
+
+[window]
+padding = 5
+background = "${bg}"
+border = { width = "1px", color = "${border}" }
+radius = 10
+shadow = { offset = [0, 4], blur = 8, color = "${shadow}" }
+position_offset = { x = 4, y = 4 }
+
+[preedit_bar]
+padding = [6, 8]
+background = "transparent"
+color = "${text_dim}"
+
+[item]
+padding = [6, 10]
+radius = 7
+
+[item.selected]
+background = { light = "#F0F1F1", dark = "#2D2D2D" }
+color = "${selection_text}"
+
+[item.hover]
+background = "${hover}"
+
+[index]
+margin = { right = 1 }
+padding = [2, 1, 0, 0]
+color = "${text_hint}"
+shape = "none"
+font_size = -4
+
+[index.selected]
+color = { light = "#999999", dark = "#808080" }
+
+[text]
+margin = { left = 3 }
+color = { light = "#4A4A4A", dark = "#C4C8D0" }
+
+[text.selected]
+color = { light = "#1A1A1A", dark = "#E0E0E0" }
+
+[comment]
+margin = { left = 4 }
+color = "${text_hint}"
+font_size = -3
+
+[comment.selected]
+color = { light = "#999999", dark = "#808080" }
+
+[accent_bar]
+background = { light = "#999999", dark = "#666666" }
+enabled = true
+width = 4
+height_ratio = 0.35
+
+[footer_bar]
+margin = { left = 8 }
+font_size = -4
+prev_image = { ref = "" }
+next_image = { ref = "" }
+
+[grid_row]
+background = "transparent"
+border = { color = "transparent" }
+
+[grid_row.selected]
+background = "${selection}"
+border = { color = "transparent" }
+
+[grid_row.hover]
+background = "${selection}"
+border = { color = "transparent" }
+
+[grid_divider]
+background = "${border}"
+
+[status]
+background = "${status_bg}"
+color = "${status_text}"
+
+[tooltip]
+background = "${tooltip_bg}"
+color = "${tooltip_text}"
+
+[tooltip.roles]
+full_text = "${tooltip_accent_text}"
+readings = "${tooltip_accent_text}"
+word_code = "${tooltip_success}"
+code_source = "${tooltip_info}"
+chaizi = "${tooltip_warning}"
+chaizi_all = "${tooltip_warning}"
+chaizi_code = "${tooltip_info}"
+chaizi_code_all = "${tooltip_info}"
+unicode = "${tooltip_error}"
+unicode_all = "${tooltip_error}"
+
+[toast]
+background = "${toast_bg}"
+color = "${toast_text}"
+
+[toolbar]
+height = 30
+grip_width = 12
+button_width = 30
+button_padding = 4
+background = "${toolbar_background}"
+border = { color = "${toolbar_border}" }
+
+[toolbar.grip]
+color = "${toolbar_grip}"
+
+[toolbar.button]
+background = "${toolbar_full_width_off_bg}"
+color = "${toolbar_full_width_off_text}"
+
+[toolbar.button.chinese]
+background = "${toolbar_mode_chinese_bg}"
+
+[toolbar.button.english]
+background = "${toolbar_mode_english_bg}"
+
+[toolbar.settings]
+icon = "${toolbar_settings_icon}"
+hole = "${toolbar_settings_hole}"
+
+[menu.root]
+padding = 4
+background = "${menu_bg}"
+border = { width = 1, color = "${menu_border}" }
+radius = 8
+
+[menu.item]
+padding = [4, 12]
+color = "${menu_text}"
+radius = 4
+
+[menu.item.hover]
+background = "${text_hint}"
+color = "${selection_text}"
+
+[menu.item.disabled]
+color = "${menu_disabled}"
+
+[menu.separator]
+background = "${menu_separator}"

@@ -1,0 +1,19 @@
+# WindInput 用户内词库
+wind_dict:
+  version: 1
+  generator: WindInput
+  exported_at: 2026-07-15T19:34:59.516062400+08:00
+  schema_id: flypy
+  engine_type: codetable
+  sections:
+    words:
+      columns: [text, code, weight, count]
+    shadow:
+      columns: [word, code, action, position, cand_id]
+# 加词 字码中间用Tab制表符隔开
+--- !words
+完本	wb
+# 删词del 固顶pin
+--- !shadow
+完本	wb	del
+完本	wb	pin

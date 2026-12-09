@@ -1,0 +1,70 @@
+[schema]
+id = "upz"
+name = "生僻字"
+icon_label = "'"
+version = "v1.26.11"
+author = "内置"
+description = "生僻字+拼字"
+hidden = true
+
+[overlay]
+kind = "special"
+show_all_on_enter = true
+candidate_layout = "horizontal"
+
+[engine]
+type = "codetable"
+
+[engine.codetable]
+max_code_length = 6
+base_sort = "weight"
+auto_commit_at_full = false
+clear_on_empty_max = false
+punct_commit = true
+short_code_yield_level = 0
+show_code_hint = true
+single_code_complete = true
+single_code_input = true
+top_code_commit = true
+z_key_action = ""
+z_key_repeat = false
+
+[engine.codetable.frequency]
+enabled = false
+
+[[dictionaries]]
+id = "upj"
+label = "生僻字简码"
+description = "单引号引导时先出简码"
+path = "flypy/82_upj.dict.yaml"
+type = "rime_codetable"
+default = true
+default_weight = 3500
+base_order = 0
+
+[[dictionaries]]
+id = "upz"
+label = "生僻字"
+description = "生僻字约500"
+path = "flypy/52_upz.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 3000
+base_order = 1
+
+[[dictionaries]]
+id = "pz"
+label = "拼字"
+description = "两分或三分拼字"
+path = "flypy/83_pz.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+base_order = 2
+
+[phrases]
+enabled = false
+
+[punct]
+mode = "chinese"

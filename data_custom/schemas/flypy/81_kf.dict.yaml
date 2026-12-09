@@ -1,0 +1,35 @@
+---
+name: "kf"
+note: "快符：分号引导符号"
+columns:
+  - text
+  - code
+  - weight
+...
+：	;	8000
+：“	q
+？	w
+（	e
+）	r
+$CC("Tab", type("\t"))	t
+《	y
+》	u
+$CC("[撤销]", ime.undo_commit())	i
+$CC("「」", ime.pair("「", "」"))	o
+$CC("〈〉", ime.pair("〈", "〉"))	p
+！	a
+……	s
+、	d
+$CC(last(), type(last()))	f
+·	g
+$CC("《》", ime.pair("《", "》"))	h
+$CC("“”", ime.pair("“", "”"))	j
+$CC("（）", ime.pair("（", "）"))	k
+$CC("〔〕", ime.pair("〔", "〕"))	l
+“	z
+→	x
+”	c
+——	v
+　	b
+$CC("⇥", key.seq("End"))	n
+@	m

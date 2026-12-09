@@ -1,0 +1,49 @@
+[schema]
+id = "kf"
+name = "快符"
+icon_label = "；"
+version = "v1.26.11"
+author = "内置"
+description = "分号引导符号"
+hidden = true
+
+[overlay]
+kind = "special"
+show_all_on_enter = true
+candidate_layout = "horizontal"
+
+[engine]
+type = "codetable"
+
+[engine.codetable]
+max_code_length = 1
+base_sort = "weight"
+auto_commit_at_full = true
+auto_commit_min_len = 1
+short_code_yield_level = 0
+show_code_hint = true
+single_code_complete = true
+single_code_input = true
+z_key_action = ""
+z_key_repeat = false
+
+[engine.codetable.frequency]
+enabled = false
+
+[[dictionaries]]
+id = "kf"
+label = "快符"
+description = "分号引导符号"
+path = "flypy/81_kf.dict.yaml"
+type = "rime_codetable"
+default = true    # 标记为主词库
+base_order = 0
+
+[ui.candidate]
+per_page = 1
+
+[phrases]
+enabled = false
+
+[punct]
+mode = "chinese"

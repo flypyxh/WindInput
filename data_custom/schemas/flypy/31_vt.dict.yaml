@@ -1,0 +1,81 @@
+---
+name: "vt"
+note: "直通"
+columns:
+  - text
+  - code
+  - weight
+...
+$CC("{date("YYYY年M月D日")}", type(date("YYYY年M月D日")))	orq
+$CC("{date("YYYY-MM-DD")}", type(date("YYYY-MM-DD")))	orq
+$CC("{date("农历LZ年LMDLF")}", type(date("农历LZ年LMDLF")))	onl
+$CC("{date("HH:mm")}", type(date("HH:mm")))	ouj
+$CC("{now()}", type(now()))	ouj
+$CC("{date("YYYYMMDD-HHmmss")}", type(date("YYYYMMDD-HHmmss")))	ouji
+$CC("{date("M月D日 星期WC", "+1d")}", type(date("M月D日 星期WC", "+1d")))	omt
+$CC("{date("MM-DD 周WC", "+1d")}", type(date("MM-DD 周WC", "+1d")))	omt
+$CC("[正则交换字码]", type(regex(clip(), "(\\S+)\\t(\\S+)([^\\r?\\n]*)", "$2\t$1$3")))	ojh
+$CC("字码交换正则→查找", type("^(\S+)\\t(\S+)(\\t.*)?$"))	ojh
+$CC("替换", type("$2\\t$1$3"))	ojh
+$CC("[小鹤入门]", open("https://flypy.cc/help"))	xhrm
+$CC("[小鹤官网]", open("https://flypy.cc"))	xhgw
+$CC("[小鹤网盘]", open("http://flypy.ysepan.com"))	xhwp
+$CC("[清风入门]", open("https://windinput.com/docs"))	orm
+$CC("[软件问题提交]", open("https://atomgit.com/huanfengf/WindInput/issues"))	orm
+$CC("[字典]：{last(1)}", open("https://www.zdic.net/hans/{url(last(1))}"))	ozd
+$CC("[查]：{last(1)}", open("https://flypy.cc/ix/?q={url(last(1))}"))	oix
+$CC("[拆分练习]", open("https://flypy.cc/if"))	oif
+$CC("[开关候选窗]", ime.toggle("candwin"))	ohx
+$CC("[中英标点]", key.seq("ctrl+."))	ovy
+$CC("[全半角]", ime.toggle("fullshape"))	oqb
+$CC("[简繁]", ime.toggle("s2t"))	ojf
+$CC("[横竖候选]", ime.toggle("layout"))	ohu
+$CC("[嵌入编码]", ime.toggle("preedit"))	oqr
+$CC("[换肤]", ime.theme_cycle())	ohf
+$CC("[清风]", ime.theme("清风-蓝"))	ohf
+$CC("[小鹤]", ime.theme("小鹤-蓝"))	ohf
+$CC("[重启服务]", wind.cli("restart", toast="off"))	oiq
+$CC("[重建缓存]", wind.cli("schema rebuild", ok="缓存已重建", wait="30000"))	oiq
+$CC("<熟手词库>", wind.cli("schema dict disable flypy qmc qmz upz", ok="「熟手词库」开启"))	ojj
+$CC("<常规词库>", wind.cli("schema dict enable flypy qmc"), wind.cli("schema dict disable flypy qmz upz", ok="「常规词库」开启"))	ojj
+$CC("<初学词库>", wind.cli("schema dict enable flypy qmc qmz upz", ok="初学词库开启"))	ojj
+$CC("+<二简次选>", wind.cli("schema dict enable flypy ej", ok="「二简次选」开启"))	oej
+$CC("[关闭]", wind.cli("schema dict disable flypy ej", ok="「二简次选」关闭"))	oej
+$CC("[设置菜单]", setting.open("schema"))	ocd
+$CC("[按键项]", setting.open("keys"))	oaj
+$CC("[外观项]", setting.open("ui"))	owg
+$CC("[用户词库管理]", setting.open("dict", "--schema=flypy --type=user-dict"))	ock
+$CC("[快符调整管理]", setting.open("dict", "--schema=kf --type=user-dict"))	ock
+$CC("[命令短语]", setting.open("dict"))	ovt
+$CC("[高级项]", setting.open("advanced"))	ogj
+$CC("[关于项]", setting.open("about"))	ogy
+$SS("反查", "{dict.rev(clip(), 1, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), 2, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), min_len=4, format="${char}：${code_all:_}")}")	ofi
+$CC("[智能标点]", config.set("input.symbol.smart_mode", "true"))	ovn
+$CC("[关闭]", config.set("input.symbol.smart_mode", "false"))	ovn
+$CC("[四码后顶]", config.set("schema.codetable.auto_commit_at_full", "false"))	odp
+$CC("[自动上屏]", config.set("schema.codetable.auto_commit_at_full", "true"))	odp
+$CC("[万能键查字]", config.set("schema.codetable.wildcard_single_only", "true"), config.set("ui.candidate.grid_categories", ""))	oiz
+$CC("[+词]", config.set("schema.codetable.wildcard_single_only", "false"), config.set("ui.candidate.grid_categories", "all, single, phrase"))	oiz
+$CC("[四码空码清]", config.set("schema.codetable.clear_on_empty_max", "true"))	oqm
+$CC("[不清]", config.set("schema.codetable.clear_on_empty_max", "false"))	oqm
+$CC("[浮标]", config.set("ui.status.enabled", "true"))	ofb
+$CC("[不显]", config.set("ui.status.enabled", "false"))	ofb
+$CC("[开启扩展程序]", config.set("extensions.enabled", "true"))	okv
+$CC("[关闭]", config.set("extensions.enabled", "false"))	okv
+$CC("[shift+space全半角]", config.set("keys.toggle_full_width", "shift+space"))	oqbj
+$CC("[关闭]", config.set("keys.toggle_full_width", "none"))	oqbj
+$CC("[数字标点]", config.set("input.punct.smart_after_digit", "true"))	osz
+$CC("[关闭]", config.set("input.punct.smart_after_digit", "false"))	osz
+$CC("[安装目录]", open("${APP_DIR}"))	oav
+$CC("[关闭自用词库]", wind.cli("schema dict disable flypy yh", ok="「自用词库」关闭"))	ozy
+$CC("[启用]", wind.cli("schema dict enable flypy yh", ok="「自用词库」开启"))	ozy
+$CC("[切分模式]", wind.cli("schema set flypy engine.codetable.split_input true", ok="切分已启用"))	oqf
+$CC("[关闭]", wind.cli("schema set flypy engine.codetable.split_input false", ok="切分已关闭"))	oqf
+$CC("[整句模式]", wind.cli("schema set flypy engine.codetable.sentence_input true", ok="整句已启用"), wind.cli("schema dict disable flypy yj xz", toast="off"))	ovj
+$CC("[关闭]", wind.cli("schema set flypy engine.codetable.sentence_input false", ok="整句已关闭"), wind.cli("schema dict enable flypy yj xz", toast="off"))	ovj
+$CC("[候选字号]", config.set("ui.candidate.font_size", "0.0"))	ohz
+$CC("[20]", config.set("ui.candidate.font_size", "20.0"))	ohz
+$CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
+$CC("「静夜思」", type("　　静夜思·李白\r\n床前明月光，疑是地上霜。\r\n举头望明月，低头思故乡。\r\n"))	jysi
+$CC("[同步数据]", sync.now())	otbu
+$CC("[同步状态]", wind.cli("sync status"))	otbu

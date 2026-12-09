@@ -1,0 +1,10 @@
+---
+name: "yh"
+note: "用户自用"
+columns:
+  - text
+  - code
+  - weight
+...
+
+

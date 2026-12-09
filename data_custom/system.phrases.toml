@@ -1,0 +1,440 @@
+# WindInput 系统短语
+# 随程序打包发布，用户不应直接修改此文件
+# 文本中的 $变量 会在运行时自动展开（$var / ${var}，$$ 转义为 $）
+#
+# weight: 0~10000 短语 tier 内排序权重，未设置默认 1000（中位）
+# position: 仅同 code 多条 tie-break（升序）
+# platform: ""/"all"=全平台；"windows"/"darwin"/"linux"=仅该平台
+# 详见 docs/design/command-bar-design.md
+
+[[phrases]]
+code = 'ofbd'
+text = '$SS("[标点]", $CC("“”", ime.pair("“", "”")), $CC("‘’", ime.pair("‘", "’")), $CC("《》", ime.pair("《", "》")), $CC("〈〉", ime.pair("〈", "〉")), $CC("（）", ime.pair("（", "）")), $CC("〔〕", ime.pair("〔", "〕")), $CC("「」", ime.pair("「", "」")), $CC("『』", ime.pair("『", "』")), $CC("【】", ime.pair("【", "】")), $CC("〖〗", ime.pair("〖", "〗")), $CC("［］", ime.pair("［", "］")), $CC("｛｝", ime.pair("｛", "｝")), "．", "。", "，", "、", "；", "：", "？", "！", "…", "—", "·", "ˉ", "ˇ", "¨", "々", "～", "‖", "∶", "＂", "＇", "｀", "｜")'
+weight = 1230
+
+[[phrases]]
+code = 'ofzm'
+text = '$AA("[字母]", "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ")'
+weight = 1210
+
+[[phrases]]
+code = 'ofpp'
+text = '$AA("[偏旁]", "亻彳讠饣艹丶乛亠冖宀冫丷扌氵灬丨亅丿乚勹匚冂凵爫忄丬纟疒阝刂卩犭辶廴钅礻衤罒覀夂癶耂牜虍歺糹釒飠")'
+weight = 1200
+
+[[phrases]]
+code = 'ofdw'
+text = '$AA("[单位]", "㎎㎏㎜㎝㎞㎡㏄㏎㏑㏒㏕")'
+weight = 1190
+
+[[phrases]]
+code = 'ofpy'
+text = '$AA("[拼音]", "āáǎàōóǒòêēéěèīíǐìǖǘǚǜüūúǔùḿm̀ńňǹ")'
+weight = 1180
+
+[[phrases]]
+code = 'ofdu'
+text = '$AA("[点号数字]", "⒈⒉⒊⒋⒌⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛")'
+weight = 1170
+
+[[phrases]]
+code = 'ofku'
+text = '$AA("[括号数字]", "⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇")'
+weight = 1160
+
+[[phrases]]
+code = 'ofyu'
+text = '$AA("[圆圈数字]", "①②③④⑤⑥⑦⑧⑨⑩")'
+weight = 1150
+
+[[phrases]]
+code = 'ofvu'
+text = '$AA("[中文数字]", "㈠㈡㈢㈣㈤㈥㈦㈧㈨㈩")'
+weight = 1140
+
+[[phrases]]
+code = 'ofhb'
+text = '$AA("[货币符号]", "＄￠￡￥¤")'
+weight = 1130
+
+[[phrases]]
+code = 'ofjt'
+text = '$AA("[箭头符号]", "→↑←↓↖↗↘↙↔⇆⇤⇥«»")'
+weight = 1120
+
+[[phrases]]
+code = 'ofed'
+text = '$AA("[俄文大写]", "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ")'
+weight = 1110
+
+[[phrases]]
+code = 'ofex'
+text = '$AA("[俄文小写]", "абвгдежзийклмнопрстуфхцчшщъыьэюяё")'
+weight = 1100
+
+[[phrases]]
+code = 'ofld'
+text = '$AA("[罗马大写]", "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ")'
+weight = 1090
+
+[[phrases]]
+code = 'oflx'
+text = '$AA("[罗马小写]", "ⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹ")'
+weight = 1080
+
+[[phrases]]
+code = 'ofxd'
+text = '$AA("[希腊大写]", "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ")'
+weight = 1070
+
+[[phrases]]
+code = 'ofxx'
+text = '$AA("[希腊小写]", "αβγδεζηθικλμνξοπρστυφχψω")'
+weight = 1060
+
+[[phrases]]
+code = 'ofrd'
+text = '$AA("[平假名]", "ぁあぃいぅうぇえぉおかがきぎぱくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをん゛゜ゝゞ")'
+weight = 1050
+
+[[phrases]]
+code = 'ofrx'
+text = '$AA("[片假名]", "ァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶーヽヾ")'
+weight = 1040
+
+[[phrases]]
+code = 'ofux'
+text = '$AA("[数学符号]", "＋－＜＝＞±×÷∈∏∑∕√∝∞∟∠∣∥∧∨∩∪∫∮∴∵∶∷∽≈≌≒≠≡≤≥≦≧≮≯⊕⊙⊥⊿")'
+weight = 1030
+
+[[phrases]]
+code = 'oftu'
+text = '$AA("[特殊符号]", "℃°‰♂♀§№☆★○●◎◇◆□■△▲※〓＃＆＠＼＾＿￣")'
+weight = 1020
+
+[[phrases]]
+code = 'ofvy'
+text = '$AA("[注音符号]", "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ")'
+weight = 1010
+
+[[phrases]]
+code = 'ofub'
+text = '$AA("[上标符号]", "¹²³⁴⁵⁶⁷⁸⁹⁰⁺⁻⁼⁽⁾ⁿˣʸ")'
+weight = 1000
+
+[[phrases]]
+code = 'ofxb'
+text = '$AA("[下标符号]", "₁₂₃₄₅₆₇₈₉₀₊₋₌₍₎ₙₐₑ")'
+weight = 990
+
+[[phrases]]
+code = 'ofvb'
+text = '$AA("[制表符号]", "┌└┐┘─│├┤┬┴┼┏┗┓┛━┃┣┫┳┻╋")'
+weight = 980
+
+[[phrases]]
+code = 'ofjg'
+text = '$AA("[结构符号]", "⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")'
+weight = 970
+
+[[phrases]]
+code = 'ofbg'
+text = '$SS("[八卦符号]", "乾☰", "坤☷", "震☳", "艮☶", "离☲", "坎☵", "兑☱", "巽☴")'
+weight = 960
+
+# 画图
+[[phrases]]
+code = 'oht'
+text = '$CC("[画图]", proc.run("mspaint.exe"))'
+weight = 1200
+platform = 'windows'
+# 控制面板
+[[phrases]]
+code = 'okvi'
+text = '$CC("[控制面板]", proc.run("control.exe"))'
+weight = 1201
+platform = 'windows'
+[[phrases]]
+code = 'okvi'
+text = '$CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'owd'
+text = '$CC("[Word]", proc.run("winword.exe"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'oec'
+text = '$CC("[Excel]", proc.run("excel.exe"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'ojt'
+text = '$CC("[剪贴板]", key.tap("Win+V"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'ojy'
+text = '$CC("[静音开关]", key.tap("vk:0xad"))'
+weight = 1200
+platform = 'windows'
+
+# 记事本
+[[phrases]]
+code = 'oju'
+text = '$CC("[记事本]", proc.run("notepad.exe"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'oju'
+text = '$CC("[文本编辑]", proc.run("open", "-a", "TextEdit"))'
+weight = 1200
+platform = 'darwin'
+
+# Linux 各桌面自带的编辑器不同：按顺序试，第一个装了的即启动（GNOME / 旧 GNOME / KDE /
+# Xfce / Cinnamon / MATE / Deepin / LXQt / LXDE）。
+[[phrases]]
+code = 'oju'
+text = '$CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "mousepad", "xed", "pluma", "deepin-editor", "featherpad", "leafpad"))'
+weight = 1200
+platform = 'linux'
+
+# 计算器
+[[phrases]]
+code = 'ojs'
+text = '$CC("[计算器]", proc.run("calc.exe"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'ojs'
+text = '$CC("[计算器]", proc.run("open", "-a", "Calculator"))'
+weight = 1200
+platform = 'darwin'
+
+[[phrases]]
+code = 'ojs'
+text = '$CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))'
+weight = 1200
+platform = 'linux'
+
+# 删行
+[[phrases]]
+code = 'oui'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'oiu'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'oui'
+text = '$CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'oiu'
+text = '$CC("[删行]", key.seq("Ctrl+A", "Ctrl+K"))'
+weight = 1200
+platform = 'darwin'
+
+[[phrases]]
+code = 'oui'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'oiu'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'linux'
+
+# 码表目录
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}\\data_custom\\schemas\\flypy"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}/data_custom/schemas/flypy"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}/data_custom/schemas/flypy"))'
+weight = 1200
+platform = 'linux'
+
+# 皮肤目录
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}\\data_custom\\themes"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}/data_custom/themes"))'
+weight = 1201
+platform = 'darwin'
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}/data_custom/themes"))'
+weight = 1201
+platform = 'linux'
+
+# 直通词库
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}\\data_custom\\schemas\\flypy\\31_vt.dict.yaml"))'
+weight = 6000
+platform = 'windows'
+
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}/data_custom/schemas/flypy/31_vt.dict.yaml"))'
+weight = 6000
+platform = 'darwin'
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}/data_custom/schemas/flypy/31_vt.dict.yaml"))'
+weight = 6000
+platform = 'linux'
+
+# 用户词库
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}\\data_custom\\schemas\\flypy\\user.wdict.yaml"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}/data_custom/schemas/flypy/user.wdict.yaml"))'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}/data_custom/schemas/flypy/user.wdict.yaml"))'
+weight = 1201
+platform = 'linux'
+
+# 导入用户词库
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data_custom\\schemas\\flypy\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}\\data_custom\\schemas\\flypy\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'windows'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data_custom/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data_custom/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'darwin'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data_custom/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data_custom/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'linux'
+
+# 二简词提示
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data_custom\\schemas\\flypy\\ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data_custom/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'darwin'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data_custom/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'linux'
+
+# 快符修改
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}\\data_custom\\schemas\\flypy\\kf.wdict.yaml"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}/data_custom/schemas/flypy/kf.wdict.yaml"))'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}/data_custom/schemas/flypy/kf.wdict.yaml"))'
+weight = 1201
+platform = 'linux'
+
+# 外用户词库
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("D:\\IME\\userfiles\\user.wdict.yaml"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("D:\\IME\\userfiles\\kf.wdict.yaml"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "D:\\IME\\userfiles\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "D:\\IME\\userfiles\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
+platform = 'linux'
+
+[[phrases]]
+code = 'ofa'
+text = '$CC("[音形]", ime.schema("flypy"), ui.toast("音形已启用"))'
+weight = 1201

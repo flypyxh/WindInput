@@ -1,0 +1,526 @@
+---
+name: "upj"
+note: "生僻字简码，用于单引号引导时"
+columns:
+  - text
+  - code
+  - weight
+...
+$CC("‘’", ime.pair("‘", "’"))	'	8000
+$CC("䒑qm", type("䒑"))	q
+$CC("丂qn", type("丂"))	q
+$CC("夋qy", type("夋"))	q
+$CC("亠wf", type("亠"))	w
+$CC("夗wj", type("夗"))	w
+$CC("㔾ee", type("㔾"))	e
+$CC("𠂉rf", type("𠂉"))	r
+$CC("龸th", type("龸"))	t
+$CC("𤇾yk", type("𤇾"))	y
+$CC("肙yr", type("肙"))	y
+$CC("冘yb", type("冘"))	y
+$CC("肀yu", type("肀"))	y
+$CC("氵uv", type("氵"))	u
+$CC("彡uj", type("彡"))	u
+$CC("𠂆ih", type("𠂆"))	i
+$CC("𡗗iy", type("𡗗"))	i
+$CC("镸ih", type("镸"))	i
+$CC("巛ir", type("巛"))	i
+$CC("𠂢pd", type("𠂢"))	p
+$CC("攴pu", type("攴"))	p
+$CC("疋pi", type("疋"))	p
+$CC("敖ao", type("敖"))	a
+$CC("㒸sv", type("㒸"))	s
+$CC("癶dg", type("癶"))	d
+$CC("𠂤dv", type("𠂤"))	d
+$CC("弔dn", type("弔"))	d
+$CC("歺dd", type("歺"))	d
+$CC("厷gs", type("厷"))	g
+$CC("龷gs", type("龷"))	g
+$CC("彑hu", type("彑"))	h
+$CC("巟hl", type("巟"))	h
+$CC("丩jq", type("丩"))	j
+$CC("丬jl", type("丬"))	j
+$CC("丮ji", type("丮"))	j
+$CC("巠jk", type("巠"))	j
+$CC("囗kl", type("囗"))	k
+$CC("㠯kz", type("㠯"))	k
+$CC("坴lu", type("坴"))	l
+$CC("畾lw", type("畾"))	l
+$CC("㐬lq", type("㐬"))	l
+$CC("夋lk", type("夌"))	l
+$CC("𠂔zi", type("𠂔"))	z
+$CC("龰zz", type("龰"))	z
+$CC("彐xt", type("彐"))	x
+$CC("卂xy", type("卂"))	x
+$CC("襾xi", type("襾"))	x
+$CC("屮cc", type("屮"))	c
+$CC("朿ci", type("朿"))	c
+$CC("卝cc", type("卝"))	c
+$CC("隹vv", type("隹"))	v
+$CC("龺vo", type("龺"))	v
+$CC("冫bk", type("冫"))	b
+$CC("㡀bi", type("㡀"))	b
+$CC("㐄nq", type("㐄"))	n
+$CC("屰ni", type("屰"))	n
+$CC("卯mc", type("卯"))	m
+嶅	ao
+鲌	ba
+舭	biv
+芘	bic
+皕	bi
+攽	bj
+𨭉	bjw
+笾	bm
+𨚕	bms
+骉	bn
+幖	bnj
+浡	bod
+般	bo
+埗	but
+瓿	bu
+琲	bww
+棓	bwm
+鞁	bwg
+邶	bw
+褙	bwp
+孛	bwu
+䅟	cj
+粢	ci
+毳	cv
+蹾	dy
+汈	dn
+杕	dim
+殚	djd
+饳	do
+阇	du
+筜	dh
+禘	dip
+𨱏	daj
+鿎	da
+澹	djd
+箪	dj
+羝	di
+𬭊	duj
+膻	djo
+姶	ee
+𥔲	eeu
+偾	ff
+氾	fjd
+赙	fu
+㕮	fuk
+垺	fut
+蚄	fh
+浲	fg
+𣸣	ffd
+𫔍	fjj
+匐	fub
+祓	fup
+𬸪	fj
+佛	fur
+榖	gu
+牿	gun
+䢼	gs
+姽	gvn
+珖	gl
+蓇	guc
+馉	guu
+廆	gv
+筦	gr
+雊	gzb
+㽏	gj
+句	gz
+觚	gud
+𬌗	he
+縠	hu
+翚	hvx
+冱	hud
+烀	huh
+扞	hj
+烠	hvh
+浛	hjd
+㿠	hl
+奂	hr
+镮	hrj
+咍	hd
+瑝	hlw
+漷	ho
+锽	hlj
+皞	hcb
+艎	hlv
+𨱑	hlj
+嗥	hc
+嚆	hck
+觳	huu
+囫	huk
+浍	hvd
+诙	hv
+锪	hoj
+𬤝	hvy
+𥻗	ia
+怅	ih
+蜍	iui
+柷	iu
+鸱	ii
+榇	if
+梴	ijm
+刬	ij
+楂	iam
+摏	isf
+斶	iuj
+襜	ijp
+樘	ig
+梣	ifm
+煁	ifh
+艟	is
+楮	ium
+雠	iz
+𬬮	ihj
+浕	jbd
+蒟	juc
+蒺	jic
+笈	jiv
+殛	ji
+剞	jid
+锩	jrj
+敫	jn
+僬	jnr
+醮	jny
+鹣	jmb
+楗	jmm
+伋	jir
+岊	jpb
+𫘝	jt
+枅	jim
+泇	jxd
+垍	jit
+恔	jnx
+姞	jin
+竫	jkl
+枸	ju
+椐	jum
+秬	juh
+蜐	jpi
+𫓹	jij
+耤	jil
+滘	jnd
+瑨	jb
+觭	ji
+㵐	jtd
+褯	jpp
+璥	jk
+觊	jie
+穄	jih
+笕	jm
+篯	jmv
+燋	jnh
+澽	jud
+璬	jnw
+𫔎	jtj
+皦	jnb
+𬶨	jig
+价	jpr
+謇	jmb
+瘕	jxb
+赆	jbk
+琎	jbw
+𬣡	jmy
+飓	juj
+遽	juz
+𬂩	jx
+骱	jp
+匼	ke
+贶	kl
+𫠆	kv
+闿	kd
+喇	la
+潾	lb
+悝	lix
+舻	lu
+蓠	lic
+鲡	li
+鬲	lia
+呖	lik
+枥	lim
+昽	ls
+珕	liw
+梠	lv
+倞	llr
+浬	lid
+桹	lh
+𫘧	lu
+溇	lz
+澪	lk
+翷	lbm
+碌	lqu
+簏	luv
+铼	ld
+漤	lj
+轹	lii
+𬭸	lbj
+𬴊	lbm
+𬍛	liw
+疠	lib
+墚	llt
+椤	lom
+蠃	lo
+𫟷	lij
+瑂	mw
+蝥	mcs
+暝	mk
+湎	mm
+沔	mmd
+苜	mu
+郿	mwv
+靺	mo
+鹲	mg
+瘼	mob
+鄚	mc
+渼	mwd
+藦	moc
+醾	mi
+糵	np
+菍	nm
+鼙	piu
+冯	pk
+帡	pkj
+舥	pa
+匏	pc
+蒱	pu
+簰	pd
+嚭	piu
+否	pi
+般	pj
+钎	qm
+褰	qmb
+愀	qn
+汧	qmd
+埼	qit
+庼	qk
+焌	qu
+墘	qmt
+碏	qt
+綮	qih
+蝤	qq
+吣	qb
+綮	qk
+慊	qp
+稽	qih
+俟	qir
+𬨂	qii
+芑	qi
+汔	qid
+槭	qim
+讱	rf
+颥	ru
+颡	sh
+凇	ss
+𫗧	suu
+凘	sid
+飔	si
+觫	su
+穟	sv
+尿	svu
+遢	ta
+溏	th
+埫	tht
+哃	ts
+烶	tk
+遆	ti
+溚	tad
+忳	ty
+䗴	tki
+鄌	thg
+煺	tv
+铴	thj
+筲	uc
+秫	uuh
+鄃	uur
+䴓	uia
+浉	uid
+祏	uip
+甡	uf
+埫	uht
+畬	ue
+鼫	uij
+襫	ui
+汤	uh
+艏	uz
+挲	ua
+诜	ufy
+炻	ui
+鄯	ujy
+芟	ujc
+剡	uj
+数	uo
+眚	ug
+𬳽	ufm
+𬬸	uuj
+殳	uu
+楂	va
+柞	vam
+摭	vif
+潴	vu
+轾	vii
+帙	vij
+卮	vi
+橥	vuq
+擿	vif
+茋	vic
+泜	vid
+赒	vz
+昣	vf
+跱	viz
+禔	vip
+瑧	vfw
+霅	vay
+蠋	vui
+浈	vfd
+黹	viy
+邾	vuv
+咤	vak
+鄣	vh
+𫗴	vj
+舯	vs
+𬣞	vuy
+屯	vy
+躅	vuz
+怃	wux
+铻	wuj
+洧	wwd
+沩	ww
+隈	wwe
+𫇭	wwc
+珸	wuw
+琟	www
+硙	wwu
+寤	wub
+靰	wug
+鋈	wud
+煟	wwh
+鳂	wwa
+鼯	wu
+杌	wum
+镡	xb
+恓	xix
+揳	xpf
+澥	xpd
+豨	xiu
+渫	xp
+葸	xic
+螅	xii
+榍	xpm
+痃	xrb
+烜	xr
+旴	xuo
+诇	xs
+钘	xk
+俙	xir
+饻	xiu
+晅	xro
+冔	xuk
+崄	xme
+骍	xkm
+琄	xrw
+翈	xx
+婞	xkn
+睎	xio
+醑	xu
+穸	xib
+欻	xuh
+湑	xud
+缐	xm
+瑆	xkw
+庠	xl
+谖	xry
+憙	xiu
+熻	xih
+谿	xip
+酅	xie
+𤫉	xpw
+瓖	xlw
+禊	xip
+舄	xij
+粞	xim
+歙	xir
+燹	xmu
+菥	xi
+筅	xmv
+𬭳	xij
+𫰛	xkn
+𬀪	xmo
+𬹼	xpv
+𬣙	xuy
+𬘓	xy
+㳚	xud
+尢	yz
+蝓	yui
+艾	yic
+匜	yik
+嵎	yue
+羑	yzy
+谳	yjy
+阏	yjm
+纡	yus
+𬨎	yzi
+螈	yr
+伛	yur
+潆	ykd
+邘	yuy
+佁	yir
+沄	yyd
+枍	yim
+酏	yiy
+洢	yid
+铟	yb
+骃	ybm
+狺	ybq
+𫄧	yjs
+烻	yjh
+涢	yy
+浟	yzd
+扆	yih
+勚	yiu
+厣	yji
+觎	yu
+鄅	yuy
+涴	yrd
+隩	yue
+㙘	yc
+棫	yum
+龂	ybv
+𫖮	yie
+椸	yim
+刈	yi
+扊	yj
+瑀	yuw
+锳	yk
+筼	yyv
+艅	yuv
+裛	yiw
+鹝	yia
+鹢	yib
+潏	yud
+繄	yik
+蟫	ybi
+髃	yug
+嬿	yjn
+堙	ybt
+邪	ye
+悒	yix
+瘐	yub
+蛘	yh
+劓	yiz
+郾	yjk
+羱	yry
+熨	yuu
+镱	yij
+奄	yjd
+𬤇	yby
+燠	yuh
+酽	yjy
+鹬	yus
+鄢	yjv
+虸	zi
+䎖	zg
+赀	ziv
+

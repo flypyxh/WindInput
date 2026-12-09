@@ -1,0 +1,153 @@
+[custom]
+id = "flypy-edition"   # 稳定标识，日志、关于页、用户报障时用
+name = "小鹤音形"   # 显示名
+version = "for 0.136.0"   # 你这个定制包自己的版本
+base_version = "0.136.0"   # 基于哪个主程序版本定制的
+
+# 隐藏自带方案
+[schemas]
+hide = ["wubi86", "wubi86_pinyin", "pinyin", "stroke", "english", "shuangpin"]
+
+# 隐藏自带皮肤
+[themes]
+hide = ["amber", "default", "jade", "msime", "violet"]
+
+# 隐藏不须用、不须改配置
+[settings]
+hide = [
+# 一 方案项
+  "key:schema.codetable.auto_commit_min_len",   # 自动上屏码长，默认4
+  "key:schema.codetable.punct_commit",   # 标点顶屏
+  "key:schema.codetable.top_code_commit",   # 四码后顶屏
+  "key:schema.codetable.show_code_hint",   # 显示编码提示
+  "key:schema.codetable.single_code_complete",   # 精确匹配空码补后续
+  "key:schema.codetable.z_key_repeat",   # z 键重复
+  "key:schema.codetable.z_key_action",   # z 键引导
+  "key:schema.codetable.wildcard",   # 通配输入
+  "key:schema.codetable.wildcard_key",   # 通配键
+  "key:schema.codetable.short_code_yield_level",   # 出简让全
+  "key:schema.codetable.single_char",   # 单字输入
+  "key:schema.codetable.frequency.*",   # 词频调整
+  "key:schema.codetable.auto_phrase.*",   # 自动造词
+  "key:schema.codetable.english_merge.*",   # 英文候选
+  "key:schema.pinyin.*",   # 拼音方案配置
+  "key:schema.english.*",   # 英文方案配置
+  "key:schema.mix.*",   # 混输方案配置
+  "key:schema.primary_codetable",   # 主码表方案
+  "key:schema.primary_pinyin",   # 主拼音方案
+  "section:schema/双拼",   # 双拼
+  "feature:shuangpin_layout",   # 双拼布局
+  "key:input.fuzzy.*",   # 模糊音
+  
+#  二 输入项 
+# 字符与标点  **标题不能隐藏**
+  "key:input.filter_mode",   # 候选检索范围
+  "key:input.rare_phrase",   # 含生僻字的词组
+  "key:input.punct.*",   # 字符与标点
+  "key:input.spacing.*",   # 字符与标点 自动加空格
+  "key:input.scope_relax.*",
+# 后续,
+#  "key:input.symbol.*",   # 智能符号
+  "key:input.symbol.smart_method",   # 智能符号上屏方式
+  "key:input.symbol.english_mode",   # 英文智能符号启用
+  "key:input.symbol.english_punct_mode",   # 英文智能符号模式
+  "key:input.symbol.english_chars",   # 英文智能符号字符集
+  "key:input.auto_pair.*",   # 标点配对
+#  "key:input.auto_pair.english",   # 英文标点配对
+#  "key:input.auto_pair.english_pairs",   # 英文标点配对设置
+# 按键行为
+  "key:input.enter_behavior",   # 按键行为：回车键功能
+  "key:input.space_on_empty_behavior",   # 空码时空格键功能
+  "key:input.punct_on_empty_behavior",   # 空码时标点键功能
+  "key:input.buffer_symbol_chars",   # 编码中直接输入的符号
+  "key:input.numpad_behavior",   # 数字小键盘功能
+  "key:input.numpad_half_width",   # 全角时小键盘半角
+  "key:input.alt_commit",   # Alt+数字上屏注释
+  "key:input.caret_scoped_candidates",   # 按键位置出候选
+# 后续
+  "key:keys.overflow.*",   # 候选无效按键
+  "key:input.english_case_cycle_key",   # 临时英文-切换候选大小写的键
+  "key:input.temp_english.*",   # 临时英文
+  "key:input.temp_pinyin.*",   # 临时拼音
+  "key:input.rare_char.*",   # 生僻字
+  "key:input.reverse.*",   # 反查模式
+  "key:input.s2t.*",   # 简转繁
+  "key:input.t2s.*",   # 繁转简
+  "key:input.emoji.*",   # emoji输入
+  "key:input.url.*",   # 网址输入
+  "key:input.email.*",   # 邮箱输入
+  "key:input.unicode.*",   # Unicode 输入
+  "key:input.association.*",   #联想
+  "key:schema.frequency.*",   # 词频 不参与词频的字符
+# 快捷输入
+  "key:schema.mix_modes.*",   # 快捷输入
+  "key:schema.quick_input.*",   # 快捷输入
+  "key:schema.quick_input.decimal_places",   # 快捷输入-小数保留位数
+# 纠错与提示
+  "key:input.correction.*",
+# 命令短语前缀
+  "key:input.phrase.*",
+# 三 按键
+  "key:keys.ctrl_space_toggle",   # 中英切换 ctrl+space
+  "key:keys.quick_input_select",   # 候选词管理-快捷输入选词 ctrl+number
+  "key:keys.select_char_keys",   # 以词定字
+  "key:keys.toggle_t2s",   # 打繁出简
+  "key:keys.select_key_groups",   # 候选操作-二三选键
+  "key:keys.highlight_keys",   # 候选操作-高亮移动按键
+  "key:keys.page_keys",   # 候选操作-翻页按键
+  "key:keys.switch_engine",   # 功能快捷键-切换方案
+# 自定义按键
+#  "key:keys.key_actions",   # 全局自定义按键
+#  "key:keys.session_actions",   # 全局输入中按键
+  "key:local.common_keys",   # 常用按键功能
+# 四 外观
+# 候选字体
+  "key:ui.font.fallback",   # 字体回退顺序
+  "key:ui.font.scripts.*",   # 按文字类别指定字体
+  "key:ui.font.weight",   # 候选字重
+# 候选窗口
+  "key:ui.candidate.per_page_extended",   # 候选窗口-扩展档
+  "key:ui.candidate.position_mode",   # 候选窗口-定位方式-
+  "key:ui.candidate.offset_x",   # 候选窗口-定位方式-扩展设置
+  "key:ui.candidate.offset_y",   # 候选窗口-定位方式-扩展设置
+#  "key:ui.candidate.*",   # 候选窗口-候选注释2
+  "key:ui.comment_dicts",   # 候选窗口-候选标注-注释词库
+  "key:input.cmdbar.*",   # 候选窗口-候选标注-命令候选前缀
+  "key:ui.candidate.index_labels",   # 候选窗口-候选标注-自定义序号标签
+  "key:ui.tooltip.*",   # 候选窗口-候选项提示
+  "key:ui.status.*",   # 候选窗口-状态提示
+  "key:ui.toolbar.*",   # 候选窗口-工具栏
+  "key:ui.langbar.*",   # 工具栏-嵌入状态栏全半
+  "key:ui.labels.*",   # 工具栏-En A
+  "key:ui.mode_indicator.*",   # 候选窗口-模式指示
+# 候选排版
+  "key:ui.candidate.grid_categories",   # 翻页时展开候选-扩展设置-分类标签
+  "key:ui.candidate.syllable_separator",   # 拼音音节分隔符
+# 候选标注
+  "key:ui.comment.*",   # 显示候选注释
+  "key:ui.candidate.comment_max_chars_vertical",
+  "key:ui.candidate.comment_max_chars_horizontal",
+  "key:ui.candidate.comment_above",
+  "key:ui.candidate.auto_comment_dicts",   # 自动使用词库自带注释
+# 主题
+#  "feature:theme_transfer",   # 主题导入导出
+#  "feature:theme_edito",   # 主题编辑器
+# 七 高级
+  "feature:integration",   # 系统集成
+  "feature:config_import",   # 导入
+#  "feature:backup",   # 备份还原
+  "feature:compat",   # 应用兼容性
+  "feature:memory",   # 性能与诊断-内存占用
+  "key:schema.keep_all_loaded",   # 性能与诊断-常驻所有方案
+  "key:schema.dict_cache_policy",   # 性能与诊断-词库缓存策略
+#  "key:system.*",   # 游戏兼容
+  "key:extensions.*",   # 扩展程序
+  "key:debug.log_level",  # 日志设置
+# 八 关于
+#  "feature:update_check",   # 检查更新
+# 二级导航
+  "feature:subnav",
+# 设置向导
+  "feature:wizard",   # 设置向导：不自动弹出，侧栏也不显示入口
+]
+

@@ -1,0 +1,227 @@
+[schema]
+id = "flypy"
+name = "小鹤音形"
+icon_label = "中"
+version = "v1.26.12a"
+author = "何海峰"
+description = "官方网站：flypy.cc"
+hidden = false
+
+[engine]
+type = "codetable"
+
+[engine.chaizi]
+db_path = "flypy/ix.xh.yaml"
+font_path = ""
+font_family = ""
+
+[engine.codetable]
+max_code_length = 4
+base_sort = "weight"
+sentence_input = false
+split_input = false # 切分模式
+top_code_commit = true # 1
+clear_on_empty_max = false # 2 f满码空码清
+auto_commit_at_full = true # 3 t满码唯一自动上屏
+auto_commit_min_len = 4 # 4
+punct_commit = true   # 5
+show_code_hint = true   # 6
+single_code_input = true  # 7 t精确匹配
+single_code_complete = true #8
+short_code_yield_level = 0 #9
+single_char = false # 10
+z_key_repeat = false    # hide 11
+z_key_action = ""    # hide 12
+wildcard = true # 13
+wildcard_key = "`" # 14
+wildcard_single_only = true #15 t通配只出单字
+sentence_count = 1   # 131增 码表整句生效时，出一条候选 16
+sentence_max_count = 1   # 131增 17
+sentence_cycle_key = ""   # 131增 整句切换键 18
+sentence_grammar_weight = 0.5   # 131增 语法模型的权重 0不挂 1？ 19
+input_chars = "" # 20
+leading_chars = "" # 21
+# 英文候选混入
+[engine.codetable.english_merge]
+enable = false
+min_length = 3
+block_commit = true
+block_commit_on_word = true
+complete_min_length = 0
+exact_position = 1
+complete_position = 2
+max_count = 2
+# 码表调频
+[engine.codetable.frequency]
+enabled = false
+record_always = false
+protect_top_n = 1
+protect_top_n_len1 = 1
+protect_top_n_len2 = 1
+protect_top_n_len3 = 1
+strategy = "top" # 一次到顶
+promote_prefix = "all"
+half_life = 0.0
+# 自动造词
+[engine.codetable.auto_phrase]
+enabled = false
+min_phrase_len = 2
+max_phrase_len = 5
+promote_count = 0
+idle_timeout_ms = 0
+draft_ttl_hours = 24
+draft_max_entries = 50000
+draft_flush_batch = 64
+temp_max_entries = 5000
+
+[[dictionaries]]
+id = "xh"
+label = "首选"
+description = "第一候选"
+path = "flypy/00_xh.dict.yaml"
+type = "rime_codetable"
+default = true    # 标记为主词库
+default_weight = 7000
+base_order = 0
+
+[[dictionaries]]
+id = "fl"
+label = "分类词库"
+description = "第二候选、随心、表外"
+path = "flypy/11_fl.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 6500
+base_order = 1
+
+[[dictionaries]]
+id = "yj"
+label = "一简次选"
+description = "一简第二候选，26个字词"
+path = "flypy/21_yj.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 6000
+base_order = 2
+
+[[dictionaries]]
+id = "ej"
+label = "二简次选+"
+description = "二简第二候选，66个单字，备选"
+path = "flypy/22_ej.dict.yaml"
+type = "rime_codetable"
+default_enabled = false
+weight_as_order = true
+default_weight = 6000
+base_order = 3
+
+[[dictionaries]]
+id = "vt"
+label = "直通"
+description = "直通词条"
+path = "flypy/31_vt.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 5500
+base_order = 4
+
+[[dictionaries]]
+id = "yh"
+label = "用户+"
+description = "可扩展用户词库"
+path = "flypy/32_yh.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 5000
+base_order = 5
+
+[[dictionaries]]
+id = "fh"
+label = "符号"
+description = "表情 符号 部件字根"
+path = "flypy/41_fh.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 4500
+base_order = 6
+
+[[dictionaries]]
+id = "xz"
+label = "小字"
+description = "ox引导列表"
+path = "flypy/42_xz.dict.yaml"
+type = "rime_codetable"
+default_enabled = true
+weight_as_order = true
+default_weight = 4000
+base_order = 7
+
+[[dictionaries]]
+id = "qmc"
+label = "全码词-"
+description = "已有简码，全码隐藏，约500"
+path = "flypy/51_qmc.dict.yaml"
+type = "rime_codetable"
+default_enabled = false
+weight_as_order = true
+base_order = 8
+
+[[dictionaries]]
+id = "upz"
+label = "生僻字-"
+description = "几乎用不到的字，约500"
+path = "flypy/52_upz.dict.yaml"
+type = "rime_codetable"
+default_enabled = false
+weight_as_order = true
+default_weight = 3500
+base_order = 9
+
+[[dictionaries]]
+id = "qmz"
+label = "全码字-"
+description = "已有简码，全码有其他字词，启用居后"
+path = "flypy/53_qmz.dict.yaml"
+type = "rime_codetable"
+default_enabled = false
+weight_as_order = true
+default_weight = 3000
+base_order = 10
+
+[encoder]
+max_word_length = 10
+
+[[encoder.rules]]
+length_equal = 2
+formula = "AaAbBaBb"
+
+[[encoder.rules]]
+length_equal = 3
+formula = "AaBaCaCb"
+
+[[encoder.rules]]
+length_in_range = [4, 10]
+formula = "AaBaCaZa"
+
+[phrases]
+enabled = true
+categories = []
+exclude_categories = []
+
+[punct]
+mode = "chinese"
+
+[key_actions]
+quote = "mix:quick_mix"
+semicolon = "special:kf"
+
+[session_actions]
+lbracket = "page_screen_prev"
+rbracket = "page_screen_next"
+lctrl = "comment_state:session"
+tab = "cancel"
