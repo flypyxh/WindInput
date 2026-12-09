@@ -41,8 +41,7 @@ jobs:
           cargo --version
           cmake --version
           $msvc = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC' -Directory -ErrorAction SilentlyContinue
-          if (-not $msvc) { throw '未找到 MSVC 工具集，runner 镜像可能变了' }
-          "MSVC: $($msvc[-1].Name)"
+          if ($msvc) { "MSVC: $($msvc[-1].Name)" } else { Write-Host 'MSVC 未在默认路径找到，由 dev.ps1 自行解析' }
 
       - name: 缓存词库下载
         uses: actions/cache@v4
