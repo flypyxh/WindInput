@@ -698,6 +698,15 @@ function Assemble-Data ([string]$outdir = $BuildDevDir) {
     # 1. 复制 data/ 源文件 (configs、五笔词库、主题等)
     New-Item -ItemType Directory -Path $outdir -Force | Out-Null
     Copy-Item "$ProductRoot\data" -Destination $outdir -Recurse -Force
+    # 定制版：把 data_custom/ 原样并入产物，与 data/ 同级。程序按 data < data_custom < %APPDATA%
+    # 分层读取；判据是 data_custom/custom.toml 在场。官方默认构建没有这一层，定制版必须带上。
+    $customSrc = "$ProductRoot\data_custom"
+    if ((Test-Path "$customSrc\custom.toml")) {
+        $customDst = "$outdir\data_custom"
+        if (Test-Path $customDst) { Remove-Item -Recurse -Force $customDst }
+        Copy-Item $customSrc -Destination $outdir -Recurse -Force
+        Say "  - 已并入定制层 data_custom/ (custom.toml 在场)"
+    }
     # AI 工具在会话 cwd 下落的运行时状态 (.omc\state\… 等) 会随复制混进产物、进安装包/靶机。
     # 它们被 .gitignore 挡着, git 里看不见, 只能在组装时剥掉。清单与 dev.sh 的 TOOL_STATE_DIRS 同源。
     $ToolStateDirs = @('.omc', '.omx', '.claude', '.remember')
