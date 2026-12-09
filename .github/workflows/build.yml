@@ -31,10 +31,10 @@ jobs:
           repository: huanfeng/wind-installer
           path: wind-installer
 
-      - name: 检出 wind-setting（设置程序，需与主仓平级）
+      - name: 检出 wind-setting（自己的精简 fork，需与主仓平级）
         uses: actions/checkout@v4
         with:
-          repository: huanfeng/wind-setting
+          repository: flypyxh/wind-setting
           path: wind-setting
 
       - name: 安装 Rust
