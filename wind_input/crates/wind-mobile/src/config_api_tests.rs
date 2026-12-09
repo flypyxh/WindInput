@@ -6,7 +6,7 @@ fn overrides_reach_snapshot_defaults() {
     let cfg = apply_overrides_to(Config::default());
     assert!(
         !cfg.mobile.association.space_commits,
-        "联想态空格出厂不选联想（移动端段）"
+        "联想态空格默认不选联想（移动端段）"
     );
     assert_eq!(cfg.ui.candidate.preedit_display, "candidate_top");
 }
@@ -26,15 +26,15 @@ fn enabled_schemas_rules() {
     );
     assert_eq!(
         enabled_from(&installed, Some(&ids(&["wubi86", "pinyin", "gone"])), &[]),
-        ids(&["pinyin", "wubi86", "english"]),
-        "交集（没装的丢掉）、英文补上"
+        ids(&["wubi86", "pinyin", "english"]),
+        "交集（没装的丢掉）、按用户排的顺序、英文补上"
     );
     assert_eq!(
         enabled_from(&installed, Some(&ids(&["english"])), &[]),
         installed,
         "一个中文方案都没留：退回全部"
     );
-    // 出厂列表 ["wubi86", "wubi86_pinyin"] 在移动端不该起作用——它不在用户层，
+    // 默认列表 ["wubi86", "wubi86_pinyin"] 在移动端不该起作用——它不在用户层，
     // 这里只验纯函数：用户层若真写了它，也照交集办（不含英文时补上）
     let with_mix = ids(&["english", "wubi86", "wubi86_pinyin"]);
     assert!(
@@ -82,7 +82,7 @@ fn unknown_emoji_module_is_rejected() {
     assert!(set_emoji_module(&dir, "no_such_module", true).is_err());
 }
 
-/// 内置模块都在列表里，没设过的取出厂开关
+/// 内置模块都在列表里，没设过的取默认开关
 #[test]
 fn builtin_emoji_modules_listed_with_factory_defaults() {
     let dir = std::env::temp_dir().join(format!("wind_mobile_emoji_{}", std::process::id()));
@@ -150,15 +150,15 @@ fn patch_quick_mix_members_requires_instance() {
     assert!(patch_quick_mix_members(Vec::new(), &ids(&["english"])).is_err());
 }
 
-/// 出厂原始值里 quick_mix 带着触发键：用户层没写过 mix_modes 时以它为底，写回后 `;` 仍能进
+/// 默认原始值里 quick_mix 带着触发键：用户层没写过 mix_modes 时以它为底，写回后 `;` 仍能进
 #[test]
 fn preset_mix_modes_carry_trigger_keys() {
     let preset = toml::Value::try_from(Config::default()).unwrap();
-    let modes = mix_modes_of(&preset).expect("出厂应有 mix_modes");
+    let modes = mix_modes_of(&preset).expect("默认应有 mix_modes");
     let q = modes
         .iter()
         .find(|m| m.get("id").and_then(toml::Value::as_str) == Some(QUICK_MIX_ID))
-        .expect("出厂应有 quick_mix");
+        .expect("默认应有 quick_mix");
     assert!(!q["trigger_keys"].as_array().unwrap().is_empty());
 }
 
@@ -185,4 +185,20 @@ fn overlay_replaces_legacy_type_sections_only() {
         Some(5)
     );
     assert_eq!(root["schema"]["active"].as_str(), Some("pinyin"));
+}
+
+/// 重排：提到的按给定顺序在前，没提到的接后面；不在启用列表里的丢掉
+#[test]
+fn reorder_enabled_rules() {
+    let cur = ids(&["pinyin", "wubi86", "shuangpin", "english"]);
+    assert_eq!(
+        reorder_enabled(&cur, &ids(&["shuangpin", "pinyin"])),
+        ids(&["shuangpin", "pinyin", "wubi86", "english"])
+    );
+    assert_eq!(
+        reorder_enabled(&cur, &ids(&["gone", "english", "english", "wubi86"])),
+        ids(&["english", "wubi86", "pinyin", "shuangpin"]),
+        "未知丢掉、重复只算一次"
+    );
+    assert_eq!(reorder_enabled(&cur, &[]), cur);
 }

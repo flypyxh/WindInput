@@ -20,10 +20,10 @@ fn core(
         || !data.join("schemas/english").is_dir()
     {
         if std::env::var_os("CI").is_some() {
-            eprintln!("跳过：缺少出厂数据（CI 环境）");
+            eprintln!("跳过：缺少默认数据（CI 环境）");
             return None;
         }
-        panic!("缺少出厂数据 {}，本地不允许跳过", data.display());
+        panic!("缺少默认数据 {}，本地不允许跳过", data.display());
     }
     let user = std::env::temp_dir().join(format!("wind_mobile_touch_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
@@ -99,7 +99,7 @@ fn shifted_a() -> PressKey {
     }
 }
 
-/// 出厂：中文方案里 Shift+字母进临时英文（与电脑版一致）
+/// 默认：中文方案里 Shift+字母进临时英文（与电脑版一致）
 #[test]
 fn shifted_letter_enters_temp_english_in_chinese() {
     let Some((m, _rx)) = core("shiftzh", "wubi86", |_| {}) else {
@@ -776,7 +776,7 @@ fn keypad_partial_commit_keeps_rest() {
     );
 }
 
-/// 双拼（出厂小鹤，纯字母布局）也走九宫格：两键一个音节。
+/// 双拼（默认小鹤，纯字母布局）也走九宫格：两键一个音节。
 #[test]
 fn keypad_active_for_letter_only_shuangpin() {
     let Some((m, _rx)) = core("kp_sp", "shuangpin", no_assoc) else {
@@ -1064,4 +1064,66 @@ fn keypad_locked_pick_shares_frequency_with_digits() {
     let after = m.candidates(0, 10).items;
     let now = after.iter().position(|t| t == "米").expect("米");
     assert!(now < pos, "{before:?} → {after:?}");
+}
+
+/// 长按出的大写字母（Shift+字母）进临时英文；之后触摸数字是缓冲的一部分（D3），
+/// 不能把第 3 个候选顶上屏。物理键盘的数字仍照电脑习惯选词。
+#[test]
+fn touch_digit_in_temp_english_is_input_not_selection() {
+    let Some((m, _rx)) = core("tedigit", "wubi86", no_assoc) else {
+        return;
+    };
+    m.press(
+        PressKey::Char {
+            ch: 'd',
+            shifted: true,
+        },
+        KeySource::Touch,
+    );
+    assert!(m.coord.is_composing());
+    let out = m.press(ch('3'), KeySource::Touch);
+    assert!(
+        !out.ops.iter().any(|o| matches!(o, EditOp::Commit(_))),
+        "数字不该上屏候选：{out:?}"
+    );
+    assert!(m.coord.is_composing(), "仍在临时英文缓冲里");
+    assert_eq!(m.coord.debug_preedit(), "D3");
+}
+
+/// 当前页候选：与推送帧同一页，翻页后起点随之后移，内容与绝对下标窗口一致。
+#[test]
+fn page_candidates_follow_the_view_page() {
+    let Some((m, _rx)) = core("pagecands", "wubi86", |c| {
+        no_assoc(c);
+        c.ui.candidate.per_page = 5;
+    }) else {
+        return;
+    };
+    type_str(&m, "w");
+    let p1 = m.page_candidates(false);
+    assert_eq!(p1.offset, 0);
+    assert_eq!(p1.items.len(), 5, "{p1:?}");
+    assert_eq!(p1.items, m.candidates(0, 5).items);
+    assert!(p1.total > 5, "前提：w 不止一页");
+    m.press(ch('='), KeySource::Physical);
+    let p2 = m.page_candidates(false);
+    assert_eq!(p2.offset, 5, "翻到第二页：{p2:?}");
+    assert_eq!(p2.items, m.candidates(5, 5).items);
+}
+
+/// 鼠标点翻页箭头（鸿蒙 PC 候选窗）：与电脑版点箭头同一路径，翻到下一页再回来。
+#[test]
+fn page_click_turns_the_view_page() {
+    let Some((m, _rx)) = core("pageclick", "wubi86", |c| {
+        no_assoc(c);
+        c.ui.candidate.per_page = 5;
+    }) else {
+        return;
+    };
+    type_str(&m, "w");
+    m.page_click(true);
+    assert_eq!(m.page_candidates(false).offset, 5, "下一页");
+    m.page_click(false);
+    assert_eq!(m.page_candidates(false).offset, 0, "回第一页");
+    assert!(m.page_candidates(false).total > 5, "翻页不上屏：候选还在");
 }

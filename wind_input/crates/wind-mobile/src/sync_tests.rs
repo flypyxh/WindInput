@@ -15,7 +15,7 @@ const WAIT: Duration = Duration::from_secs(15);
 const T0: u64 = 1_795_478_400;
 const UD: &str = "data/pinyin/user.dict.yaml";
 
-/// 直接拼 [`MobileCore`]（不挂环境变量与出厂目录）。⚠️ 目录名带 pid：并行会话共用 temp 时固定名会互删。
+/// 直接拼 [`MobileCore`]（不挂环境变量与默认目录）。⚠️ 目录名带 pid：并行会话共用 temp 时固定名会互删。
 fn core(tag: &str) -> (Arc<MobileCore>, PathBuf) {
     let user = std::env::temp_dir().join(format!("wind_mobile_sy_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
@@ -189,6 +189,7 @@ fn same_model_phones_get_readable_ids() {
     let hint = || DeviceHint {
         name: "我的手机".into(),
         model: "Google Pixel 8".into(),
+        ..Default::default()
     };
     let (a, _ca, ua) = mobile_with("ida", &remote, hint());
     assert_eq!(phase(&a)["device"], "google-pixel-8");

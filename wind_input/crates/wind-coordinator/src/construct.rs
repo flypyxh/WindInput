@@ -272,9 +272,12 @@ impl Coordinator {
         ));
         // 候选窗尺寸下限（抗抖动）；热重载侧同样下发，见 Coordinator::apply_ui_config。
         coordinator.send_candidate_min_size();
+        let _ = coordinator.ui_tx.send(UiCommand::SetTooltipDelay(
+            rt0.config.ui.tooltip.effective_delay(),
+        ));
         let _ = coordinator
             .ui_tx
-            .send(UiCommand::SetTooltipDelay(rt0.config.ui.tooltip.delay));
+            .send(UiCommand::SetTooltipPinHint(rt0.config.ui.tooltip.pin_hint));
         // 快捷输入调整 / 拆字字根字体（PUA 字根渲染，路径 + DWrite 家族名取自主码表方案
         // [engine.chaizi]）/ 注释库 / emoji 的首次装载，见 `load_data_on_start`。
         coordinator.load_data_on_start();
@@ -294,9 +297,9 @@ impl Coordinator {
         self.reload_quick_adjust();
         // 拆字库已在 build 内加载，此处仅补发字体（sync 按变更检测，重复调用幂等）。
         self.sync_chaizi_assets();
-        // 注释词库首次加载（`[[ui.comment_dicts]]`，出厂为空数组=不加载任何库）。
+        // 注释词库首次加载（`[[ui.comment_dicts]]`，默认为空数组=不加载任何库）。
         self.sync_comment_dicts();
-        // emoji 扩展表首次加载（`[input.emoji]`，出厂 enabled=false ⇒ 不打开任何文件）。
+        // emoji 扩展表首次加载（`[input.emoji]`，默认 enabled=false ⇒ 不打开任何文件）。
         self.sync_emoji_dict();
     }
 

@@ -79,6 +79,22 @@ pub(crate) fn us_layout_vk(c: char) -> Option<(u32, bool)> {
     }
 }
 
+/// 触摸数字按字面入缓冲，析构时清除
+struct DigitsLiteral<'a>(&'a wind_coordinator::Coordinator);
+
+impl<'a> DigitsLiteral<'a> {
+    fn new(coord: &'a wind_coordinator::Coordinator) -> Self {
+        coord.set_touch_digits_literal(true);
+        Self(coord)
+    }
+}
+
+impl Drop for DigitsLiteral<'_> {
+    fn drop(&mut self) {
+        self.0.set_touch_digits_literal(false);
+    }
+}
+
 /// 压制某键的引导键身份，析构时清除（任何返回路径都不会漏清）
 struct TriggerSuppress<'a>(&'a wind_coordinator::Coordinator);
 
@@ -233,7 +249,11 @@ impl MobileCore {
             && ch == Some(';')
             && !self.touch_quick_trigger.load(Ordering::Relaxed))
         .then(|| TriggerSuppress::new(&self.coord, vk));
+        // 触摸数字在临时英文里入缓冲（D3），不选词；守卫析构即清除
+        let _literal = (source == KeySource::Touch && ch.is_some_and(|c| c.is_ascii_digit()))
+            .then(|| DigitsLiteral::new(&self.coord));
         let mut outcome = self.key_down(vk, modifiers);
+        drop(_literal);
         drop(_suppress);
         // 英文方案：有编码时空格上屏原文（引擎只出词本身），这里补上词后的空格
         if outcome.consumed && key == PressKey::Space && english && composing_before {
@@ -266,7 +286,7 @@ fn to_vk(key: PressKey) -> Option<(u32, u32)> {
         PressKey::Char { ch, shifted } => match ch {
             'a'..='z' if !shifted => Some((0x41 + (ch as u32 - 'a' as u32), 0)),
             // Shift 态字母一律进引擎：英文方案里进组合（句首自动大写后补全不能断）；
-            // 中文方案里由 `input.temp_english.shift_behavior` 定——进临时英文（出厂）或直接上屏大写
+            // 中文方案里由 `input.temp_english.shift_behavior` 定——进临时英文（默认）或直接上屏大写
             'a'..='z' => Some((0x41 + (ch as u32 - 'a' as u32), SHIFT)),
             _ => us_layout_vk(ch).map(|(vk, shift)| (vk, if shift { SHIFT } else { 0 })),
         },

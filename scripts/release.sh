@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # WindInput 发版编排 (Linux 侧) —— docs/design/release-from-linux.md 第 4~8 节的固化。
 #
-#   ./scripts/release.sh status                  只读: 五仓状态一览
-#   ./scripts/release.sh check                   预检: 五仓 / gh / 编译机 / 签名会话
+#   ./scripts/release.sh status                  只读: 四仓状态一览
+#   ./scripts/release.sh check                   预检: 四仓 / gh / 编译机 / 签名会话
 #   ./scripts/release.sh push <版本|patch|minor> [--force]
-#                                             五仓按序打 tag 并推送 (主仓最后)
+#                                             四仓按序打 tag 并推送 (主仓最后)
 #                                             --force 覆盖同名 tag (仅限草稿 Release)
 #   ./scripts/release.sh wait [版本]             等 release.yml 跑完
 #   ./scripts/release.sh sign-draft [版本]       拉 CI 中转产物 → 编译机签名 → 回传 → 上传
 #   ./scripts/release.sh auto-sign [版本]        等 CI 跑完再自动接 sign-draft (挂机, 不用守着)
 #   ./scripts/release.sh upload [版本]           只做上传+摘横幅+校验 (签名产物已在 dist/ 时)
+#   ./scripts/release.sh withdraw-beta <版本>    撤回坏 beta (预发布改回草稿 → 清 R2 清单与包 → 等文档仓 PR)
 #
 # ── 为什么签名段要「拆开跑」, 而不是在编译机上直接调 release.ps1 sign-draft ──────────
 # release.ps1 的 Invoke-SignDraft 已经把「拉产物 → unstage → sign → 上传 → 摘横幅」串成
@@ -74,13 +75,11 @@ fsize() { ls -lh "$1" 2>/dev/null | awk '{print $5}'; }
 #   用 actions/checkout 拉附属仓时没有指定 ref, 取的是各自默认分支的最新提交。附属仓没先
 #   到位, CI 就会拿旧代码构建出错误的发布包 —— 且全程不报错。
 #
-# ★ wind-ui-rust 只推送不打 tag: 它是 wind-setting 的 path 依赖 (windui = { path = ... }),
-#   必须先到位; 但它是独立发 crates.io 的开源库, 自有版本线, 不该被打上 WindInput 的版本
-#   tag。(wind-installer 走 crates.io 的 windui = "0.8", 不受影响)
+# ★ wind-ui-rust 不在此列: 四个下游都按 crates.io 版本号依赖 windui, 它自有版本线与发布流程
+#   (见 AGENTS.md「windui 按 crates.io 版本号依赖」), 产品发版不再碰它。
 #
 # ⚠️ 与 release.ps1 的 $Repos 逐条对齐, 改一处要改两处。
 RELEASE_REPOS=(
-    "wind-ui-rust:notag"
     "wind-setting:tag"
     "wind-portable:tag"
     "wind-installer:tag"
@@ -263,7 +262,7 @@ repo_state() {
 do_status() {
     local br r name rc=0 st
     br="$(manifest_branch)"
-    cyan "\n五仓状态 (目标分支: $br)"
+    cyan "\n四仓状态 (目标分支: $br)"
     for r in "${RELEASE_REPOS[@]}"; do
         name="${r%%:*}"
         repo_state "$name" "$br"; st=$?
@@ -278,7 +277,7 @@ do_check() {
     local rc=0 soft=0 br r name st out
     br="$(manifest_branch)"
 
-    cyan "\n[1/4] 五仓状态 (目标分支: $br)"
+    cyan "\n[1/4] 四仓状态 (目标分支: $br)"
     gray "  先 fetch 一遍, 否则 ahead/behind 是拿过期的 remote-tracking ref 算的"
     for r in "${RELEASE_REPOS[@]}"; do
         name="${r%%:*}"
@@ -334,7 +333,7 @@ do_check() {
 }
 
 # ============================================================================
-# push —— 第 5 节: 五仓按序打 tag 并推送
+# push —— 第 5 节: 四仓按序打 tag 并推送
 # ============================================================================
 
 # `--force` 重发前的把关: 目标版本的 Release 必须还是草稿, 或者根本还没有。
@@ -402,7 +401,7 @@ do_push() {
             gray "     重发同一个版本号请加 --force (仅当该版本的 Release 还是草稿)"
             return 1
         fi
-        say "  ✓ 五仓均无 $tag, 可以发布"
+        say "  ✓ 四仓均无 $tag, 可以发布"
     fi
 
     printf '\n'
@@ -427,7 +426,7 @@ do_push() {
             commit_version_file "$v" || { push_abort_hint "${done_list[@]}"; return 1; }
         fi
 
-        # ⚠️ 仓库可能装有 pre-push hook (wind-ui-rust 会跑 clippy + 全量测试), 推送会很慢。
+        # ⚠️ 仓库可能装有 pre-push hook (会跑 clippy + 全量测试), 推送会很慢。
         #    耐心等, 别用 --no-verify 绕过。
         gray "  push $br ... (仓内若有 pre-push hook 会跑测试, 可能要几分钟)"
         if ! git -C "$d" push origin "$br"; then
@@ -467,12 +466,12 @@ do_push() {
 
     printf '\n'
     if [ "$main_tag_kept" = 1 ]; then
-        warn "五仓推送完成, 但主仓的 tag 没有移动 —— 【不会】产生新的 release.yml run。"
+        warn "四仓推送完成, 但主仓的 tag 没有移动 —— 【不会】产生新的 release.yml run。"
         gray "  要重跑构建: gh run rerun <runId> -R $GH_REPO"
         gray "  (run 号: gh run list --workflow release.yml --branch $tag -R $GH_REPO)"
         return 0
     fi
-    say "五仓推送完成, CI 应在 1 分钟内起来。"
+    say "四仓推送完成, CI 应在 1 分钟内起来。"
     gray "  下一步: 菜单 [9] 等CI+签名 (挂机), 或 ./scripts/release.sh auto-sign $v"
     gray "          想分步走: wait $v 然后 sign-draft $v"
     return 0
@@ -1184,6 +1183,95 @@ do_auto_sign() {
 }
 
 # ============================================================================
+# withdraw-beta —— docs/design/release-from-linux.md 第 11 节「撤回坏 beta」的固化
+# ============================================================================
+# 只撤 beta, 不碰正式版: 目标必须是带 '-' 的预发布, 且 GitHub 上若有 Release 必须勾着 pre-release。
+# 顺序不能换 (为什么见设计文档): 先把 GitHub 预发布改回草稿, 再跑 release-published.yml 的撤回,
+# 最后看文档仓的撤回 PR 合并。已升上来的用户不会被降级, 只是不再收到它。
+DOCS_REPO="huanfeng/WindInputDocs"
+
+do_withdraw_beta() {
+    local v="$1" tag="v$1" rel info isdraft ispre since run st concl waited=0 pr n
+    [[ "$v" == *-* ]] || { err "withdraw-beta 只撤预发布 (版本号带 -beta.N 之类): $v"; return 1; }
+    require_gh || return 1
+
+    cyan "\n══ 撤回 beta  $tag ══"
+    # 1) GitHub Release: 还是已发布的预发布就先改回草稿 (已是草稿 / 已删则跳过)。
+    for rel in "$tag" "$v"; do
+        info="$(gh release view "$rel" -R "$GH_REPO" --json isDraft,isPrerelease -q '"\(.isDraft) \(.isPrerelease)"' 2>/dev/null)" && break
+        info=""
+    done
+    if [ -n "$info" ]; then
+        isdraft="${info% *}"; ispre="${info#* }"
+        if [ "$isdraft" = false ] && [ "$ispre" != true ]; then
+            err "  ✗ $rel 是【正式版】Release (没勾 pre-release), 拒绝撤回。"; return 1
+        fi
+        if [ "$isdraft" = false ]; then
+            warn "  GitHub 上的预发布 $rel 还在公开状态: 要先改回草稿, 否则 R2 删包后下载会回落到它。"
+            confirm "把 $rel 改回草稿并继续撤回?" n || { gray "已取消。"; return 1; }
+            gh release edit "$rel" -R "$GH_REPO" --draft=true >/dev/null || { err "  ✗ 改回草稿失败"; return 1; }
+            say "  ✓ $rel 已改回草稿"
+        else
+            gray "  GitHub Release $rel 已是草稿, 跳过。"
+            confirm "继续撤回 $tag ?" n || { gray "已取消。"; return 1; }
+        fi
+    else
+        gray "  GitHub 上没有 $tag 的 Release (已删或从未发布), 跳过第 1 步。"
+        confirm "继续撤回 $tag ?" n || { gray "已取消。"; return 1; }
+    fi
+
+    # 2) 触发撤回 (清 R2 三份 latest*.json 的 beta + 删包 + 通知文档仓)。
+    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    gh workflow run release-published.yml -R "$GH_REPO" --ref main -f "tag=$tag" -f withdraw_beta=true \
+        || { err "  ✗ 触发 release-published.yml 失败"; return 1; }
+    for _ in $(seq 1 12); do
+        sleep 5
+        run="$(gh run list --workflow release-published.yml -R "$GH_REPO" --event workflow_dispatch --limit 5 \
+            --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"$since\")][0].databaseId" 2>/dev/null | grep -v '^null$')"
+        [ -n "$run" ] && break
+    done
+    [ -n "$run" ] || { err "  ✗ 1 分钟内没看到撤回的 run。gh run list --workflow release-published.yml -R $GH_REPO"; return 1; }
+    gray "  run $run  ($(gh run view "$run" -R "$GH_REPO" --json url -q .url 2>/dev/null))"
+    while :; do
+        st="$(gh run view "$run" -R "$GH_REPO" --json status -q .status 2>/dev/null)"
+        [ "$st" = completed ] && break
+        printf '\r%b  [%4ds] %s ...%b' "$C_GRAY" "$waited" "${st:-查询中}" "$C_RESET"
+        sleep 10; waited=$((waited + 10))
+    done
+    printf '\r%*s\r' 60 ''
+    concl="$(gh run view "$run" -R "$GH_REPO" --json conclusion -q .conclusion 2>/dev/null)"
+    gh run view "$run" -R "$GH_REPO" --json jobs -q '.jobs[] | "  \(.conclusion)\t\(.name)"' 2>/dev/null
+    if [ "$concl" != success ]; then
+        err "\n撤回 run 的结论是 $concl —— R2 / 文档站可能处于半撤回状态。"
+        gray "  gh run view $run --log-failed -R $GH_REPO"
+        gray "  恢复步骤见 docs/design/release-from-linux.md 第 11 节「并发与恢复」。"
+        return 1
+    fi
+    say "  ✓ R2 清单已清、包已删, 已通知文档仓"
+
+    # 3) 文档仓的撤回 PR: 合并后文档站那份 latest*.json 才清掉 beta。
+    cyan "\n等文档仓的撤回 PR 合并 ..."
+    for _ in $(seq 1 18); do
+        pr="$(gh pr list -R "$DOCS_REPO" --state merged --search "同步更新日志 $v" --limit 3 \
+            --json number,mergedAt -q "[.[] | select(.mergedAt >= \"$since\")][0].number" 2>/dev/null | grep -v '^null$')"
+        [ -n "$pr" ] && break
+        sleep 10
+    done
+    if [ -n "$pr" ]; then
+        say "  ✓ 文档仓 PR #$pr 已合并"
+    else
+        warn "  ⚠️ 3 分钟内没看到撤回 PR 合并 (自动合并可能还在排队, 或共用分支 auto/sync-changelog 被别的同步重置)。"
+        gray "    先看 gh pr list -R $DOCS_REPO; 丢了就重发: gh api repos/$DOCS_REPO/dispatches \\"
+        gray "      -f event_type=changelog-updated -f 'client_payload[tag]=$tag' -F 'client_payload[withdraw_beta]=true'"
+    fi
+
+    # 4) 收尾提示: 测试用 / 确认作废的 Release 与 tag 不自动删 (删 tag 不可逆)。
+    gray "\n  收尾: 不再需要的 GitHub Release / tag 请自行删除: gh release delete $tag -R $GH_REPO --cleanup-tag"
+    gray "  CDN (EdgeOne) 可能还缓存着已删的包与旧清单一段时间, 属正常。"
+    return 0
+}
+
+# ============================================================================
 # 交互菜单
 # ============================================================================
 # 无参数直接跑进这里 (对齐 dev.sh 与 release.ps1 的习惯); 子命令仍可单独调, CI/脚本用那个。
@@ -1221,7 +1309,7 @@ show_menu() {
     printf '%b%s%b\n\n' "$C_CYAN" "$sep" "$C_RESET"
 
     printf '%b  发布 (按顺序走):%b\n' "$C_YELLOW" "$C_RESET"
-    printf '    1  预检        '; gray "五仓 / gh / 编译机 / 签名会话; 不做任何改动"
+    printf '    1  预检        '; gray "四仓 / gh / 编译机 / 签名会话; 不做任何改动"
     printf '    2  发布 Patch  '; say "v$MENU_BASE  →  v$(bump_version "$MENU_BASE" patch)"
     printf '    3  发布 Minor  '; say "v$MENU_BASE  →  v$(bump_version "$MENU_BASE" minor)"
     if [[ "$MENU_BASE" == *-* ]]; then
@@ -1242,7 +1330,8 @@ show_menu() {
     printf '    9  等CI+签名   '; gray "守着 CI 跑完再自动接 [7]; 推完 tag 就能走开 (需签名会话已建立)"
     printf '\n'
     printf '%b  其它:%b\n' "$C_YELLOW" "$C_RESET"
-    printf '    s  状态        '; gray "五仓分支 / 待推 / 脏文件 (不联网)"
+    printf '    s  状态        '; gray "四仓分支 / 待推 / 脏文件 (不联网)"
+    printf '    w  撤回 beta   '; gray "撤回坏的测试版 (只清 beta, 不降级已升的用户; 正式版不受影响)"
     printf '    r  刷新        '; gray "重查远端 tag (上面几个值是进菜单时取的, 不会自己变)"
     printf '    h  帮助        '; gray "子命令用法"
     printf '    q  退出\n'
@@ -1302,6 +1391,10 @@ menu_loop() {
             7)   if v="$(menu_target_version)"; then do_sign_draft "$v"; rc=$?; else rc=1; fi ;;
             8)   if v="$(menu_target_version)"; then do_upload "$v"; rc=$?; else rc=1; fi ;;
             9)   if v="$(menu_target_version)"; then do_auto_sign "$v"; rc=$?; else rc=1; fi ;;
+            w)   printf '\n'; read -e -r -p "要撤回的 beta 版本号 (x.y.z-beta.N, 不带 v): " v
+                 v="$(printf '%s' "${v#v}" | tr -d '[:space:]')"
+                 if valid_version "$v" && [[ "$v" == *-* ]]; then do_withdraw_beta "$v"; rc=$?
+                 else err "需要预发布版本号, 如 0.136.0-beta.1: $v"; rc=1; fi ;;
             r)   MENU_DIRTY=1; continue ;;
             s)   do_status; rc=$? ;;
             h)   usage; rc=0 ;;
@@ -1317,15 +1410,16 @@ usage() {
     cat <<'USAGE'
 WindInput 发版编排 (Linux 侧)
 
-  ./scripts/release.sh status                  五仓状态一览 (只读)
-  ./scripts/release.sh check                   预检: 五仓 / gh / 编译机 / 签名会话
+  ./scripts/release.sh status                  四仓状态一览 (只读)
+  ./scripts/release.sh check                   预检: 四仓 / gh / 编译机 / 签名会话
   ./scripts/release.sh push <版本|patch|minor> [--force]
-                                               五仓按序打 tag 并推送 (主仓最后);
+                                               四仓按序打 tag 并推送 (主仓最后);
                                                --force 覆盖已存在的同名 tag, 仅限草稿
   ./scripts/release.sh wait [版本]             等 release.yml 跑完
   ./scripts/release.sh sign-draft [版本]       拉 CI 产物 → 编译机签名 → 回传 → 上传
   ./scripts/release.sh auto-sign [版本]        等 CI 跑完再自动接 sign-draft (挂机)
   ./scripts/release.sh upload [版本]           只上传 (签名产物已在 dist/ 时的恢复路径)
+  ./scripts/release.sh withdraw-beta <版本>    撤回坏 beta (仅预发布): Release 改回草稿 → R2 清单与包 → 文档仓 PR
 
 版本号留空时取远端最新的 v* tag。完整流程与每步的检查点见
 docs/design/release-from-linux.md。
@@ -1366,6 +1460,10 @@ main() {
             v="$(resolve_version "${2:-}")" || return 1
             [ -n "$v" ] || { err "取不到版本号"; return 1; }
             do_upload "$v" ;;
+        withdraw-beta|withdraw)
+            [ -n "${2:-}" ] || { err "withdraw-beta 需要 beta 版本号: x.y.z-beta.N (不带 v)"; return 1; }
+            valid_version "${2#v}" || { err "版本号格式应为 x.y.z-beta.N: $2"; return 1; }
+            do_withdraw_beta "${2#v}" ;;
         ""|menu)    menu_loop ;;
         -h|--help|help) usage ;;
         *)          err "未知命令: $cmd"; printf '\n'; usage; return 1 ;;

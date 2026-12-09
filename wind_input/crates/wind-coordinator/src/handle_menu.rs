@@ -42,9 +42,9 @@ pub(crate) fn menu_idle_expired(
     touched_at.is_some_and(|t| now.saturating_duration_since(t) >= timeout)
 }
 
-/// 解好的扩展信封 `menu.open`（Linux addon 请求打开自绘菜单），见
+/// 解好的扩展信封 `menu.open`（Linux addon / Windows host-render DLL 请求打开自绘菜单），见
 /// [`Coordinator::open_menu_from_host`]。
-#[cfg(ext_presenter)]
+#[cfg(any(ext_presenter, windows))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MenuOpenRequest {
     /// ≥ 0：候选页内下标；负值见 `wind_ipc::protocol::menu_target`。
@@ -176,13 +176,20 @@ impl Coordinator {
 
     /// 菜单项激活：UI 已自管导航/子菜单，这里仅按动作派发。
     pub(crate) fn menu_action(&self, kind: MenuKind) {
-        let (page_local, text) = {
+        let (page_local, abs, text) = {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            (s.menu_target_page_local, s.menu_target_text.clone())
+            (
+                s.menu_target_page_local,
+                s.menu_target_abs,
+                s.menu_target_text.clone(),
+            )
         };
         self.menu_close();
         match kind {
-            MenuKind::Op(op) => self.candidate_or_quick_format_op(op, page_local),
+            MenuKind::Op(op) => match abs {
+                Some(idx) => self.candidate_or_quick_format_op_at(op, idx),
+                None => self.candidate_or_quick_format_op(op, page_local),
+            },
             MenuKind::Copy => {
                 let _ = self.ui_tx.send(UiCommand::CopyToClipboard(text));
             }
@@ -2049,6 +2056,7 @@ impl Coordinator {
             s.menu_touched_at = s.menu_opened_at;
         }
         s.menu_target_page_local = page_local;
+        s.menu_target_abs = None;
         #[cfg(ext_presenter)]
         self.candidate_menu_open
             .store(!text.is_empty(), std::sync::atomic::Ordering::Release);
@@ -2137,10 +2145,13 @@ impl Coordinator {
         self.clear_tooltip_menu_flag();
     }
 
-    /// addon 请求打开菜单（`menu.open`：右键候选 / 候选窗空白处 / 状态气泡 / 悬停提示，或
+    /// 宿主请求打开菜单（`menu.open`：右键候选 / 候选窗空白处 / 状态气泡 / 悬停提示，或
     /// Fcitx5 状态区入口）。`target` ≥ 0 为候选右键菜单（页内下标），负值见
     /// [`wind_ipc::protocol::menu_target`]，未知负值按主菜单；`work` = (左, 上, 右, 下)。
-    #[cfg(ext_presenter)]
+    ///
+    /// Windows 的来源是 host-render DLL 的候选窗右键（菜单随后画进宿主 band，见 wind-ui `host_menu`）：
+    /// 只发候选 / 主菜单两档，`work` 恒为空（Windows 的 UI 线程自己按显示器取工作区）。
+    #[cfg(any(ext_presenter, windows))]
     pub(crate) fn open_menu_from_host(&self, req: MenuOpenRequest) {
         use wind_ipc::protocol::menu_target::*;
         let [left, top, right, bottom] = req.work;
@@ -2243,33 +2254,51 @@ impl Coordinator {
             .hover_index
             .swap(ui_idx, std::sync::atomic::Ordering::Relaxed)
             != ui_idx;
-        // 展开态下右键的是网格里的某一格：先把高亮切过去（菜单操作的就是高亮那一格），
-        // 再按页内下标走下面的原有逻辑。悬停变了而高亮没变时，下面单独补一帧。
-        let Some(page_local) = self.resolve_event_index(page_local, !hover_moved) else {
-            return;
-        };
         if hover_moved {
-            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            if !st.candidates.is_empty() {
-                self.notify_ui_update(&st);
-            }
+            self.tip_by_key
+                .store(false, std::sync::atomic::Ordering::Relaxed);
         }
-        let (idx, word) = {
+        // 展开态下右键的是网格里的某一格：按全量绝对下标定位，不去动键盘高亮与页（右键只是
+        // 在这一格上开菜单，不是选中它）。悬停落到这一格，底色即「菜单作用于谁」。
+        let (idx, word, abs) = {
             let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.candidates.is_empty() {
                 return;
             }
-            let (start, end) = self.page_range(&state);
-            let idx = start + page_local;
-            if idx >= end || idx >= state.candidates.len() {
+            let (idx, abs) = if Self::grid_active(&state) {
+                let Some((start, end)) = self.grid_visible_range(&state) else {
+                    return;
+                };
+                let idx = start + page_local;
+                if idx >= end {
+                    return;
+                }
+                (idx, Some(idx))
+            } else {
+                let (start, end) = self.page_range(&state);
+                let idx = start + page_local;
+                if idx >= end {
+                    return;
+                }
+                (idx, None)
+            };
+            if idx >= state.candidates.len() {
                 return;
             }
-            (idx, state.candidates[idx].text.clone())
+            (idx, state.candidates[idx].text.clone(), abs)
         };
+        if hover_moved {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            self.notify_ui_update(&st);
+        }
         let Some(items) = self.candidate_menu_items(idx) else {
             return;
         };
         self.mark_menu_open(page_local, word);
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .menu_target_abs = abs;
         // 候选右键菜单在光标处向下弹出（above=false，y_bottom 不使用）。
         let _ = self.ui_tx.send(UiCommand::ShowCandidateMenu {
             items,
@@ -3546,7 +3575,7 @@ mod candidate_double_click_tests {
 
     #[test]
     fn double_click_is_ignored_when_disabled() {
-        assert!(!screenshot_sent(false), "出厂关闭时双击不应截图");
+        assert!(!screenshot_sent(false), "默认关闭时双击不应截图");
     }
 }
 
@@ -4464,7 +4493,7 @@ mod linux_panel_tests {
         assert!(c.is_menu_open(), "菜单键要能路由给它");
     }
 
-    /// 出厂的 `keys.softkeyboard`（ctrl+shift+k）与 `keys.toggle_toolbar`（ctrl+shift+\）在
+    /// 默认的 `keys.softkeyboard`（ctrl+shift+k）与 `keys.toggle_toolbar`（ctrl+shift+\）在
     /// Linux 上都编进按键热键表。软键盘那条走完整按键路径、翻转开关；工具栏那条只断言命中的
     /// 动作——它的执行体会写用户目录下的 config.toml，单测碰不得，而分派表本身不分平台。
     #[test]

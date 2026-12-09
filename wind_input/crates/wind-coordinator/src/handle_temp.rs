@@ -140,7 +140,7 @@ impl Coordinator {
     /// `buffer[1..] + ch` 切入目标模式并武装退格 rewind。返回 `Some` 表示已夺取。
     /// 混输引擎排除（避免 `zhang` 丢首字母）。
     ///
-    /// 必须有这条回路：出厂 `zz*` 短语让首键 z 恒被活码判据让位，不夺取的话 z 绑的模式永远
+    /// 必须有这条回路：默认 `zz*` 短语让首键 z 恒被活码判据让位，不夺取的话 z 绑的模式永远
     /// 进不去。special 也走夺取：首键 z 让位（`zz*` 照常可打），继续打字母就以残余码进入该特殊方案；
     /// 代价是「进入即浏览整表」（`show_all_on_enter`）只在非夺取的首键进入时有，夺取路径给不了那一下。
     /// 这里刻意不查 `z_key_repeat`：让位只维持一个按键，继续打字母就说明不是要重复上屏；
@@ -655,7 +655,7 @@ impl Coordinator {
         if let Some(act) = self.handle_candidate_nav(state, data) {
             return act;
         }
-        // 目标方案 `[key_actions]` 里绑的辅助码触发键（如出厂 shuangpin 的 `backtick = "aux_code"`）。
+        // 目标方案 `[key_actions]` 里绑的辅助码触发键（如默认 shuangpin 的 `backtick = "aux_code"`）。
         // 辅助码筛的是这批拼音候选，故按产出候选的方案取（见 docs/design/key-resolver-unification.md
         // §4.4）；整张表不随目标方案走，本处只认 `aux_code`。放在 `handle_candidate_nav` 之后：
         // 全局/主方案的 session_actions 优先。门卫在 `enter_aux_code`，不通过则返回 None 不吞键。
@@ -754,7 +754,8 @@ impl Coordinator {
                     // 无候选（空码空格）：按 space_on_empty_behavior，与主路同一判据——
                     // "clear" 连已选段一起丢；否则上屏「引导字母 + 已选段 + 剩余原码」，
                     // 引导字母归还同回车（见 `guide_to_return`），快捷输入同一臂同口径。
-                    if self.rt().config.input.space_on_empty_behavior == "clear" {
+                    let space_policy = self.space_empty_code_policy();
+                    if space_policy == crate::coordinator::SpaceEmptyCodePolicy::Clear {
                         self.exit_temp_pinyin(state);
                         self.notify_ui_hide();
                         return KeyAction::ClearComposition;
@@ -773,7 +774,8 @@ impl Coordinator {
                         "{}{}{}",
                         guide, state.committed_text, state.temp_pinyin_buffer
                     );
-                    let out = self.maybe_convert(state, &raw_text);
+                    let mut out = self.maybe_convert(state, &raw_text);
+                    self.append_empty_code_space(state, space_policy, &mut out);
                     // 原码类上屏也进上屏历史（转换前形态，同回车）；原码不记词频。
                     self.push_commit_history(&raw_text);
                     self.exit_temp_pinyin(state);
@@ -914,7 +916,7 @@ impl Coordinator {
             // （`message_handler.rs` 的 VK_QUOTE|VK_BACKTICK 臂）同构。
             // 判据必须走 `manual_separator_key_of(.., overlay 方案)`：`manual_separator_key` 问的是
             // 活跃引擎，五笔方案下恒 false，键会落到兜底臂把首选打出去。
-            // 排在「引导键二次按下」之后：反引号出厂即临拼引导键，那条要求缓冲为空，本条要求非空。
+            // 排在「引导键二次按下」之后：反引号默认即临拼引导键，那条要求缓冲为空，本条要求非空。
             keymap::VK_QUOTE | keymap::VK_BACKTICK
                 if data.modifiers & MOD_SHIFT == 0
                     && !state.temp_pinyin_buffer.is_empty()
@@ -1047,7 +1049,7 @@ impl Coordinator {
                     && self.select_key_offset(data.key_code).is_some()
                 {
                     // 二三候选键越界（一条候选都没有）：同主路 `handle_overflow_select_key` 的
-                    // 无候选分支，按 `keys.overflow.select_key` 处置——`ignore`（出厂）吞键、
+                    // 无候选分支，按 `keys.overflow.select_key` 处置——`ignore`（默认）吞键、
                     // 组合留着继续打；`commit` 丢码退出；`commit_and_input` 丢码并出该键字符。
                     let key_char = punct_char(data.key_code, false);
                     match self.rt().config.keys.overflow.select_key.as_str() {
@@ -1301,7 +1303,7 @@ impl Coordinator {
             blocked.as_deref(),
             self.rt().config.input.temp_english.case_follow_input,
         );
-        // 变形跟着原文走（同主输入路）。临英出厂 `case_variants = true`，不管的话
+        // 变形跟着原文走（同主输入路）。临英默认 `case_variants = true`，不管的话
         // `ip'pro` 会先出 `Ip'pro` / `ip'pro` / `IP'PRO` 三条才轮到词组。
         let want_variants = want_variants && (!phrase_active || want_raw);
         let head =
@@ -1615,12 +1617,16 @@ impl Coordinator {
             keymap::VK_1..=keymap::VK_9 if data.modifiers & MOD_SHIFT == 0 => {
                 let ch = (b'0' + (data.key_code - 0x30) as u8) as char;
                 // 数字入缓冲有两条独立通路，缺一不可：
-                // 1. 该数字被显式列入白名单（`symbol_chars` 出厂含 `0-9`）——数字是合法英文
+                // 1. 该数字被显式列入白名单（`symbol_chars` 默认含 `0-9`）——数字是合法英文
                 //    内容（hello2 / mp3 / x64），此时选词改走「方向/翻页键导航 + 空格上屏」。
                 // 2. 缓冲已是纯文本态（含非字母字符）——见 `temp_english_buffer_is_literal`。
                 //    白名单不含数字时靠这条兜底，否则 `C++11` 打不出来。
+                // 3. 触摸键盘的数字（宿主置位）：手机端数字从不选候选，长按出的大写字母 + 数字要得到 D3。
                 let digits_as_input = self.temp_english_char_allowed(ch)
-                    || Self::temp_english_buffer_is_literal(state);
+                    || Self::temp_english_buffer_is_literal(state)
+                    || self
+                        .touch_digits_literal
+                        .load(std::sync::atomic::Ordering::Relaxed);
                 // 数字：有词库候选（>1，即除原文外还有匹配）时按页选词；否则作输入（英文含数字 v2）
                 let (start, end) = self.select_range(state);
                 let gi = start + (data.key_code - 0x31) as usize;
@@ -1647,7 +1653,7 @@ impl Coordinator {
                 let shift = data.modifiers & MOD_SHIFT != 0;
                 // Unicode 模式转交（大写 `U+` 入口）：大写 U 起手时 Shift+字母已被截进临英，
                 // `try_prefix_hijack` 看不见那个 U，这里把临英缓冲接上同一张前缀表。必须早于
-                // 下方的选词键与白名单判定（`allow_symbols` 出厂关，否则屏幕上出现 `U＋`）。
+                // 下方的选词键与白名单判定（`allow_symbols` 默认关，否则屏幕上出现 `U＋`）。
                 // 判据是整串比较而不是写死字母，前缀由用户配置。
                 if self.rt().config.input.unicode.enabled
                     && let Some(ch) = printable_char(data.key_code, shift)
@@ -1671,7 +1677,7 @@ impl Coordinator {
                     );
                     return self.enter_email_mode(state, buffer, RewindOrigin::TempEnglish);
                 }
-                // 词组分词符：必须排在下方选词键判定之前，位置即夺取——`'` 是出厂第三候选键，
+                // 词组分词符：必须排在下方选词键判定之前，位置即夺取——`'` 是默认第三候选键，
                 // 同一处判断同时决定「收进缓冲」与「不再作选词键」。缓冲非空是前提。
                 if !shift
                     && !state.temp_english_buffer.is_empty()

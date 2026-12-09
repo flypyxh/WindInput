@@ -60,6 +60,11 @@ pub enum UiCommand {
     },
     /// 隐藏候选窗口
     HideCandidates,
+    /// 点翻页箭头之后：下一帧里 `tag`（`HOVER_PAGE_PREV/NEXT`）那个按钮若挪了位置，`warp` 为真就把
+    /// 光标移到它上面；光标落在按钮上则恢复它的悬停高亮（翻页重绘清掉了协调器侧的悬停）。
+    /// 光标移动只有 Windows 做得到，别的平台不发、也不认。
+    #[cfg(windows)]
+    FollowPager { tag: i32, warp: bool },
     /// 一次性通知 toast（方案切换/词库就绪/错误等）；duration_ms 后自动隐藏。
     ShowToast {
         text: String,
@@ -187,6 +192,8 @@ pub enum UiCommand {
     },
     /// 悬停提示激活延迟（毫秒）。来自 ui.tooltip.delay。
     SetTooltipDelay(i32),
+    /// 展开态气泡末尾是否附「按住 Ctrl 键固定此窗口」提示行。来自 ui.tooltip.pin_hint。
+    SetTooltipPinHint(bool),
     /// 候选窗在光标上方时反转候选顺序。来自 ui.candidate.flip_when_above。
     SetCandidateFlipWhenAbove(bool),
     /// 候选窗在光标上方时交换编码栏与候选栏位置。来自 ui.candidate.swap_preedit_when_above。

@@ -65,7 +65,7 @@ fn open(edit: impl FnOnce(&mut Config)) -> Arc<Coordinator> {
     Coordinator::new_headless(cfg(edit), Some(&data_dir()))
 }
 
-/// 真机出厂 `zz*` 短语的最小替身：装上后首键 z 是活码前缀、让位，第二键破前缀才夺取。
+/// 真机默认 `zz*` 短语的最小替身：装上后首键 z 是活码前缀、让位，第二键破前缀才夺取。
 fn install_zz(coord: &Coordinator) {
     coord.debug_install_phrases(vec![wind_phrase::PhraseSeed {
         code: "zzbd".into(),
@@ -232,5 +232,36 @@ fn quick_input_space_clear_drops_everything() {
     pick_ni(&coord);
     assert_no_candidates(&coord);
     assert_eq!(space(&coord), None, "clear：连已选段一起丢（同主路）");
+    assert_eq!(coord.debug_active_mode(), None, "应退出快捷输入");
+}
+
+/// `commit_space`：上屏原码并补空格（临拼）。
+#[test]
+fn temp_pinyin_space_commit_space_appends_space() {
+    if !has_data() {
+        eprintln!("跳过：缺 build_dev 词库");
+        return;
+    }
+    let coord = open(|c| c.input.space_on_empty_behavior = "commit_space".into());
+    coord.handle_key_event(&key(VK_BACKTICK));
+    type_str(&coord, "nivvvvvvvv");
+    pick_ni(&coord);
+    assert_no_candidates(&coord);
+    assert_eq!(space(&coord).as_deref(), Some("你vvvvvvvv "));
+    assert!(!coord.debug_in_temp_pinyin(), "上屏后应退出临拼");
+}
+
+/// `commit_space`：上屏原码并补空格（快捷输入）。
+#[test]
+fn quick_input_space_commit_space_appends_space() {
+    if !has_data() {
+        eprintln!("跳过：缺 build_dev 词库");
+        return;
+    }
+    let coord = open(|c| c.input.space_on_empty_behavior = "commit_space".into());
+    coord.handle_key_event(&key(VK_SEMICOLON));
+    type_str(&coord, "vvv");
+    assert_no_candidates(&coord);
+    assert_eq!(space(&coord).as_deref(), Some("vvv "));
     assert_eq!(coord.debug_active_mode(), None, "应退出快捷输入");
 }

@@ -41,7 +41,7 @@ impl FieldType {
     /// 这个类型的值在写回时是不是**整体一份**——即「写它 ＝ 用新值把旧值整个换掉」。
     ///
     /// 给写盘闸 [`crate::config::ConfigDegradation::blocks_write_back`] 用：整体一份的值，调用方
-    /// 发来的必然是「读回来的旧值 ⊕ 本次编辑」，降级时读回的是出厂值，写回就抹掉用户数据；
+    /// 发来的必然是「读回来的旧值 ⊕ 本次编辑」，降级时读回的是默认值，写回就抹掉用户数据；
     /// 标量是显式单值，与种子无关，不该拦。
     ///
     /// 不要只写 `Map(_)`：数组型键（`ui.toolbar.items`、`schema.mix_modes` 等）同样整份发送。
@@ -90,6 +90,9 @@ const PAGE_KEY_OVERFLOW_VALUES: &[&str] = &["ignore", "commit_and_input"];
 /// 见 `docs/design/enter-behavior-clear-semantics.md`。登记成 `Enum` 而非 `Str`，设置端的
 /// 守门测试才能比对值域。
 const EMPTY_CODE_BEHAVIOR_VALUES: &[&str] = &["commit", "clear"];
+
+/// 空格比回车多一态 `commit_space`：上屏原码并补上空格（混着打英文时空格要出）。
+const SPACE_EMPTY_CODE_BEHAVIOR_VALUES: &[&str] = &["commit", "clear", "commit_space"];
 
 /// 上屏文本的换行形式。四态，语义与「为什么必须按应用配」见
 /// `app_compat::NewlineStyle`（本常量是它的值域在配置注册表里的镜像）。
@@ -175,7 +178,7 @@ const EMOJI_SHOW_AS_VALUES: &[&str] = &["after", "tail", "comment"];
 ///
 /// # 三态键（`Option<T>`，默认 `None`）刻意不登记
 ///
-/// 它们的出厂值是「键不存在」，不在 `Config::default()` 的序列化键集里，登记即被判多余。
+/// 它们的默认值是「键不存在」，不在 `Config::default()` 的序列化键集里，登记即被判多余。
 /// 不登记也让 `prune_redundant` 永远不碰用户手写的值（同废弃键与 Map/StructList 子路径）。
 static REGISTRY: &[ConfigField] = &[
     // -- schema（方案 + 拼音 + 模式）--
@@ -190,6 +193,7 @@ static REGISTRY: &[ConfigField] = &[
     ),
     // 全局码表（公共基线；方案经 schema_overrides 覆盖）
     f("schema.codetable.top_code_commit", Bool),
+    f("schema.codetable.top_on_empty", Bool),
     f("schema.codetable.clear_on_empty_max", Bool),
     f("schema.codetable.auto_commit_at_full", Bool),
     f("schema.codetable.auto_commit_min_len", Int),
@@ -277,13 +281,13 @@ static REGISTRY: &[ConfigField] = &[
     f("schema.codetable.auto_phrase.draft_flush_batch", Int),
     // 全局拼音
     f("schema.pinyin.use_smart_compose", Bool),
-    // 用户词进整句词图。出厂 true，接用户词与临时词（不接草稿层）。只在 use_smart_compose
+    // 用户词进整句词图。默认 true，接用户词与临时词（不接草稿层）。只在 use_smart_compose
     // 开着时有效，UI 侧 enabled_when 挂在它上面。
     f("schema.pinyin.sentence_uses_user_words", Bool),
-    // 整句 N-best：露几条 / 算几条（切换键的池子）。出厂 1/1 = 单条整句。
+    // 整句 N-best：露几条 / 算几条（切换键的池子）。默认 1/1 = 单条整句。
     f("schema.pinyin.sentence_count", Int),
     f("schema.pinyin.sentence_max_count", Int),
-    // 整句切换键：键即开关，空串 = 关闭（出厂）。只在整句池 ≥ 2 条时夺取。
+    // 整句切换键：键即开关，空串 = 关闭（默认）。只在整句池 ≥ 2 条时夺取。
     f("schema.pinyin.sentence_cycle_key", Str),
     f("schema.pinyin.separator", Str),
     // 单字输入（拼音侧）。与码表那份是两件独立的事、不共享取值——两种引擎对「只出单字」
@@ -336,15 +340,15 @@ static REGISTRY: &[ConfigField] = &[
     // 落在 [schema.pinyin.shuangpin] 子段：它只对双拼有意义，不该混在「所有拼音方案共用」
     // 的顶层里（与 fuzzy/frequency/completion 同为子段）。
     f("schema.pinyin.shuangpin.allow_full_pinyin", Bool),
-    // 辅助码（字形二次筛选）的方案设置，旧键转到方案的 `[engine.aux_code]`。**出厂关闭**；
+    // 辅助码（字形二次筛选）的方案设置，旧键转到方案的 `[engine.aux_code]`。**默认关闭**；
     // 按方案各设（`AuxCodeGlobal::resolved` 叠到内置默认上），故「双拼开、全拼关」表达得出
-    // ——全拼的反引号出厂已被音节分隔符占用，绑了也进不去，两个方案必须能分别开关。
+    // ——全拼的反引号默认已被音节分隔符占用，绑了也进不去，两个方案必须能分别开关。
     // `files`（码表清单）不在此：它是方案属性，只住在 `[engine.aux_code]` 里。
     f("schema.pinyin.aux_code.enabled", Bool),
     f("schema.pinyin.aux_code.max_phrase_len", Int),
-    // 直接辅助码（仅双拼，任一音节后 1～2 位自动当辅码）。出厂关；只在 enabled 也生效时起作用。
+    // 直接辅助码（仅双拼，任一音节后 1～2 位自动当辅码）。默认关；只在 enabled 也生效时起作用。
     f("schema.pinyin.aux_code.direct", Bool),
-    // 直接辅助码的风格：连续（长句，出厂）/ 串尾（单次打词组）。只在 direct 生效时起作用。
+    // 直接辅助码的风格：连续（长句，默认）/ 串尾（单次打词组）。只在 direct 生效时起作用。
     // 方案段另有一个内部项不登记在此（不进设置页、无全局键）：编码栏分隔符 `preedit_separator`，见 `AuxCodeSpec`。
     f("schema.pinyin.aux_code.continuous", Bool),
     // 全局混输（融合策略）
@@ -415,7 +419,7 @@ static REGISTRY: &[ConfigField] = &[
     f("input.enter_behavior", Enum(EMPTY_CODE_BEHAVIOR_VALUES)),
     f(
         "input.space_on_empty_behavior",
-        Enum(EMPTY_CODE_BEHAVIOR_VALUES),
+        Enum(SPACE_EMPTY_CODE_BEHAVIOR_VALUES),
     ),
     f(
         "input.punct_on_empty_behavior",
@@ -514,10 +518,10 @@ static REGISTRY: &[ConfigField] = &[
     f("input.unicode.prefixes", StrList),
     // 生僻字模式。刻意没有 enabled——不绑键即进不去，见 `RareCharConfig`。
     // trigger_keys 与其余五处同：normalize 折算进 keys.key_actions 后清空，
-    // 留在此处是**出厂声明处** + 设置端 key_action 控件的标识符。
+    // 留在此处是**默认声明处** + 设置端 key_action 控件的标识符。
     f("input.rare_char.trigger_keys", StrList),
     f("input.rare_char.include_blocks", StrList),
-    // 反查模式。进入方式只走 key_actions（动词 reverse），出厂不绑键；没有总开关（绑键即可用）。
+    // 反查模式。进入方式只走 key_actions（动词 reverse），默认不绑键；没有总开关（绑键即可用）。
     f("input.reverse.candidate_layout", Enum(LAYOUT_INTENT_VALUES)),
     f("input.reverse.lookup_disabled_dicts", Bool),
     f("input.reverse.clip_max_chars", Int),
@@ -680,6 +684,7 @@ static REGISTRY: &[ConfigField] = &[
     f("ui.candidate.flip_when_above", Bool),
     f("ui.candidate.swap_preedit_when_above", Bool),
     f("ui.candidate.pager_in_preedit", Bool),
+    f("ui.candidate.pager_follow_cursor", Bool),
     f("ui.candidate.double_click_screenshot", Bool),
     f(
         "ui.candidate.position_mode",
@@ -703,6 +708,8 @@ static REGISTRY: &[ConfigField] = &[
     f("ui.theme.animation", Bool),
     f("ui.mode_indicator.style", Enum(&["short", "full", "none"])),
     f("ui.tooltip.enabled", Bool),
+    f("ui.tooltip.hover", Bool),
+    f("ui.tooltip.pin_hint", Bool),
     f("ui.tooltip.delay", Int),
     f("ui.tooltip.max_chars", Int),
     f("ui.tooltip.wrap_width", Int),
@@ -741,7 +748,7 @@ static REGISTRY: &[ConfigField] = &[
     // 值域与顺序在一处判定才不会各说各话。
     f("ui.toolbar.items", StrList),
     // 自定义按钮：结构体数组，整体作不透明叶子（同 ui.comment_dicts / schema.mix_modes）。
-    // 出厂空，且**不写进 data/config.toml**——写出一行 `buttons = []` 没有任何信息量，
+    // 默认空，且**不写进 data/config.toml**——写出一行 `buttons = []` 没有任何信息量，
     // 却会把空数组冻结成 L2 值。已在豁免名单登记，理由同 ui.comment_dicts。
     f("ui.toolbar.buttons", StructList),
     // -- ui.langbar（Windows 任务栏输入指示器图标）--

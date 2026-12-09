@@ -236,7 +236,7 @@ impl Coordinator {
     ///    active；读端用的是该成员 id。
     /// 3. `rare_char` 成员与真实码表成员并存：生僻字候选 `source` 是 CodeTable，会配给那个码表成员。
     ///
-    /// 出厂 members（`quick_input.*` + `$primary_pinyin` + `english`）每类引擎唯一，不出现上述情形；
+    /// 默认 members（`quick_input.*` + `$primary_pinyin` + `english`）每类引擎唯一，不出现上述情形；
     /// 两个拼音成员也安全（`data_schema_id` 把 pinyin 型折叠到 `"pinyin"`）。要消除得给候选带上
     /// 成员身份，不要在这里加启发式猜测。
     ///
@@ -2874,7 +2874,8 @@ impl Coordinator {
                 // 空码空格：按 space_on_empty_behavior，与主路同一判据。"clear" 连已选段一起丢；否则上屏
                 // 「引导字母 + 已选段 + 剩余原码」。字母引导键（z_key_action = "mix:<id>"）归还同回车，
                 // 见 `guide_to_return`。
-                if self.rt().config.input.space_on_empty_behavior == "clear" {
+                let space_policy = self.space_empty_code_policy();
+                if space_policy == crate::coordinator::SpaceEmptyCodePolicy::Clear {
                     return commit_text(self, state, String::new());
                 }
                 let guide = Self::guide_to_return(&state.mix_prefix, &state.committed_text);
@@ -2892,11 +2893,12 @@ impl Coordinator {
                 self.learn_mix_literal(state);
                 let out = self.maybe_convert(state, &raw_text);
                 // 含英文成员的实例对齐临英空格兜底：全角态转全角、按临英开关补空格。数字透镜原样上屏。
-                let out = if self.mix_raw_counts_as_english(state) {
+                let mut out = if self.mix_raw_counts_as_english(state) {
                     Self::mix_english_width(state, &out) + self.mix_english_space(state)
                 } else {
                     out
                 };
+                self.append_empty_code_space(state, space_policy, &mut out);
                 commit_text(self, state, out)
             }
             keymap::VK_RETURN => {
@@ -3091,7 +3093,7 @@ impl Coordinator {
                     // 数字键（③）不在夺取范围：它是文本透镜唯一的选词通路；二三候选键只是 2/3 的冗余别名。
                     // 判据与①的数字臂共用 `mix_select_keys_active`。
                     //
-                    // 英文词组分词符抢在选词键判定之前（`'` 是出厂第三候选键），同一处判断同时决定「收进
+                    // 英文词组分词符抢在选词键判定之前（`'` 是默认第三候选键），同一处判断同时决定「收进
                     // 缓冲」与「不再作选词键」，与主输入路、临英同构。它在 `free_input = off` 的实例上同样
                     // 生效，故不能等到⑤才收。`lens` 守卫是承重的：`accepts` 只在 Text/Phrase 下认分词符，
                     // 写入侧在 Numeric 下也收就不是同一个谓词了

@@ -152,6 +152,9 @@ pub struct DeviceHint {
     pub name: String,
     /// 型号（厂商 + 型号）：设备号优先由它派生；设备名为空时也作显示名。
     pub model: String,
+    /// 电脑形态的设备（鸿蒙 PC / 二合一）：名册平台名另报，让别的设备看得出是电脑。
+    /// 同步类别不随它变——跑的仍是手机端那套数据（`mobile/`），见 [`class_of_platform`]。
+    pub desktop: bool,
 }
 
 pub struct Config {
@@ -459,8 +462,19 @@ fn platform() -> &'static str {
         "macos"
     } else if cfg!(target_os = "android") {
         "android"
+    } else if cfg!(target_env = "ohos") {
+        // 鸿蒙的 target_os 是 "linux"，须先于兜底判
+        "harmonyos"
     } else {
         "linux"
+    }
+}
+
+/// 写进名册的平台名：鸿蒙的电脑形态报 `harmonyos_pc`，其余同 [`platform`]。
+fn roster_platform(base: &'static str, desktop: bool) -> &'static str {
+    match base {
+        "harmonyos" if desktop => "harmonyos_pc",
+        p => p,
     }
 }
 
@@ -473,7 +487,7 @@ fn display_name(settings: &SyncSettings, hint: &DeviceHint) -> String {
         .map_or_else(crate::hostname::host_name, str::to_string)
 }
 
-/// 常见的出厂主机名：同名机器很多，由它派生的号同号不代表是本机。
+/// 常见的默认主机名：同名机器很多，由它派生的号同号不代表是本机。
 const GENERIC_HOSTS: &[&str] = &[
     "localhost",
     "ubuntu",
@@ -529,8 +543,8 @@ fn default_device_id_with_host(
     (ids::default_device_id("", portable), IdSource::Random)
 }
 
-/// 名册里已有与本机同号的设备时界面的建议默认项，由号的来源决定：同步设置里起的名字或（非出厂）主机名
-/// 派生的，同号多半是本机重装，建议恢复；型号、系统设备名（常是出厂型号名）、随机码、出厂主机名或来源
+/// 名册里已有与本机同号的设备时界面的建议默认项，由号的来源决定：同步设置里起的名字或（非默认）主机名
+/// 派生的，同号多半是本机重装，建议恢复；型号、系统设备名（常是默认型号名）、随机码、默认主机名或来源
 /// 未知的，同号是另一台设备，建议作为新设备，恢复为它只能由用户主动选——否则会顶替对方的身份。
 fn same_id_default(source: IdSource) -> &'static str {
     match source {
@@ -559,7 +573,7 @@ fn local_info(
 ) -> DeviceInfo {
     DeviceInfo {
         name: display_name(settings, hint),
-        platform: platform().into(),
+        platform: roster_platform(platform(), hint.desktop).into(),
         app_version: env!("WIND_APP_VERSION").into(),
         caps: vec!["files".into()],
         last_seen: now,
@@ -622,9 +636,10 @@ fn clear_join_halt(state: &mut SyncState) {
     state.retry.clear_halt();
 }
 
-/// 名册里的平台对应的设备类别。
+/// 名册里的平台对应的设备类别。鸿蒙电脑形态（`harmonyos_pc`）也归移动端：它跑的是手机端 App，
+/// 设置与皮肤在 `mobile/` 下，归桌面就既收不到自己的设置，又会拿到用不了的电脑主题。
 fn class_of_platform(platform: &str) -> DeviceClass {
-    if platform == "android" {
+    if matches!(platform, "android" | "harmonyos" | "harmonyos_pc") {
         DeviceClass::Mobile
     } else {
         DeviceClass::Desktop

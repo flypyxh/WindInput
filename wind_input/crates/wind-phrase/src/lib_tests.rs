@@ -3,12 +3,12 @@
 /// 变异判据：把比对改回写死 `"windows"`，linux / macos 两行转红。
 #[test]
 fn platform_filter_follows_current_platform() {
-    for cur in ["windows", "macos", "linux", "android"] {
+    for cur in ["windows", "macos", "linux", "android", "harmonyos"] {
         assert!(platform_matches(None, cur));
         assert!(platform_matches(Some(""), cur));
         assert!(platform_matches(Some("all"), cur));
         assert!(platform_matches(Some("ALL"), cur));
-        for other in ["windows", "macos", "linux", "android"] {
+        for other in ["windows", "macos", "linux", "android", "harmonyos"] {
             assert_eq!(
                 platform_matches(Some(other), cur),
                 other == cur,
@@ -33,10 +33,22 @@ fn desktop_group_covers_the_three_computers_only() {
         assert!(platform_matches(Some("desktop"), cur), "{cur}");
     }
     assert!(!platform_matches(Some("desktop"), "android"));
+    assert!(!platform_matches(Some("desktop"), "harmonyos"));
     assert!(!platform_matches(Some("android"), "windows"));
 }
 
-/// 出厂关闭（`enabled = false`）的条目：入库同步照样给出（带上关闭态，用户能打开），
+/// `mobile` = 两种手机：手机专用条目写一条，安卓与鸿蒙都收，电脑都不收。
+#[test]
+fn mobile_group_covers_android_and_harmonyos_only() {
+    for cur in ["android", "harmonyos"] {
+        assert!(platform_matches(Some("mobile"), cur), "{cur}");
+    }
+    for cur in ["windows", "macos", "darwin", "linux"] {
+        assert!(!platform_matches(Some("mobile"), cur), "{cur}");
+    }
+}
+
+/// 默认关闭（`enabled = false`）的条目：入库同步照样给出（带上关闭态，用户能打开），
 /// 直接建层的 `load` 不收（没有库可记开关的场合，关着就是没有）。
 #[test]
 fn disabled_entries_are_synced_off_and_skipped_by_load() {
@@ -76,6 +88,8 @@ fn current_platform_name_is_from_the_file_vocabulary() {
         "macos"
     } else if cfg!(target_os = "android") {
         "android"
+    } else if cfg!(target_env = "ohos") {
+        "harmonyos"
     } else if cfg!(target_os = "linux") {
         "linux"
     } else {
@@ -175,7 +189,7 @@ fn no_clip() -> PhraseHost<'static> {
     PhraseHost::empty()
 }
 
-/// 剪贴板反查（出厂 `cofc`）的端到端形状：纯模板短语的 display 就是上屏文本（无
+/// 剪贴板反查（默认 `cofc`）的端到端形状：纯模板短语的 display 就是上屏文本（无
 /// `command_src`，不需要 `type()`），查不到时整条候选消失而不是留一条空白的。
 #[test]
 fn clipboard_reverse_renders_and_drops_when_nothing_found() {

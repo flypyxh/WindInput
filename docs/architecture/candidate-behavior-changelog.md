@@ -27,6 +27,22 @@
 
 ---
 
+## 2026-12-05 · 码表新增「空码顶功」，顶码顶出高亮项（0.137）
+- 合入：9648a0dcb；范围：码表方案（含混输里的码表侧）
+- 变化：①`blh` 再打 `a`（`blha` 无候选、`blh` 有「阵」）。前：停在空码 → 后（开 `top_on_empty`）：「阵」上屏，`a` 留下续打；`aa` 这类还能续打成更长码的串不顶。②顶码（满码 +1）顶出的不再固定是第一项：前：方向键停在第二项再续打，仍顶出第一项 → 后：顶出高亮项（没动过高亮时不变）。③顶码/顶功上屏后留下续打的码，候选窗按上屏后的插入点重新定位（前：沿用旧位置，光标移动不足 88px 被容差吞掉）
+- 触发条件：①需开 `schema.codetable.top_on_empty`（默认关，可按方案覆盖）；②默认即生效，仅影响动过高亮的情形；③顶码后默认生效
+- 回退旧行为：①`top_on_empty = false`；②③无（设计变更）
+- 钉住的测试：`top_on_empty::{pushes_first_candidate_and_keeps_last_code,pushes_highlighted_candidate_not_first,does_not_push_when_longer_code_exists,overflow_top_code_also_marks_first_show_after_commit}`
+- 来源：GH#289
+
+## 2026-12-03 · 空码空格可选「原码上屏并补空格」（0.136）
+- 合入：0acd484ce；范围：主输入路 / 临时拼音 / 快捷输入，与方案无关
+- 变化：打了码但无候选时按空格。前（`commit`）：上屏原码，空格被吞，`hello world` 的空格丢失 → 后（`commit_space`）：上屏原码并补一个空格
+- 触发条件：需把 `input.space_on_empty_behavior` 设为 `commit_space`；出厂仍是 `commit`，默认行为不变
+- 回退旧行为：`input.space_on_empty_behavior = "commit"`
+- 钉住的测试：`raw_commit_history::main_space_commit_space_appends_space`、`overlay_space_no_candidate::{temp_pinyin,quick_input}_space_commit_space_appends_space`
+- 来源：GH#391
+
 ## 2026-12-02 · 权重 0 的词条不再抢整句首位（0.136）
 - 合入：24ca0da51；范围：拼音方案（全拼 / 双拼 / 九宫格），含混输里的拼音侧。
 - 变化：`sangedian` 前：首位「三个丶」（雾凇叠字词，w=0）→ 后：首位「三个点」，「三个丶」排第 2。

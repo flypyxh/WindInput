@@ -653,6 +653,27 @@ fn candidate_font_delta_applies_to_tooltip() {
     assert_eq!(t.renderer.base_size(), base);
 }
 
+/// 末尾提示行：开着才附，且只附在有内容的气泡上；它不属于 doc，命中换算不受影响。
+#[test]
+fn pin_footer_is_appended_only_when_on() {
+    let mut t = tooltip();
+    let d = Arc::new(doc());
+    let plain = d.to_plain_text();
+    assert_eq!(t.set_doc(&d, 0), plain);
+    t.set_footer(true);
+    assert_eq!(t.set_doc(&d, 0), format!("{plain}\n{PIN_FOOTER}"));
+    assert_eq!(
+        d.hit_at_line(plain.lines().count()),
+        None,
+        "提示行落在 doc 的行数之外"
+    );
+    assert_eq!(
+        t.set_doc(&Arc::new(TooltipDoc::default()), 0),
+        "",
+        "空气泡不附提示行"
+    );
+}
+
 #[test]
 fn client_point_is_signed_16_bit_pairs() {
     assert_eq!(client_point(LPARAM((20 << 16) | 10)), (10, 20));
@@ -694,7 +715,7 @@ fn inline_color_reaches_the_tooltip_leaf() {
     );
 }
 
-/// 非出厂测试主题的气泡角色色：段名装饰与字面走 title、段名里的变量回落 title、readings 自有色。
+/// 非默认测试主题的气泡角色色：段名装饰与字面走 title、段名里的变量回落 title、readings 自有色。
 #[cfg(mock_text)]
 #[test]
 fn theme_roles_color_the_tooltip() {

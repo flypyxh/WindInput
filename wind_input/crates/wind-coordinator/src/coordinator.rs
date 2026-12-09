@@ -728,6 +728,9 @@ pub(crate) struct State {
     /// 菜单目标候选（页内下标 + 文本），供候选词条操作/复制
     pub(crate) menu_target_page_local: usize,
     pub(crate) menu_target_text: String,
+    /// 展开态右键某一格时的全量绝对下标：菜单动作按它定位，不去动高亮与页（`Some` 时
+    /// `menu_target_page_local` 不用）。收起态与其它菜单为 `None`。
+    pub(crate) menu_target_abs: Option<usize>,
     /// 快捷加词模式（对齐 Go addWordState）：候选窗内从最近上屏字符选字组词加入用户词库。
     /// 与 `active`（独占输入模式）正交：加词模式不处理编码输入，仅 ↑↓ 调词长 / Enter 确认。
     pub(crate) add_word_active: bool,
@@ -804,6 +807,20 @@ pub(crate) fn engine_reload_needed(
         || old.pinyin_effective(overlay) != new.pinyin_effective(overlay)
 }
 
+/// 空码（缓冲非空但无候选）时空格键的处置。值域见 `input.space_on_empty_behavior`。
+///
+/// 与回车同族，但多一格：空格是「可见字符」，用户混着打英文时需要「原码上屏、空格也出」，
+/// 否则 `hello world` 的空格被吞掉。唯一解释器是 [`Coordinator::space_empty_code_policy`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SpaceEmptyCodePolicy {
+    /// 上屏原码，空格键本身不出字符（默认）。
+    Commit,
+    /// 上屏原码，并补上空格键应出的那个空格。
+    CommitWithSpace,
+    /// 丢弃废码，空格也不出。
+    Clear,
+}
+
 /// 空码时按标点/符号键怎么处置这串废码（`input.punct_on_empty_behavior` 的解释结果）。
 ///
 /// 这一族配置有两根轴（废码上不上屏 × 键字符出不出），值域是合法组合的枚举：
@@ -819,7 +836,7 @@ pub(crate) fn engine_reload_needed(
 pub(crate) enum PunctEmptyCodePolicy {
     /// 上屏原码，标点跟在其后照常上屏。非空码时也是这一态（本开关不管有候选的情形）。
     Commit,
-    /// 丢弃废码（连同已转换前缀），标点照常上屏。出厂值。
+    /// 丢弃废码（连同已转换前缀），标点照常上屏。默认值。
     Clear,
     /// 丢弃废码，标点本身也不上屏——整个按键当没按过。
     ///
@@ -1306,7 +1323,7 @@ pub struct Coordinator {
     /// system.phrases.toml 路径（None=无 data_dir，如 headless 测试）。
     /// "恢复默认"据此重读文件，使手工编辑无需重启服务即可生效。
     pub(crate) system_phrase_path: Option<std::path::PathBuf>,
-    /// `system.comments.toml`（内置注释模板与出厂分配），启动时读一次。
+    /// `system.comments.toml`（内置注释模板与默认分配），启动时读一次。
     pub(crate) system_comments: wind_config::comment_lib::SystemComments,
     /// 合并后的注释模板库，配置生效时重建，见 [`Self::rebuild_comment_lib`]。
     pub(crate) comment_lib: std::sync::RwLock<Arc<wind_config::comment_lib::CommentLibrary>>,
@@ -1376,7 +1393,7 @@ pub struct Coordinator {
     /// 启动加载后不变，故无锁：改完须重启服务（全仓覆盖点都没有文件监视器）。加载失败已在
     /// `FormatTable::load` 内回落内置默认表，此处恒可用。
     pub(crate) quick_formats: wind_quick_input::FormatTable,
-    /// 软键盘映射表（出厂画布 ⊕ 用户按面覆盖）。设置端编辑器写完用户层后经
+    /// 软键盘映射表（默认画布 ⊕ 用户按面覆盖）。设置端编辑器写完用户层后经
     /// `reload_softkeyboard` 整表换新，故是 `RwLock<Arc<_>>`：读侧取一份 `Arc` 快照即放锁，
     /// 按键路径上不会与重载互等。读用 [`Self::softkeyboard_table`]。
     pub(crate) softkeyboard: std::sync::RwLock<Arc<wind_softkeyboard::SoftKeyboardTable>>,
@@ -1422,7 +1439,7 @@ pub struct Coordinator {
     ///
     /// 真相在用户数据目录的 `quick_format.toml`，这里是热路径读缓存。右键操作必须写库并更新
     /// 本镜像，只写库就是「调了没反应、重启才生效」。GUI 调整绝不回写 `system.quick.toml`：
-    /// 那会抢走手写文件的所有权，也让用户永久脱离出厂更新。
+    /// 那会抢走手写文件的所有权，也让用户永久脱离默认更新。
     pub(crate) quick_adjust:
         std::sync::RwLock<std::collections::HashMap<String, wind_quick_input::FormatAdjust>>,
     /// 拆字资产当前生效状态（库解析路径 / 已下发字根字体），reload 变更检测用。
@@ -1465,6 +1482,8 @@ pub struct Coordinator {
     /// 被压制的引导键 VK（0=无）。命中时 `bound_action_for` 按「未绑定」处理。
     /// 见 [`Coordinator::set_trigger_suppressed`]。
     pub(crate) trigger_suppressed: std::sync::atomic::AtomicU32,
+    /// 触摸数字按字面入临时英文缓冲、不当选词键（移动端）。见 [`Coordinator::set_touch_digits_literal`]。
+    pub(crate) touch_digits_literal: std::sync::atomic::AtomicBool,
     /// 启动时预热全部已装方案（桌面默认开；移动端关，见构造里的说明）
     pub(crate) eager_prewarm: std::sync::atomic::AtomicBool,
     /// 0=Idle 1=Preparing 2=Ready 3=Failed（见 [`Coordinator::readiness`]）
@@ -1499,6 +1518,9 @@ pub struct Coordinator {
     /// [`Coordinator::clear_hover`] 不需要 state 锁，才能放进有 40+ 调用点的
     /// [`Coordinator::notify_ui_hide`] 而不埋死锁。
     pub(crate) hover_index: std::sync::atomic::AtomicI32,
+    /// 当前的悬停目标是不是按键（`toggle_tip`）设的。`ui.tooltip.hover` 关着时只有它设的目标才弹提示；
+    /// 鼠标改了悬停目标、悬停清除时复位。
+    pub(crate) tip_by_key: std::sync::atomic::AtomicBool,
     /// 本轮组合的首显是否用了非权威坐标（fast 的试探采样 / instant 沿用的旧坐标）。
     /// 置位后，该轮第一次权威坐标到达时改用放宽的容差判断要不要校正——校正动作本身
     /// 才是抖动的观感来源，小偏差不动比「跳一下修正」更稳。组合结束时复位。
@@ -1718,7 +1740,7 @@ pub struct Coordinator {
     /// 单向 `switch_schema` 的送达记录：`(触发键 VK, 送达时的方案代际)`。
     ///
     /// 唯一用途：目标方案里再按这把键时吞键。否则目标方案没有这条绑定，键会落到
-    /// `is_toggle_mode_keycode`，而 `lshift`/`rshift` 出厂就是 `toggle_mode`——配的是切方案却切了中英。
+    /// `is_toggle_mode_keycode`，而 `lshift`/`rshift` 默认就是 `toggle_mode`——配的是切方案却切了中英。
     /// 不复用 [`SchemaToggleOrigin`]：那里每个字段都为回程服务，单向记录两样都不需要。
     /// 代际用于失效，与往返记录同源（见 `schema_toggle_key_authorized`）。
     pub(crate) schema_switch_arrival: Mutex<Option<(u32, u64)>>,
@@ -1929,7 +1951,7 @@ fn load_system_comments(data_dir: Option<&Path>) -> wind_config::comment_lib::Sy
     sys
 }
 
-/// 合并出厂与用户注释配置，问题逐条告警。
+/// 合并默认与用户注释配置，问题逐条告警。
 fn build_comment_lib(
     system: &wind_config::comment_lib::SystemComments,
     cfg: &Config,
@@ -1944,7 +1966,7 @@ fn build_comment_lib(
 /// 读盘加载一个方向的简繁转换器（`to_traditional` = 简入繁出）。数据缺失返回 `None`。
 ///
 /// 转换链里每本 octrie 各自按层序解析（`resolve_data_file`），定制层只放一本也能工作，缺的
-/// 落回出厂。不能整份目录胜出，理由见 `Converter::load_variant_resolved`（残链会一个字都不转）。
+/// 落回默认。不能整份目录胜出，理由见 `Converter::load_variant_resolved`（残链会一个字都不转）。
 pub(crate) fn load_converter(
     data_dir: Option<&Path>,
     config: &Config,
@@ -2218,6 +2240,13 @@ impl Coordinator {
     pub fn set_trigger_suppressed(&self, vk: u32) {
         self.trigger_suppressed
             .store(vk, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 触摸键盘的数字键：临时英文里按字面入缓冲（`D3`），不当选词键（电脑端数字选词，
+    /// 手机端数字从来不选候选）。宿主在 `key_down` 前置位、之后立即清除，默认 false，桌面不调用。
+    pub fn set_touch_digits_literal(&self, on: bool) {
+        self.touch_digits_literal
+            .store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// 声明宿主报的光标坐标可直接当权威（见字段 `host_caret_trusted`）。
@@ -2524,14 +2553,14 @@ impl Coordinator {
                 p
             });
         // 快捷输入格式表：日期/数字/金额/计算候选的文本与组内顺序。同样支持用户整份覆盖，
-        // 是给高频输入者的高级特性，普通用户不会碰到（缺文件时回落内置默认表，行为与出厂一致）。
+        // 是给高频输入者的高级特性，普通用户不会碰到（缺文件时回落内置默认表，行为与默认一致）。
         let quick_formats = wind_quick_input::FormatTable::load(
             Config::resolve_data_file(data_dir, "system.quick.toml").as_deref(),
         );
         // 表达式条目在这里预检一次：写错的表达式运行期只表现为那条候选不出现，热路径又不能逐键告警。
         crate::quick_eval::precheck(&quick_formats);
 
-        // 软键盘映射表：出厂画布 ⊕ 定制层按面覆盖 ⊕ 用户层按面覆盖（分层理由见函数文档）。
+        // 软键盘映射表：默认画布 ⊕ 定制层按面覆盖 ⊕ 用户层按面覆盖（分层理由见函数文档）。
         let softkeyboard = crate::handle_softkeyboard::load_softkeyboard_table(data_dir, true);
 
         // 拼音读音表同样支持用户覆盖（整体替代）：改多音字取音、补生僻字读音都靠换这张表。
@@ -2712,6 +2741,7 @@ impl Coordinator {
                 menu_touched_at: None,
                 menu_target_page_local: 0,
                 menu_target_text: String::new(),
+                menu_target_abs: None,
                 add_word_active: false,
                 add_word_chars: Vec::new(),
                 add_word_len: 0,
@@ -2750,7 +2780,7 @@ impl Coordinator {
             comment_lib: std::sync::RwLock::new(Arc::new(comment_lib)),
             s2t: Mutex::new(s2t),
             t2s: Mutex::new(t2s),
-            // 只含出厂基表：用户覆盖住在 store 里，而 store 在本结构体构造之后才可用，
+            // 只含默认基表：用户覆盖住在 store 里，而 store 在本结构体构造之后才可用，
             // 故由 new() 里的 `reload_common_chars` 补灌（与 `quick_adjust` 同一套路）。
             common_chars: std::sync::Arc::new(std::sync::RwLock::new(common_chars)),
             toolbar_anchors: Mutex::new(toolbar_anchors_init),
@@ -2789,7 +2819,7 @@ impl Coordinator {
                 runtime_state.softkeyboard_pinned,
             ),
             // 空初值：真正的装载在 new() 里经 `reload_quick_adjust` 完成（需要 store，
-            // 而 store 在本结构体构造之后才可用）。headless 无 store 时保持空 = 出厂顺序。
+            // 而 store 在本结构体构造之后才可用）。headless 无 store 时保持空 = 默认顺序。
             quick_adjust: std::sync::RwLock::new(std::collections::HashMap::new()),
             chaizi_assets: Mutex::new(ChaiziAssets {
                 db: chaizi_db,
@@ -2808,6 +2838,7 @@ impl Coordinator {
             host_no_inline_preedit: std::sync::atomic::AtomicBool::new(false),
             quiet_reload_toast: std::sync::atomic::AtomicBool::new(false),
             trigger_suppressed: std::sync::atomic::AtomicU32::new(0),
+            touch_digits_literal: std::sync::atomic::AtomicBool::new(false),
             eager_prewarm: std::sync::atomic::AtomicBool::new(true),
             readiness_state: std::sync::atomic::AtomicU8::new(0),
             pending_first_show: Mutex::new(false),
@@ -2821,6 +2852,7 @@ impl Coordinator {
             caret_overlay_frame: Mutex::new(None),
             candidate_flipped: std::sync::atomic::AtomicBool::new(false),
             hover_index: std::sync::atomic::AtomicI32::new(-1),
+            tip_by_key: std::sync::atomic::AtomicBool::new(false),
             composition_start: Mutex::new((0, 0, false)),
             locked_rect_anchor: Mutex::new((0, 0, false)),
             last_pre_reflow_probe: Mutex::new((0, 0, false)),
@@ -2980,7 +3012,7 @@ impl Coordinator {
         // 通配键与既有按键功能的冲突体检（只告警）：先查反查模式内的通配键（不看通配主开关，
         // 反查模式不可用时跳过），再查组码中的通配键（通配关闭时跳过）。
         coordinator.warn_wildcard_conflicts();
-        // 档位循环触发键的撞车体检（只告警）。出厂不配 ⇒ 默认直接返回。
+        // 档位循环触发键的撞车体检（只告警）。默认不配 ⇒ 默认直接返回。
         coordinator.warn_english_case_cycle_conflict();
         coordinator.warn_sentence_cycle_conflict();
         coordinator.warn_comment_switch_conflict();
@@ -3122,6 +3154,33 @@ impl Coordinator {
             return PunctEmptyCodePolicy::Commit;
         }
         self.punct_empty_code_policy_for(state, &state.input_buffer)
+    }
+
+    /// 空码空格的处置。调用方只在「没有可上屏的候选」时才会问它，故这里不再判空码。
+    /// 未知值落回 `Commit`（存量非法值已由 `migrate_empty_code_behavior_value` 归一，此处只是防御）。
+    pub(crate) fn space_empty_code_policy(&self) -> SpaceEmptyCodePolicy {
+        match self.rt().config.input.space_on_empty_behavior.as_str() {
+            "clear" => SpaceEmptyCodePolicy::Clear,
+            "commit_space" => SpaceEmptyCodePolicy::CommitWithSpace,
+            _ => SpaceEmptyCodePolicy::Commit,
+        }
+    }
+
+    /// `CommitWithSpace` 档：给上屏文本补空格（全角态补全角空格）。文本为空、或已以空格结尾
+    /// （英文补空格 `commit_space` 已补过）时不重复补。
+    pub(crate) fn append_empty_code_space(
+        &self,
+        state: &State,
+        policy: SpaceEmptyCodePolicy,
+        text: &mut String,
+    ) {
+        if policy != SpaceEmptyCodePolicy::CommitWithSpace
+            || text.is_empty()
+            || text.ends_with([' ', '\u{3000}'])
+        {
+            return;
+        }
+        text.push(if state.full_width { '\u{3000}' } else { ' ' });
     }
 
     /// 同 [`Self::punct_empty_code_policy`]，但「编码」取调用方给的缓冲——独占模式
@@ -3770,7 +3829,7 @@ impl Coordinator {
     ///    见 `MODE_SWITCH_CTRL_HELD`）；
     /// 2. 来源是 compartment：按键兜底与功能菜单是我们自己发起的，永远照办；
     /// 3. 生效值为真：该应用规则写了 `ignore_host_ime_switch` 就以它为准，没写取全局
-    ///    `input.ignore_host_ime_switch`（出厂关）。
+    ///    `input.ignore_host_ime_switch`（默认关）。
     pub(crate) fn host_ime_switch_ignored(
         &self,
         source: wind_ipc::protocol::ModeSwitchSource,
@@ -3922,7 +3981,7 @@ impl Coordinator {
     /// 只在 [`Self::cancel_caps_on_switch`] 返回真时调用；没取消时两条路径照旧（Shift 翻转、
     /// Ctrl+空格 按请求）。
     ///
-    /// `chinese`（出厂）对两条路径给不同结果是有意的：Shift 没有方向，归位中文（翻转的话被大写
+    /// `chinese`（默认）对两条路径给不同结果是有意的：Shift 没有方向，归位中文（翻转的话被大写
     /// 压着的 `chinese_mode=true` 会翻成英文，像是切了没反应）；Ctrl+空格带着系统算好的目标，按目标。
     pub(crate) fn mode_after_caps_cancel(
         setting: &str,
@@ -4923,10 +4982,10 @@ impl Coordinator {
         }
     }
 
-    /// 方案文件/方案覆盖里某些段解析失败、已回落出厂默认值 ⇒ 提示用户。返回是否弹了。
+    /// 方案文件/方案覆盖里某些段解析失败、已回落默认值 ⇒ 提示用户。返回是否弹了。
     ///
     /// 段级降级（`EngineManager::salvage_schema`）救回了方案的其余部分，代价是被降级的那一段
-    /// 悄悄变回出厂值；没有提示用户只会看到「写了没反应」。同 [`Self::notify_config_syntax_error`]。
+    /// 悄悄变回默认值；没有提示用户只会看到「写了没反应」。同 [`Self::notify_config_syntax_error`]。
     ///
     /// 列表限长（批量改坏能攒出十几条）；数量只由外层 `{total}` 说一次，括号里超长只补「等」，
     /// 同 `UnparsableLayer::lines_phrase`。
@@ -4956,7 +5015,7 @@ impl Coordinator {
             listed
         };
         self.show_toast(
-            &format!("方案「{label}」有 {total} 项设置无法识别（{items}），已按出厂默认处理"),
+            &format!("方案「{label}」有 {total} 项设置无法识别（{items}），已按默认处理"),
             ToastPosition::BottomCenter,
             ToastKind::Error,
         );
@@ -5330,9 +5389,12 @@ impl Coordinator {
         // 候选窗尺寸下限（ui.candidate.min_window_width_* / min_window_height_* / min_rows，抗抖动）
         self.send_candidate_min_size();
         // 悬停提示延迟（ui.tooltip.delay）
-        let _ = self
-            .ui_tx
-            .send(UiCommand::SetTooltipDelay(bundle.config.ui.tooltip.delay));
+        let _ = self.ui_tx.send(UiCommand::SetTooltipDelay(
+            bundle.config.ui.tooltip.effective_delay(),
+        ));
+        let _ = self.ui_tx.send(UiCommand::SetTooltipPinHint(
+            bundle.config.ui.tooltip.pin_hint,
+        ));
         // 工具栏自动隐藏（ui.toolbar.auto_hide / auto_hide_delay 秒→毫秒；下限 1 秒防误设 0 即隐）。
         let tb = &bundle.config.ui.toolbar;
         let _ = self.ui_tx.send(UiCommand::SetToolbarAutoHide {
@@ -5494,6 +5556,8 @@ impl Coordinator {
         };
         self.hover_index
             .store(target, std::sync::atomic::Ordering::Relaxed);
+        self.tip_by_key
+            .store(target >= 0, std::sync::atomic::Ordering::Relaxed);
         self.notify_ui_update(state);
         KeyAction::Consumed
     }
@@ -5677,7 +5741,7 @@ impl Coordinator {
                     return Some(KeyAction::Consumed);
                 }
             }
-            // 整音节跳（出厂绑 Ctrl+←/→，rime `left_by_syllable` / `right_by_syllable`）。
+            // 整音节跳（默认绑 Ctrl+←/→，rime `left_by_syllable` / `right_by_syllable`）。
             // 门卫同 `CaretLeft`：overlay 让位、无会话放行；无切分时退回单字符。
             wind_config::SessionAction::SyllablePrev | wind_config::SessionAction::SyllableNext => {
                 if state.active.is_some() || !Self::has_input_session(state) {
@@ -6002,12 +6066,18 @@ impl Coordinator {
         //
         // 短语候选必须再问一次短语层：它们的 `code` 恒为空串，前缀命中与精确命中在候选上同形。
         // 不加这道判据，5 码短语 `zzsfz` 在打 `zzsfa` 时会被顶出，而正确行为是落进空码。
-        let pre_display_first = state.candidates.first().cloned().filter(|c| {
-            // 通配结果不参与顶码：混输下通配串 +1 键时显示首选就是通配结果，在此剔除，与通配关闭 /
-            // 纯码表的行为一致。
-            (c.source == CandidateSource::CodeTable && !c.is_wildcard)
-                || ((c.is_phrase || c.is_command) && self.phrase_has_exact_code(state, &pre_buf))
-        });
+        // 取高亮项而非第一项：用户用方向键停在重码的另一项上再续打，顶出的是它（空码顶功的约定，
+        // 顶码同口径）。没动过高亮时二者相同。
+        let pre_display_first = self
+            .highlight_for_top_commit(state)
+            .map(|(_, c)| c)
+            .filter(|c| {
+                // 通配结果不参与顶码：混输下通配串 +1 键时显示首选就是通配结果，在此剔除，与通配关闭 /
+                // 纯码表的行为一致。
+                (c.source == CandidateSource::CodeTable && !c.is_wildcard)
+                    || ((c.is_phrase || c.is_command)
+                        && self.phrase_has_exact_code(state, &pre_buf))
+            });
         // 在光标处插入。后续顶码/候选刷新一律按整串缓冲判定，光标不参与引擎查询。
         preedit_cursor::BufEdit::new_cased(
             &mut state.input_buffer,
@@ -6201,13 +6271,13 @@ impl Coordinator {
         Some(self.accumulate_code_char(state, lower, ch))
     }
 
-    /// 组码中符号入缓冲闸门（`input.buffer_symbol_chars`，出厂 `-`）：打 `sun-panel`。
+    /// 组码中符号入缓冲闸门（`input.buffer_symbol_chars`，默认 `-`）：打 `sun-panel`。
     ///
     /// 与 [`Self::try_code_char_gate`] 的分工是「谁让位」：那道管真码元（方案 `input_chars`），
     /// 无条件夺取该键，冲突由 [`Self::code_char_conflicts`] 告警。本闸门让位优先，只捡该键此刻
     /// 空着的那一格（见 [`Self::symbol_buffer_key_free`]），本身不制造冲突，不进那张清单。
     ///
-    /// 存在理由：`-` 既是英文标识符高频字符又是出厂翻页键。配成翻页键时首页按下被吞、没反应；
+    /// 存在理由：`-` 既是英文标识符高频字符又是默认翻页键。配成翻页键时首页按下被吞、没反应；
     /// 不配则落标点臂顶码上屏；写进 `input_chars` 又会夺走翻页身份，且拼音方案的 `input_chars`
     /// 由双拼布局推导、不读该字段。
     ///
@@ -7197,6 +7267,14 @@ impl Coordinator {
         // 展开态一帧有好几页候选，悬停气泡只为鼠标下的那一格渲染：UI 本来只显示那一格，逐格渲染
         // 会把持锁热路径的开销放大成行数倍。
         let hover_now = self.hover_target();
+        // 悬停提示关着（`ui.tooltip.hover`）时只有按键开出来的那一格渲染提示，鼠标悬停不弹气泡。
+        let tip_by_hover = self.rt().config.ui.tooltip.hover;
+        let tip_target_now =
+            if tip_by_hover || self.tip_by_key.load(std::sync::atomic::Ordering::Relaxed) {
+                hover_now
+            } else {
+                -1
+            };
         // 展开态带序号的格子（平铺下标区间）：从高亮行行首起，按 `grid_index_fill` 往下顺延，
         // 与数字键的选择范围 `select_range` 同源。
         let grid_index = self.grid_index_of(state, grid_range);
@@ -7284,7 +7362,8 @@ impl Coordinator {
             .map(|(i, c)| {
                 let full = self.cand_display_text(state, c);
                 let disp = truncate(&full);
-                let tip_skipped = grid_range.is_some() && i as i32 != hover_now;
+                let tip_skipped =
+                    (grid_range.is_some() || !tip_by_hover) && i as i32 != tip_target_now;
                 let rendered = if tip_skipped {
                     Default::default()
                 } else {
@@ -7525,7 +7604,8 @@ impl Coordinator {
     pub(crate) fn handle_ui_event(&self, ev: UiEvent) {
         match ev {
             UiEvent::CandidateSelect(i) => self.mouse_select(i),
-            UiEvent::Page(dir) => self.mouse_page(dir),
+            UiEvent::Page(dir) => self.mouse_page(dir, false),
+            UiEvent::PageClick(dir) => self.mouse_page(dir, true),
             UiEvent::Hover(i) => self.mouse_hover(i),
             UiEvent::Toolbar(a) => self.mouse_toolbar(a),
             UiEvent::ToolbarMoved { right, bottom } => self.save_toolbar_anchor(right, bottom),
@@ -7939,25 +8019,51 @@ impl Coordinator {
         }
     }
 
-    /// 滚轮翻页：dir<0 上一页，dir>0 下一页；仅重绘候选窗，不上屏。
+    /// 鼠标翻页：dir<0 上一页，dir>0 下一页；仅重绘候选窗，不上屏。`click` 区分翻页箭头与滚轮。
     ///
-    /// 展开态下滚一行（翻页箭头同此）；收起态往下翻与翻页键同语义——先试展开。
-    fn mouse_page(&self, dir: i32) {
+    /// 展开态下滚一行；收起态往下翻与翻页键同语义——先试展开。往上到第一行：滚轮停住（滚过头是
+    /// 常事），箭头则收起——展开态的「上一页」不该是个点了没反应的禁用按钮。
+    ///
+    /// 点箭头后候选窗会重绘（页变了、甚至整体展开 / 收起），按钮可能换位置，也会清掉悬停：
+    /// 通知 UI 让光标跟着按钮、恢复它的高亮（见 `UiCommand::FollowPager`）。
+    fn mouse_page(&self, dir: i32, click: bool) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.candidates.is_empty() {
             return;
         }
+        let hover_before = self.hover_target();
         let changed = if Self::grid_active(&state) {
-            // 鼠标往上滚到第一行就停住，不像 ↑ 那样收起：滚轮滚过头是常事。
-            self.grid_scroll(&mut state, dir > 0)
+            if dir > 0 {
+                self.grid_scroll(&mut state, true)
+            } else {
+                self.grid_scroll(&mut state, false) || (click && self.collapse_grid(&mut state))
+            }
         } else if dir < 0 {
             self.page_prev(&mut state)
         } else {
             self.expand_on_page_next(&mut state) || self.page_next(&mut state)
         };
-        if changed {
-            self.notify_ui_update(&state);
+        if !changed {
+            // `page_prev` / `page_next` 不论翻没翻成都清了悬停，没重绘就得还回去，
+            // 否则协调器与屏上的高亮对不上。
+            self.hover_index
+                .store(hover_before, std::sync::atomic::Ordering::Relaxed);
+            return;
         }
+        #[cfg(windows)]
+        if click {
+            let tag = if dir < 0 {
+                wind_ui_types::HOVER_PAGE_PREV
+            } else {
+                wind_ui_types::HOVER_PAGE_NEXT
+            };
+            // 先于重绘发出：UI 线程按序处理，渲染那一帧时据此落位。
+            let _ = self.ui_tx.send(UiCommand::FollowPager {
+                tag,
+                warp: self.rt().config.ui.candidate.pager_follow_cursor,
+            });
+        }
+        self.notify_ui_update(&state);
     }
 
     /// 悬停高亮：设置独立的悬停目标（候选或翻页器），不改键盘选中项，重绘。
@@ -7992,6 +8098,8 @@ impl Coordinator {
             .swap(new_hover, std::sync::atomic::Ordering::Relaxed)
             != new_hover
         {
+            self.tip_by_key
+                .store(false, std::sync::atomic::Ordering::Relaxed);
             self.notify_ui_update(&state);
         }
     }
@@ -8891,7 +8999,7 @@ impl Coordinator {
     /// CapsLock 在英文输入态临时夺取为「候选大小写档位循环」：默认 → 全大写 → 全小写 → 默认。
     /// 返回 `None` = 本次不夺取，按键归原有语义。
     ///
-    /// 三道守卫缺一不可：`input.capslock.english_case_cycle`（出厂关）；[`Self::in_english_input_context`
+    /// 三道守卫缺一不可：`input.capslock.english_case_cycle`（默认关）；[`Self::in_english_input_context`
     /// ]（英文方案常驻或临英）；有候选（空闲时 CapsLock 仍是大写锁定）。
     ///
     /// 重建候选而不是就地改写：就地重套档位要先把每条还原成词库原文（`case_source`），漏一条就切一半，
@@ -9011,11 +9119,11 @@ impl Coordinator {
     /// 整句切换键（拼音 / 码表各一把，见 [`Self::active_sentence_cycle_key`]）：在整句池里滚动显示窗口。
     ///
     /// 与英文大小写档位循环同属「候选显示期间生效的快捷键」、同为临时夺取：守卫任一不成立即返回
-    /// `None`，按键落回本来的语义（Tab 出厂是高亮下移键）。
+    /// `None`，按键落回本来的语义（Tab 默认是高亮下移键）。
     ///
     /// 守卫：配了键 / 按的就是那个键（含 Shift 位）/ 不是本方案的手动分隔符、也没被本方案
     /// `[key_actions]` 绑定（那两者在打拼音中途有自己的语义）/ 普通拼音输入态（无 overlay）/
-    /// 有输入 / 整句池 ≥ 2 条（出厂 `sentence_max_count = 1` 时池子恒空，配了键也不吃）。
+    /// 有输入 / 整句池 ≥ 2 条（默认 `sentence_max_count = 1` 时池子恒空，配了键也不吃）。
     ///
     /// 切换不重新转换：池子是这串输入的完整解码结果，换窗口只是换显示；下一次按键时池子与窗口
     /// 一并重置（见 `State::sentence_pool`）。
@@ -9936,7 +10044,7 @@ impl Coordinator {
         // `${word_code}` / `${code_source}` 的来源方案（循环外解析一次，没有段引用就不碰）：码表方案=
         // 自身、混输=其主码表成员、拼音=全局主码表。编码按词查方案词库反查索引（含用户层，见
         // text-code-lookup.md），不按取码规则生成。来源方案≠活跃方案（或临拼/快捷输入反查模式）时
-        // `${code_source}` 才有值，出厂段名据此显示为 [编码(五笔)]。
+        // `${code_source}` 才有值，默认段名据此显示为 [编码(五笔)]。
         let code_schema = (tip.references("word_code") || tip.references("code_source"))
             .then(|| self.engine_mgr.code_source_schema())
             .filter(|s| !s.is_empty());
@@ -10187,7 +10295,7 @@ impl Coordinator {
 /// - `is_synthesized`：引擎新拼出来的，还是词库本就有这个词条（同文合并会给后者补上整句身份）；
 /// - `is_sentence_demoted`：是否已让位于精确整词（还在列表里，只是不占首位）。
 ///
-/// N-best 名次 `sentence_rank` 只在 ≥ 2 时写成 `整句#2(…)`，最优解与出厂单条整句不标号。
+/// N-best 名次 `sentence_rank` 只在 ≥ 2 时写成 `整句#2(…)`，最优解与默认单条整句不标号。
 fn sentence_debug_tag(c: &Candidate) -> Option<String> {
     if !c.is_sentence {
         return None;

@@ -219,6 +219,7 @@ fn default_id_and_name_come_from_host_hint() {
     let hint = |name: &str, model: &str| DeviceHint {
         name: name.into(),
         model: model.into(),
+        ..Default::default()
     };
     use IdSource::*;
     let cases = [
@@ -261,7 +262,7 @@ fn default_id_and_name_come_from_host_hint() {
         assert_eq!(display_name(&r.settings, &r.cfg.device_hint), shown);
         assert_eq!(r.status().device_name, shown);
         assert_eq!(r.state.id_source, source, "{id}");
-        // 只有同步设置里起的名字（或非出厂主机名）派生的号，同号才建议恢复
+        // 只有同步设置里起的名字（或非默认主机名）派生的号，同号才建议恢复
         let want = if source == Name {
             "restore"
         } else {
@@ -2476,6 +2477,7 @@ fn same_id_default_follows_recorded_source() {
         DeviceHint {
             name: "我的手机".into(),
             model: "Pixel 8".into(),
+            ..Default::default()
         },
         Box::new(MemFactory(mem)),
     );
@@ -3433,4 +3435,24 @@ fn rename_device_is_refused_when_write_level_above_ours() {
     assert!(e.contains("更新到最新版本"), "{e}");
     assert_eq!(r.state.device, "pc");
     assert_eq!(mem.keys("windinput-sync/"), before, "远端原样");
+}
+
+/// 名册里的手机平台（安卓、鸿蒙）归移动端，其余归电脑：鸿蒙设备不能被当成电脑拉进桌面组。
+#[test]
+fn phone_platforms_are_mobile_class() {
+    assert_eq!(class_of_platform("android"), DeviceClass::Mobile);
+    assert_eq!(class_of_platform("harmonyos"), DeviceClass::Mobile);
+    assert_eq!(class_of_platform("harmonyos_pc"), DeviceClass::Mobile);
+    for p in ["windows", "macos", "linux", ""] {
+        assert_eq!(class_of_platform(p), DeviceClass::Desktop, "{p}");
+    }
+}
+
+/// 鸿蒙的电脑形态在名册里另报平台名；别的平台不受「电脑形态」影响。
+#[test]
+fn harmonyos_desktop_form_reports_its_own_platform() {
+    assert_eq!(roster_platform("harmonyos", true), "harmonyos_pc");
+    assert_eq!(roster_platform("harmonyos", false), "harmonyos");
+    assert_eq!(roster_platform("android", true), "android");
+    assert_eq!(roster_platform("windows", false), "windows");
 }
