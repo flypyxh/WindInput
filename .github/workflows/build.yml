@@ -31,6 +31,12 @@ jobs:
           repository: huanfeng/wind-installer
           path: wind-installer
 
+      - name: 检出 wind-setting（设置程序，需与主仓平级）
+        uses: actions/checkout@v4
+        with:
+          repository: huanfeng/wind-setting
+          path: wind-setting
+
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -63,11 +69,12 @@ jobs:
         working-directory: WindInput
         shell: pwsh
         run: |
-          foreach ($f in @('wind_input.exe', 'wind_tsf.dll', 'wind_tsf_x86.dll')) {
+          foreach ($f in @('wind_input.exe', 'wind_tsf.dll', 'wind_tsf_x86.dll', 'wind_setting.exe')) {
             if (-not (Test-Path "build\$f")) { throw "缺少关键产物 build\$f" }
             Write-Host "OK  $f"
           }
           if (-not (Test-Path 'build\data')) { throw '缺少 build\data' }
+          if (-not (Test-Path 'build\data_custom\custom.toml')) { throw '缺少定制层 build\data_custom\custom.toml' }
           $n = (Get-ChildItem build -Recurse -File | Measure-Object).Count
           Write-Host "build\ 文件总数: $n"
 
