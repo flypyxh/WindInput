@@ -1,37 +1,38 @@
-//! 编进产物的内置主题（`data/themes/`）：编辑器里的主题 `base = "default"` 之类要能找到它们，
+//! 编进产物的内置主题（`assets/themes/`，随 crate 自带）：编辑器里的主题 `base = "default"` 之类要能找到它们，
 //! 与 core 按目录加载时同一份文本；图片资产（`_base` 的翻页箭头）登记进内存资源表。
 //!
 //! 内置主题有增删时这里跟着改——`lists_every_builtin_theme_and_asset` 会红。
+//! 这些文本在编译期嵌入，不依赖运行时 `data/themes/` 的布局；定制版可以只带自己的主题。
 
 /// `(主题 id, theme.toml 文本)`。
 const THEMES: &[(&str, &str)] = &[
     (
         "_base",
-        include_str!("../../../../data/themes/_base/theme.toml"),
+        include_str!("../assets/themes/_base/theme.toml"),
     ),
     (
         "_qingfeng",
-        include_str!("../../../../data/themes/_qingfeng/theme.toml"),
+        include_str!("../assets/themes/_qingfeng/theme.toml"),
     ),
     (
         "amber",
-        include_str!("../../../../data/themes/amber/theme.toml"),
+        include_str!("../assets/themes/amber/theme.toml"),
     ),
     (
         "default",
-        include_str!("../../../../data/themes/default/theme.toml"),
+        include_str!("../assets/themes/default/theme.toml"),
     ),
     (
         "jade",
-        include_str!("../../../../data/themes/jade/theme.toml"),
+        include_str!("../assets/themes/jade/theme.toml"),
     ),
     (
         "msime",
-        include_str!("../../../../data/themes/msime/theme.toml"),
+        include_str!("../assets/themes/msime/theme.toml"),
     ),
     (
         "violet",
-        include_str!("../../../../data/themes/violet/theme.toml"),
+        include_str!("../assets/themes/violet/theme.toml"),
     ),
 ];
 
@@ -40,12 +41,12 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     (
         "_base",
         "chevron_next.svg",
-        include_bytes!("../../../../data/themes/_base/chevron_next.svg"),
+        include_bytes!("../assets/themes/_base/chevron_next.svg"),
     ),
     (
         "_base",
         "chevron_prev.svg",
-        include_bytes!("../../../../data/themes/_base/chevron_prev.svg"),
+        include_bytes!("../assets/themes/_base/chevron_prev.svg"),
     ),
 ];
 
@@ -76,10 +77,10 @@ pub fn add_assets(m: &mut wind_scene::assets::MemoryAssets) {
 mod tests {
     use super::*;
 
-    /// 与 `data/themes/` 逐个对齐：漏编一个内置主题，用户主题 `base` 到它就在编辑器里报找不到。
+    /// 与 `assets/themes/` 逐个对齐：漏编一个内置主题，用户主题 `base` 到它就在编辑器里报找不到。
     #[test]
     fn lists_every_builtin_theme_and_asset() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/themes");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/themes");
         let ids = wind_theme::list_theme_ids(&root);
         assert_eq!(theme_ids().collect::<Vec<_>>(), ids);
         let mut files = Vec::new();
