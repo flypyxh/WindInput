@@ -67,8 +67,7 @@ check_min schemas/english/en.dict.yaml 1000
 check_min opencc/STPhrases.octrie 100000
 check_min pinyin_map.txt 10000
 check_min schemas/stroke/stroke.dict.yaml 500000
-check_min schemas/comments/en_zh.txt 300000
-check_min schemas/comments/zh_en.txt 3000000
+# 中英释义注释词库: 小鹤定制版已移除, dev.sh 跳过生成, 故不再校验。
 noncomment="$(grep -vE '^[[:space:]]*(#|$)' "$D/compat.toml" || true)"
 if [[ -n "$noncomment" ]]; then bad "compat.toml 含非注释内容（应为零规则）"; else ok "compat.toml 零规则"; fi
 
