@@ -1,587 +1,440 @@
-# WindInput 系统短语（随程序发布，不要直接修改；用法见文档站「命令短语」，设计见 docs/design/command-bar-design.md）
-# 文本中的 $变量 运行时展开（$var / ${var}，$$ 为字面 $）。
+# WindInput 系统短语
+# 随程序打包发布，用户不应直接修改此文件
+# 文本中的 $变量 会在运行时自动展开（$var / ${var}，$$ 转义为 $）
 #
-# weight:   0~10000，短语内排序权重，缺省 1000
-# position: 同 code 多条的次序（升序）
-# platform: ""/"all" 全平台；windows / macos / linux / android / harmonyos 仅该平台；
-#   desktop = 电脑三平台（手机上执行不了的条目用它）；mobile = 手机（android / harmonyos）。各平台做法不同的 code 每平台各写一条。
-# enabled:  默认是否启用，缺省开；false 的条目仍出现在短语管理里，「恢复默认」回到这里的值。
+# weight: 0~10000 短语 tier 内排序权重，未设置默认 1000（中位）
+# position: 仅同 code 多条 tie-break（升序）
+# platform: ""/"all"=全平台；"windows"/"darwin"/"linux"=仅该平台
+# 详见 docs/design/command-bar-design.md
 
 [[phrases]]
-code = 'date'
-text = '$Y年$M月$D日'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'date'
-text = '$Y-$MM-$DD'
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'date'
-text = '$Y.$MM.$DD'
-weight = 800
-position = 3
-
-[[phrases]]
-code = 'date'
-text = '$Y/$MM/$DD'
-weight = 800
-position = 4
-
-[[phrases]]
-code = 'date'
-text = '${YC}年${MC}月${DC}日'
-weight = 800
-position = 5
-
-# 农历两条，weight 低于公历形态故排其后；$LF 非节日为空。农历大全见 zznl。
-[[phrases]]
-code = 'date'
-text = '农历$LMD$LF'
-weight = 600
-position = 6
-
-[[phrases]]
-code = 'date'
-text = '$LY$LZ年$LMD$LF'
-weight = 600
-position = 7
-
-[[phrases]]
-code = 'time'
-text = '$HH:$mm:$ss'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'time'
-text = '$HH:$mm'
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'time'
-text = '$HH时$mm分$ss秒'
-weight = 800
-position = 3
-
-# ⚠ datm 权重刻意高于常规的 1000/800：它是五笔「万花筒」(w=1080) 的全码，
-# 短语与码表精确候选直接比权重，三条都需越过 1080。
-[[phrases]]
-code = 'datm'
-text = '$Y年$M月$D日 $HH:$mm:$ss'
-weight = 1200
-position = 1
-
-[[phrases]]
-code = 'datm'
-text = '$Y-$MM-$DD $HH:$mm:$ss'
-weight = 1100
-position = 2
-
-[[phrases]]
-code = 'datm'
-text = '${YC}年${MC}月${DC}日 $HH:$mm:$ss'
-weight = 1100
-position = 3
-
-[[phrases]]
-code = 'week'
-text = '星期$WC'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'week'
-text = '周$WC'
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'week'
-text = '$Y年$M月$D日 星期$WC'
-weight = 800
-position = 3
-
-[[phrases]]
-code = 'week'
-text = '$Y年$M月$D日 周$WC'
-weight = 800
-position = 4
-
-[[phrases]]
-code = 'uuid'
-text = '$uuid'
-weight = 1000
-
-[[phrases]]
-code = 'tmts'
-text = '$ts'
-enabled = false
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'tmts'
-text = '$tsms'
-enabled = false
-weight = 800
-position = 3
-
-[[phrases]]
-code = 'zzbd'
-text = '$AA("标点", "、。·ˉˇ¨〃々—～‖…‘’“”〔〕〈〉《》「」『』〖〗【】±×÷∶∧∨∑∏∪∩∈∷√⊥∥∠⌒⊙∫∮≡≌≈∽∝≠≮≯≤≥∞∵∴♂♀°′″℃＄¤￠￡‰§№☆★○●◎◇◆□■△▲※→←↑↓〓")'
+code = 'ofbd'
+text = '$SS("[标点]", $CC("“”", ime.pair("“", "”")), $CC("‘’", ime.pair("‘", "’")), $CC("《》", ime.pair("《", "》")), $CC("〈〉", ime.pair("〈", "〉")), $CC("（）", ime.pair("（", "）")), $CC("〔〕", ime.pair("〔", "〕")), $CC("「」", ime.pair("「", "」")), $CC("『』", ime.pair("『", "』")), $CC("【】", ime.pair("【", "】")), $CC("〖〗", ime.pair("〖", "〗")), $CC("［］", ime.pair("［", "］")), $CC("｛｝", ime.pair("｛", "｝")), "．", "。", "，", "、", "；", "：", "？", "！", "…", "—", "·", "ˉ", "ˇ", "¨", "々", "～", "‖", "∶", "＂", "＇", "｀", "｜")'
 weight = 1230
 
 [[phrases]]
-code = 'zzsz'
-text = '$AA("数字", "❶❷❸❹❺❻❼❽❾❿")'
-weight = 1220
-
-[[phrases]]
-code = 'zzzm'
-text = '$AA("字母", "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ")'
+code = 'ofzm'
+text = '$AA("[字母]", "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ")'
 weight = 1210
 
 [[phrases]]
-code = 'zzpp'
-text = '$AA("偏旁", "亻彳讠饣艹丶乛亠冖宀冫丷扌氵灬丨亅丿乚勹匚冂凵爫忄丬纟疒阝刂卩犭辶廴钅礻衤罒覀夂癶耂牜虍歺糹釒飠")'
+code = 'ofpp'
+text = '$AA("[偏旁]", "亻彳讠饣艹丶乛亠冖宀冫丷扌氵灬丨亅丿乚勹匚冂凵爫忄丬纟疒阝刂卩犭辶廴钅礻衤罒覀夂癶耂牜虍歺糹釒飠")'
 weight = 1200
 
 [[phrases]]
-code = 'zzdw'
-text = '$AA("单位", "㎎㎏㎜㎝㎞㎡㏄㏎㏑㏒㏕")'
+code = 'ofdw'
+text = '$AA("[单位]", "㎎㎏㎜㎝㎞㎡㏄㏎㏑㏒㏕")'
 weight = 1190
 
 [[phrases]]
-code = 'zzpy'
-text = '$AA("拼音", "āáǎàōóǒòêēéěèīíǐìǖǘǚǜüūúǔù")'
+code = 'ofpy'
+text = '$AA("[拼音]", "āáǎàōóǒòêēéěèīíǐìǖǘǚǜüūúǔùḿm̀ńňǹ")'
 weight = 1180
 
 [[phrases]]
-code = 'zzds'
-text = '$AA("点号数字", "⒈⒉⒊⒋⒌⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛")'
+code = 'ofdu'
+text = '$AA("[点号数字]", "⒈⒉⒊⒋⒌⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛")'
 weight = 1170
 
 [[phrases]]
-code = 'zzks'
-text = '$AA("括号数字", "⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇")'
+code = 'ofku'
+text = '$AA("[括号数字]", "⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇")'
 weight = 1160
 
 [[phrases]]
-code = 'zzys'
-text = '$AA("圆圈数字", "①②③④⑤⑥⑦⑧⑨⑩")'
+code = 'ofyu'
+text = '$AA("[圆圈数字]", "①②③④⑤⑥⑦⑧⑨⑩")'
 weight = 1150
 
 [[phrases]]
-code = 'zzzs'
-text = '$AA("中文数字", "㈠㈡㈢㈣㈤㈥㈦㈧㈨㈩")'
+code = 'ofvu'
+text = '$AA("[中文数字]", "㈠㈡㈢㈣㈤㈥㈦㈧㈨㈩")'
 weight = 1140
 
 [[phrases]]
-code = 'zzhb'
-text = '$AA("货币符号", "＄￠￡￥¤")'
+code = 'ofhb'
+text = '$AA("[货币符号]", "＄￠￡￥¤")'
 weight = 1130
 
 [[phrases]]
-code = 'zzjt'
-text = '$AA("箭头符号", "→↑←↓↖↗↘↙")'
+code = 'ofjt'
+text = '$AA("[箭头符号]", "→↑←↓↖↗↘↙↔⇆⇤⇥«»")'
 weight = 1120
 
 [[phrases]]
-code = 'zzde'
-text = '$AA("大写俄文", "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ")'
+code = 'ofed'
+text = '$AA("[俄文大写]", "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ")'
 weight = 1110
 
 [[phrases]]
-code = 'zzxe'
-text = '$AA("小写俄文", "абвгдежзийклмнопрстуфхцчшщъыьэюяё")'
+code = 'ofex'
+text = '$AA("[俄文小写]", "абвгдежзийклмнопрстуфхцчшщъыьэюяё")'
 weight = 1100
 
 [[phrases]]
-code = 'zzdl'
-text = '$AA("大写罗马", "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ")'
+code = 'ofld'
+text = '$AA("[罗马大写]", "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ")'
 weight = 1090
 
 [[phrases]]
-code = 'zzxl'
-text = '$AA("小写罗马", "ⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹ")'
+code = 'oflx'
+text = '$AA("[罗马小写]", "ⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹ")'
 weight = 1080
 
 [[phrases]]
-code = 'zzdx'
-text = '$AA("大写希腊", "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ")'
+code = 'ofxd'
+text = '$AA("[希腊大写]", "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ")'
 weight = 1070
 
 [[phrases]]
-code = 'zzxx'
-text = '$AA("小写希腊", "αβγδεζηθικλμνξοπρστυφχψω")'
+code = 'ofxx'
+text = '$AA("[希腊小写]", "αβγδεζηθικλμνξοπρστυφχψω")'
 weight = 1060
 
 [[phrases]]
-code = 'zzpj'
-text = '$AA("平假名", "ぁあぃいぅうぇえぉおかがきぎぱくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをん゛゜ゝゞ")'
+code = 'ofrd'
+text = '$AA("[平假名]", "ぁあぃいぅうぇえぉおかがきぎぱくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをん゛゜ゝゞ")'
 weight = 1050
 
 [[phrases]]
-code = 'zzjp'
-text = '$AA("片假名", "ァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶーヽヾ")'
+code = 'ofrx'
+text = '$AA("[片假名]", "ァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶーヽヾ")'
 weight = 1040
 
 [[phrases]]
-code = 'zzsx'
-text = '$AA("数学符号", "＋－＜＝＞±×÷∈∏∑∕√∝∞∟∠∣∥∧∨∩∪∫∮∴∵∶∷∽≈≌≒≠≡≤≥≦≧≮≯⊕⊙⊥⊿")'
+code = 'ofux'
+text = '$AA("[数学符号]", "＋－＜＝＞±×÷∈∏∑∕√∝∞∟∠∣∥∧∨∩∪∫∮∴∵∶∷∽≈≌≒≠≡≤≥≦≧≮≯⊕⊙⊥⊿")'
 weight = 1030
 
 [[phrases]]
-code = 'zzts'
-text = '$AA("特殊符号", "℃°‰♂♀§№☆★○●◎◇◆□■△▲※〓＃＆＠＼＾＿￣")'
+code = 'oftu'
+text = '$AA("[特殊符号]", "℃°‰♂♀§№☆★○●◎◇◆□■△▲※〓＃＆＠＼＾＿￣")'
 weight = 1020
 
 [[phrases]]
-code = 'zzzy'
-text = '$AA("注音符号", "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ")'
+code = 'ofvy'
+text = '$AA("[注音符号]", "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ")'
 weight = 1010
 
 [[phrases]]
-code = 'zzsb'
-text = '$AA("上标", "¹²³⁴⁵⁶⁷⁸⁹⁰⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ")'
-weight = 1009
-
-[[phrases]]
-code = 'zzxb'
-text = '$AA("下标", "₁₂₃₄₅₆₇₈₉₀₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")'
-weight = 1008
-
-[[phrases]]
-code = 'zzrq'
-text = '$Y年$M月$D日'
+code = 'ofub'
+text = '$AA("[上标符号]", "¹²³⁴⁵⁶⁷⁸⁹⁰⁺⁻⁼⁽⁾ⁿˣʸ")'
 weight = 1000
-position = 1
 
 [[phrases]]
-code = 'zzrq'
-text = '$Y-$MM-$DD'
-weight = 800
-position = 2
+code = 'ofxb'
+text = '$AA("[下标符号]", "₁₂₃₄₅₆₇₈₉₀₊₋₌₍₎ₙₐₑ")'
+weight = 990
 
 [[phrases]]
-code = 'zzrq'
-text = '$Y.$MM.$DD'
-weight = 800
-position = 3
+code = 'ofvb'
+text = '$AA("[制表符号]", "┌└┐┘─│├┤┬┴┼┏┗┓┛━┃┣┫┳┻╋")'
+weight = 980
 
 [[phrases]]
-code = 'zzrq'
-text = '$Y/$MM/$DD'
-weight = 800
-position = 4
+code = 'ofjg'
+text = '$AA("[结构符号]", "⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")'
+weight = 970
 
 [[phrases]]
-code = 'zzrq'
-text = '${YC}年${MC}月${DC}日'
-weight = 800
-position = 5
+code = 'ofbg'
+text = '$SS("[八卦符号]", "乾☰", "坤☷", "震☳", "艮☶", "离☲", "坎☵", "兑☱", "巽☴")'
+weight = 960
 
-# 与 date 的农历两条一致（zzrq 是 date 的 zz 系列入口）。
+# 画图
 [[phrases]]
-code = 'zzrq'
-text = '农历$LMD$LF'
-weight = 600
-position = 6
-
+code = 'oht'
+text = '$CC("[画图]", proc.run("mspaint.exe"))'
+weight = 1200
+platform = 'windows'
+# 控制面板
 [[phrases]]
-code = 'zzrq'
-text = '$LY$LZ年$LMD$LF'
-weight = 600
-position = 7
-
-# 农历专用组（当天农历）。position 7 只有 $LF，非节日整条展开为空被丢弃，
-# 因此只在节日当天出现。
+code = 'okvi'
+text = '$CC("[控制面板]", proc.run("control.exe"))'
+weight = 1201
+platform = 'windows'
 [[phrases]]
-code = 'zznl'
-text = '农历$LMD$LF'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'zznl'
-text = '$LMD'
-weight = 900
-position = 2
-
-[[phrases]]
-code = 'zznl'
-text = '$LY$LZ年$LMD$LF'
-weight = 900
-position = 3
-
-[[phrases]]
-code = 'zznl'
-text = '$LYN年$LMD'
-weight = 800
-position = 4
-
-[[phrases]]
-code = 'zznl'
-text = '$LY年'
-weight = 800
-position = 5
-
-[[phrases]]
-code = 'zznl'
-text = '$LZ年'
-weight = 800
-position = 6
-
-[[phrases]]
-code = 'zznl'
-text = '$LF'
-weight = 800
-position = 7
-
-[[phrases]]
-code = 'zznl'
-text = '$Y年$M月$D日 农历$LMD$LF'
-weight = 700
-position = 8
-
-[[phrases]]
-code = 'zzsj'
-text = '$HH:$mm:$ss'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'zzsj'
-text = '$HH:$mm'
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'zzsj'
-text = '$HH时$mm分$ss秒'
-weight = 800
-position = 3
-
-[[phrases]]
-code = 'zzxq'
-text = '星期$WC'
-weight = 1000
-position = 1
-
-[[phrases]]
-code = 'zzxq'
-text = '周$WC'
-weight = 800
-position = 2
-
-[[phrases]]
-code = 'zzxq'
-text = '$Y年$M月$D日 星期$WC'
-weight = 800
-position = 3
-
-[[phrases]]
-code = 'zzxq'
-text = '$Y年$M月$D日 周$WC'
-weight = 800
-position = 4
-
-[[phrases]]
-code = 'cobd'
-text = '$CC("打开百度", open("https://baidu.com"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cozd'
-text = '$CC("汉典:{last(1)}", open("https://www.zdic.net/hans/{url(last(1))}"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cono'
-text = '$CC("打开记事本", proc.run("notepad.exe"))'
-weight = 2000
+code = 'okvi'
+text = '$CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))'
+weight = 1200
 platform = 'windows'
 
 [[phrases]]
-code = 'cono'
-text = '$CC("打开文本编辑", proc.run("open", "-a", "TextEdit"))'
-weight = 2000
-platform = 'macos'
-
-# Linux 各桌面编辑器不同：按顺序试，第一个装了的即启动。
+code = 'owd'
+text = '$CC("[Word]", proc.run("winword.exe"))'
+weight = 1200
+platform = 'windows'
 [[phrases]]
-code = 'cono'
-text = '$CC("打开文本编辑器", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "mousepad", "xed", "pluma", "deepin-editor", "featherpad", "leafpad"))'
-weight = 2000
+code = 'oec'
+text = '$CC("[Excel]", proc.run("excel.exe"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'ojt'
+text = '$CC("[剪贴板]", key.tap("Win+V"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'ojy'
+text = '$CC("[静音开关]", key.tap("vk:0xad"))'
+weight = 1200
+platform = 'windows'
+
+# 记事本
+[[phrases]]
+code = 'oju'
+text = '$CC("[记事本]", proc.run("notepad.exe"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'oju'
+text = '$CC("[文本编辑]", proc.run("open", "-a", "TextEdit"))'
+weight = 1200
+platform = 'darwin'
+
+# Linux 各桌面自带的编辑器不同：按顺序试，第一个装了的即启动（GNOME / 旧 GNOME / KDE /
+# Xfce / Cinnamon / MATE / Deepin / LXQt / LXDE）。
+[[phrases]]
+code = 'oju'
+text = '$CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "mousepad", "xed", "pluma", "deepin-editor", "featherpad", "leafpad"))'
+weight = 1200
 platform = 'linux'
 
+# 计算器
 [[phrases]]
-code = 'coca'
-text = '$CC("打开计算器", proc.run("calc.exe"))'
-weight = 2000
+code = 'ojs'
+text = '$CC("[计算器]", proc.run("calc.exe"))'
+weight = 1200
 platform = 'windows'
 
 [[phrases]]
-code = 'coca'
-text = '$CC("打开计算器", proc.run("open", "-a", "Calculator"))'
-weight = 2000
-platform = 'macos'
+code = 'ojs'
+text = '$CC("[计算器]", proc.run("open", "-a", "Calculator"))'
+weight = 1200
+platform = 'darwin'
 
 [[phrases]]
-code = 'coca'
-text = '$CC("打开计算器", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))'
-weight = 2000
+code = 'ojs'
+text = '$CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))'
+weight = 1200
 platform = 'linux'
 
+# 删行
 [[phrases]]
-code = 'cohm'
-text = '$CC("打开用户主目录", open(env("USERPROFILE")))'
-weight = 2000
+code = 'oui'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'oiu'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
 platform = 'windows'
 
 [[phrases]]
-code = 'cohm'
-text = '$CC("打开用户主目录", open(env("HOME")))'
-weight = 2000
-platform = 'macos'
-
+code = 'oui'
+text = '$CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))'
+weight = 1200
+platform = 'darwin'
 [[phrases]]
-code = 'cohm'
-text = '$CC("打开用户主目录", open(env("HOME")))'
-weight = 2000
-platform = 'linux'
-
-[[phrases]]
-code = 'coll'
-text = '$CC(last(), type(last()))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'copa'
-text = '$CC("粘贴", clip.paste())'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cojk'
-text = '$CC("「」", ime.pair("「", "」"))'
-weight = 2000
-
-[[phrases]]
-code = 'codl'
-text = '$CC("[删行]", key.seq("Home", "Shift+End", "Backspace"))'
-weight = 2000
-platform = 'windows'
-
-[[phrases]]
-code = 'codl'
+code = 'oiu'
 text = '$CC("[删行]", key.seq("Ctrl+A", "Ctrl+K"))'
-weight = 2000
-platform = 'macos'
+weight = 1200
+platform = 'darwin'
 
-# Linux 上的按键合成由 Fcitx5 addon 经 forwardKey 交给当前应用。
 [[phrases]]
-code = 'codl'
-text = '$CC("[删行]", key.seq("Home", "Shift+End", "Backspace"))'
-weight = 2000
+code = 'oui'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'oiu'
+text = '$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))'
+weight = 1200
+platform = 'linux'
+
+# 码表目录
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}\\data\\schemas\\flypy"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'omb'
+text = '$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))'
+weight = 1200
+platform = 'linux'
+
+# 皮肤目录
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}\\data\\themes"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))'
+weight = 1201
+platform = 'darwin'
+[[phrases]]
+code = 'opf'
+text = '$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))'
+weight = 1201
+platform = 'linux'
+
+# 直通词库
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}\\data\\schemas\\flypy\\31_vt.dict.yaml"))'
+weight = 6000
+platform = 'windows'
+
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))'
+weight = 6000
+platform = 'darwin'
+[[phrases]]
+code = 'ovt'
+text = '$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))'
+weight = 6000
+platform = 'linux'
+
+# 用户词库
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))'
+weight = 1201
+platform = 'linux'
+
+# 导入用户词库
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'windows'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'darwin'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1202
+platform = 'linux'
+
+# 二简词提示
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'windows'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'darwin'
+
+[[phrases]]
+code = 'odr'
+text = '$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))'
+weight = 1200
+platform = 'linux'
+
+# 快符修改
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml"))'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'okf'
+text = '$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))'
+weight = 1201
+platform = 'linux'
+
+# 外用户词库
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("D:\\IME\\userfiles\\user.wdict.yaml"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("D:\\IME\\userfiles\\kf.wdict.yaml"))'
+weight = 1200
+platform = 'windows'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "D:\\IME\\userfiles\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "D:\\IME\\userfiles\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
+platform = 'windows'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))'
+weight = 1200
+platform = 'darwin'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
+platform = 'darwin'
+
+[[phrases]]
+code = 'oyh'
+text = '$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'okf'
+text = '$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))'
+weight = 1200
+platform = 'linux'
+[[phrases]]
+code = 'odr'
+text = '$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})'
+weight = 1201
 platform = 'linux'
 
 [[phrases]]
-code = 'cocp'
-text = '$CC("复制时间", clip.copy(now()))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'coad'
-text = '$CC("剪贴板加词:{clip()}", dict.add(clip()))'
-platform = 'desktop'
-weight = 2000
-
-# 剪贴板反查：复制字或词后打 cofc，候选为「文本: 编码 拼音」，选中上屏文字。
-# dict.rev(clip()) 省略 n 即整串反查。用 $CC 让显示与上屏分开：查不到时显示提示、
-# 上屏为空。逐字列举与版式自定义见文档站「命令短语」。
-[[phrases]]
-code = 'cofc'
-text = '$CC(default(dict.rev(clip()), "剪贴板反查（需先复制一个字或词）"), type(dict.rev(clip())))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'coen'
-text = '$CC("切中英", ime.toggle("cn-en"))'
-weight = 2000
-
-[[phrases]]
-code = 'cofs'
-text = '$CC("切全半角", ime.toggle("fullshape"))'
-weight = 2000
-
-[[phrases]]
-code = 'coly'
-text = '$CC("切横纵候选", ime.toggle("layout"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cocw'
-text = '$CC("切候选窗", ime.toggle("candwin"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'coss'
-text = '$CC("打开设置", setting.open(""))'
-platform = 'desktop'
-weight = 2000
-position = 1
-
-[[phrases]]
-code = 'cost'
-text = '$CC("切简繁", ime.toggle("s2t"))'
-weight = 2000
-
-[[phrases]]
-code = 'copm'
-text = '$CC("切编码模式", ime.toggle("preedit"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cotb'
-text = '$CC("切工具栏", ime.toggle("toolbar"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cozs'
-text = '$CC("切注释", ime.toggle("comment"))'
-platform = 'desktop'
-weight = 2000
-
-[[phrases]]
-code = 'cots'
-text = '$CC("切主题", ime.theme_cycle())'
-platform = 'desktop'
-weight = 2000
-
-# 手机专用（platform = 'mobile'）：常用短回复与颜文字。
-[[phrases]]
-code = 'zzhf'
-text = '$SS("常用回复", "好的", "收到", "好的，谢谢", "没问题", "稍等一下", "马上到", "在路上了", "在开会，稍后回复", "辛苦了", "晚点联系")'
-weight = 1240
-platform = 'mobile'
-
-[[phrases]]
-code = 'zzbq'
-text = '$SS("颜文字", "(＾▽＾)", "(´・ω・｀)", "╮(╯▽╰)╭", "(ಥ_ಥ)", "(๑•̀ㅂ•́)و✧", "ʕ•ᴥ•ʔ", "ヽ(✿ﾟ▽ﾟ)ノ", "(⊙_⊙)", "(｡•́︿•̀｡)", "o(*￣▽￣*)ブ")'
-weight = 1235
-platform = 'mobile'
+code = 'ofa'
+text = '$CC("[音形]", ime.schema("flypy"), ui.toast("音形已启用"))'
+weight = 1201

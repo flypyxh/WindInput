@@ -1,22 +1,14 @@
-# 清风设计基础主题：_ 前缀目录不显示在主题列表，仅供「清风·XX」系列继承。
-# 在 _base 之上叠加清风外观：蓝色强调、半透明选中态、12px 圆角窗与柔和投影、淡色纯数字序号、
-# 暗色深蓝灰面板、默认不显页码。品牌外观集中在此层，_base 保持中性。
-# 派生主题覆盖 primary / accent_text / accent_soft / accent_menu / tooltip_accent 即整体换色；
-# tooltip_accent 取 accent_text 的暗档值（气泡底恒为深色，不能写 ${accent_text}）。
-base = "_base"
-
 [meta]
-name = "清风设计基础"
+name = "小鹤-简"
 version = "1.0"
-
-[behavior]
-always_show_pager = false
-show_page_number = false
+author = "散步的鹤"
+order = 5
+tags = "简、蓝"
+description = "纯白圆角卡片 + 柔和大阴影 + 蓝色竖条与蓝色选中序号"
 
 [colors]
-primary = "#3b82f6"
-# 中性色：亮色纯白，暗色深蓝灰。
-bg = { light = "#FFFFFF", dark = "#121826" }
+primary = "#1677FF"
+bg = { light = "#FFFFFFFF", dark = "#05121826" }
 surface = { light = "#F2F4F8", dark = "#1E2A3E" }
 border = { light = "#E2E5EB", dark = "#2E3650" }
 text = { light = "#1A1D24", dark = "#F2F3F7" }
@@ -24,37 +16,42 @@ text_dim = { light = "#5A6072", dark = "#9AA3B4" }
 text_hint = { light = "#9AA0AE", dark = "#5C6376" }
 accent = "${primary}"
 on_accent = "#FFFFFF"
-# 选中候选 / 激活按钮：文字色 accent_text + 半透明底色 accent_soft。
-accent_text = { light = "#2563eb", dark = "#60a5fa" }
-accent_soft = { light = "#3b82f61A", dark = "#3b82f62E" }
-# 菜单高亮文字色，配 accent_soft 高亮框使用。
-accent_menu = { light = "#1D4ED8", dark = "#60a5fa" }
-shadow = { light = "#0000001F", dark = "#00000066" }
-# 预编辑底部 / 工具栏分隔线。
-separator = { light = "#00000012", dark = "#FFFFFF14" }
-
+accent_text = "${accent}"
+accent_soft = { light = "#1677FF1A", dark = "#1677FF33" }
+accent_menu = { light = "#1557B0", dark = "#8AB4F8" }
+shadow = { light = "#00000011", dark = "#00000080" }
+separator = { light = "#000012", dark = "#FFFF14" }
+success = { light = "#1E8E3E", dark = "#81C995" }
+warning = { light = "#B06000", dark = "#FDD663" }
+error = { light = "#D93025", dark = "#F28B82" }
+info = { light = "#1677FF", dark = "#8AB4F8" }
 selection = "${accent_soft}"
 selection_text = "${accent_text}"
 hover = { light = "#00000008", dark = "#FFFFFF12" }
-
 menu_bg = "${bg}"
 menu_border = { light = "#E2E5EB", dark = "${border}" }
 menu_text = "${text}"
 menu_disabled = { light = "#A8AEBC", dark = "#6B7180" }
-# 菜单高亮：与候选选中一致的半透明 accent 框 + 深 accent 文字。
 menu_hover_bg = "${accent_soft}"
 menu_hover_text = "${accent_menu}"
 menu_separator = { light = "#EBEDF2", dark = "${border}" }
-
 tooltip_bg = { light = "#2A2F3EF5", dark = "#12151FF5" }
 tooltip_text = { light = "#FFFFFF", dark = "${text}" }
-tooltip_accent = { light = "#60a5fa", dark = "#60a5fa" }
+tooltip_text_dim = { light = "#BDBDBD", dark = "#BDBDBD" }
+tooltip_text_hint = { light = "#A0A0A0", dark = "#A0A0A0" }
+tooltip_accent = { light = "#8AB4F8", dark = "#8AB4F8" }
+tooltip_accent_text = "${tooltip_accent}"
+tooltip_on_accent = "${tooltip_text}"
+tooltip_selection_text = "${tooltip_text}"
+tooltip_success = { light = "#81C995", dark = "#81C995" }
+tooltip_warning = { light = "#FDD663", dark = "#FDD663" }
+tooltip_error = { light = "#F28B82", dark = "#F28B82" }
+tooltip_info = { light = "#8AB4F8", dark = "#8AB4F8" }
 status_bg = { light = "#2A2F3EF0", dark = "#12151FF0" }
 status_text = { light = "#FFFFFF", dark = "${text}" }
 status_border = "${accent}"
 toast_bg = { light = "#2A2F3EF0", dark = "#12151FF0" }
 toast_text = { light = "#FFFFFF", dark = "${text}" }
-
 toolbar_background = { light = "#FFFFFFF7", dark = "#121826F7" }
 toolbar_border = { light = "#E2E5EB", dark = "${border}" }
 toolbar_grip = { light = "#B8BECC", dark = "#5A6072" }
@@ -68,79 +65,104 @@ toolbar_punct_english_text = "${text_dim}"
 toolbar_settings_bg = { light = "${surface}", dark = "${border}" }
 toolbar_settings_icon = "${text_dim}"
 toolbar_settings_hole = { light = "${surface}", dark = "${border}" }
-# 工具栏按钮鼠标悬停高亮。
 toolbar_hover = { light = "#0000000D", dark = "#FFFFFF14" }
-
-# 键盘域：移动端软键盘与桌面软键盘面板共用的颜色（桌面端 softkb_* 缺省落到这里）。
-# ⚠ 一律用 ${var} 引用而非写死色值，派生主题才能自动跟随换色。
 key_bg = "${bg}"
 key_text = "${text}"
-# 副字符角标
 key_hint = "${text_hint}"
-# 功能键（Shift / 退格 / 符号层 / 回车）：中性色，刻意不跟随主色。
 key_special_bg = "${border}"
-# 按下态：半透明强调色，由宿主叠在 key_bg 之上。
 key_pressed_bg = "${accent_soft}"
-# 键盘整体底色（键与键之间露出的部分）
 keyboard_bg = "${surface}"
-# 候选条底色：与工具栏同色
 candidate_bar_bg = "${toolbar_background}"
+langbar_text_cn = { light = "#000000", dark = "#FFFFFF" }
+langbar_text_en = { light = "#000000", dark = "#FFFFFF" }
 
-# 候选窗：12px 圆角 + 柔和投影。
+[colors.derive]
+algorithm = "hsl-shift"
+enabled = true
+
+[behavior]
+always_show_pager = false
+show_page_number = false
+
 [window]
-padding = 5
-radius = 12
-border = { width = "1px", color = "${border}" }
+padding = 3
 background = "${bg}"
-shadow = { offset = [0, 4], blur = 8, color = "${shadow}" }
+border = { width = "0px", color = "transparent" }
+radius = 9
+shadow = { offset = [3, 3], blur = 8, spread_offset_x = 2, spread_offset_y = 2, color = "${shadow}" }
+position_offset = { x = 4, y = 4 }
 
-# 预编辑行：透明底，靠下方 separator 分隔线与候选区分；padding 左值即编码左缩进。
 [preedit_bar]
-padding = [6, 8]
+padding = 2
 background = "transparent"
-color = "${text_dim}"
+color = "${text}"
 
 [item]
-padding = [7, 10]
-radius = 8
+margin = [0, 4, 0, 0]
+padding = [3, 5, 3, 3]
+radius = 9
 
 [item.selected]
-background = "${selection}"
+background = { light = "#F4F6F9", dark = "#2A3142" }
+color = "${text}"
 
 [item.hover]
 background = "${hover}"
 
-# 序号：淡色纯数字（无圆圈），略小于候选字，紧贴候选。
 [index]
+margin = [1, 1, 1, 3]
+padding = 1
 color = "${text_hint}"
 shape = "none"
-font_size = -6
-padding = 0
-margin = { right = 1 }
+font_size = -4
+
+[index.selected]
+color = "${text_hint}"
 
 [text]
-margin = { left = 3 }
-# 普通候选文字用实色灰（文本渲染不支持 alpha），弱化非选中项以突出选中候选。
-color = { light = "#4A4A4A", dark = "#C4C8D0" }
+margin = { right = 3, left = 2 }
+color = { light = "#20242B", dark = "#E4E7EE" }
 
-# 选中候选文字用 accent 色高亮。
 [text.selected]
-color = "${accent_text}"
+color = { light = "#0F1115", dark = "#FFFFFF" }
 
 [comment]
-margin = { left = 6 }
+margin = { left = 4 }
 color = "${text_hint}"
-font_size = -4
+font_size = -3
+
+[comment.selected]
+color = { light = "#999999", dark = "#808080" }
+
+[accent_bar]
+background = { light = "#1677FF", dark = "#69A8FF" }
+enabled = true
+width = 3
+height_ratio = 0.45
 
 [footer_bar]
-font_size = -4
 margin = { left = 8 }
-# 翻页箭头：ref 置空以覆盖 _base 的 chevron SVG，回退为文字 ‹ ›。
+font_size = -4
 prev_image = { ref = "" }
 next_image = { ref = "" }
 
-[accent_bar]
-background = "${accent}"
+[divider]
+background = "${border}"
+
+[grid_row]
+background = "${bg}"
+border = { color = "transparent" }
+
+[grid_row.selected]
+background = "${selection}"
+border = { color = "transparent" }
+
+[grid_row.hover]
+background = "${selection}"
+border = { color = "transparent" }
+
+[grid_divider]
+background = "${border}"
 
 [status]
 background = "${status_bg}"
@@ -150,11 +172,27 @@ color = "${status_text}"
 background = "${tooltip_bg}"
 color = "${tooltip_text}"
 
+[tooltip.roles]
+full_text = "${tooltip_accent_text}"
+readings = "${tooltip_accent_text}"
+word_code = "${tooltip_success}"
+code_source = "${tooltip_info}"
+chaizi = "${tooltip_warning}"
+chaizi_all = "${tooltip_warning}"
+chaizi_code = "${tooltip_info}"
+chaizi_code_all = "${tooltip_info}"
+unicode = "${tooltip_error}"
+unicode_all = "${tooltip_error}"
+
 [toast]
 background = "${toast_bg}"
 color = "${toast_text}"
 
 [toolbar]
+height = 30
+grip_width = 12
+button_width = 30
+button_padding = 4
 background = "${toolbar_background}"
 border = { color = "${toolbar_border}" }
 
@@ -176,12 +214,15 @@ icon = "${toolbar_settings_icon}"
 hole = "${toolbar_settings_hole}"
 
 [menu.root]
-radius = 8
+padding = 4
 background = "${menu_bg}"
 border = { width = 1, color = "${menu_border}" }
+radius = 8
 
 [menu.item]
+padding = [4, 12]
 color = "${menu_text}"
+radius = 4
 
 [menu.item.hover]
 background = "${menu_hover_bg}"

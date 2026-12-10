@@ -74,7 +74,7 @@ jobs:
             Write-Host "OK  $f"
           }
           if (-not (Test-Path 'build\data')) { throw '缺少 build\data' }
-          if (-not (Test-Path 'build\data_custom\custom.toml')) { throw '缺少定制层 build\data_custom\custom.toml' }
+          if (-not (Test-Path 'build\data\schemas\flypy\flypy.schema.toml')) { throw '缺少小鹤音形方案 build\data\schemas\flypy\flypy.schema.toml' }
           $n = (Get-ChildItem build -Recurse -File | Measure-Object).Count
           Write-Host "build\ 文件总数: $n"
 
