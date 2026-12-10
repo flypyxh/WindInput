@@ -75,6 +75,15 @@ jobs:
           }
           if (-not (Test-Path 'build\data')) { throw '缺少 build\data' }
           if (-not (Test-Path 'build\data\schemas\flypy.schema.toml')) { throw '缺少小鹤音形方案 build\data\schemas\flypy.schema.toml' }
+          # 定制包必须只含小鹤清风 data，不带上游生成物与便携标记
+          foreach ($p in @('data\pinyin_map.txt','data\emoji','data\schemas\aux_code',
+                           'data\schemas\english','data\schemas\pinyin','data\schemas\stroke',
+                           'data\schemas\wubi86','portable_mode')) {
+            if (Test-Path "build\$p") { throw "定制包不应包含 build\$p" }
+          }
+          if (Get-ChildItem 'build\data\opencc\TS*.octrie' -ErrorAction SilentlyContinue) {
+            throw '定制包不应包含简->繁 OpenCC (TS*.octrie)'
+          }
           $n = (Get-ChildItem build -Recurse -File | Measure-Object).Count
           Write-Host "build\ 文件总数: $n"
 

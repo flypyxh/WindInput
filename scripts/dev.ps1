@@ -720,6 +720,18 @@ function Assemble-Data ([string]$outdir = $BuildDevDir) {
         Copy-Item "$ProjectRoot\data\settings\*" -Destination "$data\settings" -Recurse -Force
     }
 
+    # ★ 小鹤定制 data（与 D:\IME\小鹤清风\data 一致）：仓库 data/ 本身就是最终交付内容，
+    #   不再混入上游词库 / emoji / OpenCC / pinyin_map 等构建期生成物。判据是
+    #   schemas\flypy.schema.toml 在场——官方 data 没有这个方案入口文件。
+    #   这样便携包里不会多出 pinyin_map.txt、emoji\、schemas\{aux_code,english,pinyin,
+    #   stroke,wubi86}\、opencc\TS*.octrie 这些与定制方案无关的文件（2026-12-10 反馈）。
+    if (Test-Path "$data\schemas\flypy.schema.toml") {
+        Gray "  - 小鹤定制 data：跳过上游词库/emoji/OpenCC 生成，按仓库 data 原样产出"
+        $cnt = (Get-ChildItem $data -Recurse -File).Count
+        Gray "data/ 组装完成 ($cnt 文件)"
+        return $true
+    }
+
     # 2. rime-frost 拼音词库
     New-Item -ItemType Directory -Path $pinyinCn -Force | Out-Null
     if (Test-Path "$rimeFrost\rime_frost.dict.yaml") {
@@ -873,6 +885,42 @@ function Do-GenData ([string]$outdir = $BuildDevDir) {
 function Verify-DistData ([string]$outdir = $BuildDir) {
     $data = "$outdir\data"
     $ok = $true
+
+    # 小鹤定制 data 走自己的硬门禁：官方拼音/五笔/笔画词库与 emoji 都不随包分发，
+    # 用上游清单校验会在每次构建时误报缺失。校验定制方案的入口、主码表、简繁词表与主题即可。
+    if (Test-Path "$data\schemas\flypy.schema.toml") {
+        Say "`n校验小鹤定制 data → $data"
+        $customChecks = @(
+            @{ Path = "schemas\flypy.schema.toml";       Min = 1000 },
+            @{ Path = "schemas\flypy\00_xh.wdat";        Min = 1000000 },
+            @{ Path = "opencc\STCharacters.octrie";      Min = 1000 },
+            @{ Path = "opencc\STVariants.octrie";        Min = 1000 }
+        )
+        foreach ($c in $customChecks) {
+            $p = "$data\$($c.Path)"
+            if (-not (Test-Path $p)) { ErrMsg "  ✗ 缺失: $($c.Path)"; $ok = $false; continue }
+            $sz = (Get-Item $p).Length
+            if ($sz -lt $c.Min) { ErrMsg "  ✗ 过小 (${sz}B < 期望 $($c.Min)B): $($c.Path)"; $ok = $false }
+            else { Gray "  ✓ $($c.Path) ($([math]::Round($sz/1KB))KB)" }
+        }
+        $themeCount = @(Get-ChildItem "$data\themes\*\theme.toml" -ErrorAction SilentlyContinue).Count
+        if ($themeCount -lt 7) { ErrMsg "  ✗ 主题不足: 期望 >=7, 实得 $themeCount"; $ok = $false }
+        else { Gray "  ✓ themes/*/theme.toml ($themeCount 个)" }
+        # 定制包不应混入上游生成物（逐项核对，防止旧产物/缓存残留再次进包）
+        $forbidden = @(
+            "pinyin_map.txt", "emoji", "schemas\aux_code", "schemas\english",
+            "schemas\pinyin", "schemas\stroke", "schemas\wubi86"
+        )
+        foreach ($p in $forbidden) {
+            if (Test-Path "$data\$p") { ErrMsg "  ✗ 定制包不应包含: $p"; $ok = $false }
+        }
+        if (Get-ChildItem "$data\opencc\TS*.octrie" -ErrorAction SilentlyContinue) {
+            ErrMsg "  ✗ 定制包不应包含: opencc\TS*.octrie (简->繁)"; $ok = $false
+        }
+        if (-not $ok) { ErrMsg "`n小鹤定制 data 校验失败，已中止打包。"; return $false }
+        Say "小鹤定制 data 校验通过 ✓"; return $true
+    }
+
     $checks = @(
         @{ Path = "schemas\pinyin\cn_dicts\base.dict.yaml"; Min = 1000000 },
         @{ Path = "schemas\pinyin\cn_dicts\8105.dict.yaml"; Min = 10000 },
@@ -2131,9 +2179,10 @@ function Do-PortableZip ([string]$profile = "release", [bool]$skipBuild = $false
     if (Test-Path $ud) { Remove-Item $ud -Recurse -Force }   # 用户数据, 绝不入包
     Get-ChildItem "$stage\$name\*.old*" -ErrorAction SilentlyContinue | Remove-Item -Force
 
-    # 便携标记: 复用 Write-PortableMarker, 与 wind-portable 的 ensure_portable_layout 同内容。
-    # 缺了它 wind_input.exe 会退化成安装版行为把用户数据写进 %APPDATA%。
-    Write-PortableMarker "$stage\$name"
+    # 便携标记不进包：wind_portable / 服务启动时会自建（ensure_portable_layout）。
+    # 发布包里预置这个文件是运行期状态，用户要求由程序自己生成（2026-12-10 反馈）。
+    # 注意：解压后请用 wind_portable.exe 启动；直接双击 wind_input.exe 且不经过启动器时，
+    # 程序会按安装版行为把用户数据写进 %APPDATA%。
 
     $hasLauncher = Test-Path "$stage\$name\wind_portable.exe"
 
