@@ -35,8 +35,9 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/STACK:8388608");
     }
 
-    // 图标资源（仅 Windows）。
-    let icon = product_root.join("wind_tsf/res/wind_input.ico");
+    // 图标资源（仅 Windows）。小鹤音形定制：主程序文件图标与设置程序统一使用同一枚 logo。
+    // 不再复用 wind_tsf/res/wind_input.ico，避免改动语言栏/扩展宿主等共用图标。
+    let icon = product_root.join("assets/flypy_icon.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
 
     // 数值 FIXEDFILEINFO
