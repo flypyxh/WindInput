@@ -170,7 +170,7 @@ extern const GUID c_guidDisplayAttributeConverted;
 #define TEXTSERVICE_NAME        L"清风输入法 (开发版)"
 #define TEXTSERVICE_DESC        L"清风输入法 Dev (WindInputDev)"
 #else
-#define TEXTSERVICE_NAME        L"清风输入法"
+#define TEXTSERVICE_NAME        L"小鹤音形QF"
 #define TEXTSERVICE_DESC        L"清风输入法 (WindInput)"
 #endif
 #define TEXTSERVICE_ICON_INDEX  0
