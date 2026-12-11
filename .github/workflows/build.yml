@@ -22,7 +22,7 @@ jobs:
       - name: 检出 wind-portable
         uses: actions/checkout@v4
         with:
-          repository: huanfeng/wind-portable
+          repository: flypyxh/wind-portable
           path: wind-portable
 
       - name: 检出 wind-installer
