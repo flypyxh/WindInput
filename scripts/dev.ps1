@@ -2179,6 +2179,13 @@ function Do-PortableZip ([string]$profile = "release", [bool]$skipBuild = $false
     if (Test-Path $ud) { Remove-Item $ud -Recurse -Force }   # 用户数据, 绝不入包
     Get-ChildItem "$stage\$name\*.old*" -ErrorAction SilentlyContinue | Remove-Item -Force
 
+    # 小鹤音形定制：扩展宿主与同步宿主默认关闭，核心在 exe 缺失时惰性不拉起，
+    # 故精简便携包不带这两个可选进程（仍照常构建，只是不进 zip）。
+    foreach ($f in @("wind_input_ext$suffix.exe", "wind_input_sync$suffix.exe")) {
+        $p = Join-Path "$stage\$name" $f
+        if (Test-Path $p) { Remove-Item $p -Force; Gray "已排除: $f" }
+    }
+
     # 便携标记不进包：wind_portable / 服务启动时会自建（ensure_portable_layout）。
     # 发布包里预置这个文件是运行期状态，用户要求由程序自己生成（2026-12-10 反馈）。
     # 注意：解压后请用 wind_portable.exe 启动；直接双击 wind_input.exe 且不经过启动器时，
