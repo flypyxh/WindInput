@@ -3,7 +3,7 @@
 //! 主菜单 / 候选右键菜单的构建与分派、工具栏点击/刷新/位置持久化。
 
 use crate::coordinator::ToolbarPush;
-use crate::coordinator::{Coordinator, FILTER_MODES};
+use crate::coordinator::Coordinator;
 use crate::theme_style::ThemeStyle;
 use wind_bridge::handler::MessageHandler;
 use wind_config::Config;
@@ -1514,14 +1514,13 @@ impl Coordinator {
     /// Windows 经 `show_main_menu` 进程内渲染；macOS 经 `query_main_menu_encoded` 序列化下发给 `.app` 原生 NSMenu。
     pub(crate) fn build_main_menu_items(&self) -> Vec<wind_ui_types::MenuItemSpec> {
         use wind_ui_types::MenuItemSpec as M;
-        let (chinese, punct, full, s2t, filter_mode, toolbar_vis) = {
+        let (chinese, punct, full, s2t, toolbar_vis) = {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (
                 s.chinese_mode,
                 s.chinese_punct,
                 s.full_width,
                 s.s2t_enabled,
-                s.filter_mode,
                 s.toolbar_visible,
             )
         };
@@ -1558,15 +1557,6 @@ impl Coordinator {
                 style == s,
             ));
         }
-
-        // 检索范围子菜单：过滤模式单选
-        let filter_children: Vec<_> = FILTER_MODES
-            .iter()
-            .enumerate()
-            .map(|(i, (m, label))| {
-                M::leaf(*label, cmd(MenuCmd::FilterMode(i)), true, filter_mode == *m)
-            })
-            .collect();
 
         // 高级子菜单：截图等不常用功能 + 打开各数据目录（分隔线独立成组）
         #[allow(unused_mut)]
@@ -1947,7 +1937,6 @@ impl Coordinator {
             M::leaf("全角", cmd(MenuCmd::ToggleWidth), true, full),
             M::leaf("中文标点", cmd(MenuCmd::TogglePunct), true, punct),
             M::leaf("简入繁出", cmd(MenuCmd::ToggleS2t), true, s2t),
-            M::submenu("检索范围", filter_children),
             M::separator(),
         ];
         // 宿主贴不了面板（Linux 旧 addon）时两项都是点了没反应的死开关，不给。
