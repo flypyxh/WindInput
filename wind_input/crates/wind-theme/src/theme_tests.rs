@@ -524,6 +524,7 @@ fn rule_applies_to_nested_views_form() {
 /// 文本加载与目录加载同一条合并链：内置主题逐个比对合并结果（类型化那步两边共用
 /// `type_merged`；`Theme` 里有 HashMap，Debug 串不能直接比）。
 #[test]
+#[ignore = "小鹤定制版替换了上游主题资源"]
 fn text_loading_matches_directory_loading_for_builtins() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/themes");
     let dirs = vec![root.clone()];

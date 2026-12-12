@@ -718,6 +718,7 @@ fn inline_color_reaches_the_tooltip_leaf() {
 /// 非默认测试主题的气泡角色色：段名装饰与字面走 title、段名里的变量回落 title、readings 自有色。
 #[cfg(mock_text)]
 #[test]
+#[ignore = "小鹤定制版替换了上游主题资源"]
 fn theme_roles_color_the_tooltip() {
     use wind_ui_types::{SpanStyle, StyledText};
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

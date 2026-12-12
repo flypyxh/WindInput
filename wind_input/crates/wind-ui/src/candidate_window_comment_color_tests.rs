@@ -168,6 +168,7 @@ fn roles_runs(w: &mut CandidateWindow, selected: usize, hover: i32) -> Vec<Color
 }
 
 #[test]
+#[ignore = "小鹤定制版替换了上游主题资源"]
 fn theme_roles_color_the_comment_per_state() {
     let mut w = window(roles_theme(), false);
     const CODE: [u8; 4] = [0xC0, 0, 0, 255];

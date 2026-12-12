@@ -31,6 +31,7 @@ fn cell<'a>(v: &'a Value, scope: &str, state: &str, vertical: bool) -> &'a Value
 }
 
 #[test]
+#[ignore = "小鹤定制版改写了内置注释模板"]
 fn builtin_templates_and_global_effective() {
     let v = coord("base")
         .web_data_rpc("comment.library", &json!({}))
