@@ -75,7 +75,7 @@ jobs:
           if ! ./scripts/dev.sh ci > dev-ci.raw.log 2>&1; then
             sed -r 's/\x1B\[[0-9;]*[mK]//g' dev-ci.raw.log > dev-ci.log
             # 依赖 crate 的 C 编译告警（ring@0.17.x 几百行）会淹没真正的门禁错误，先滤掉。
-            grep -v '^warning: [A-Za-z0-9_-]\+@' dev-ci.log > dev-ci.filtered.log
+            grep -v -E '^warning: [A-Za-z0-9_-]+@|^ *cargo:warning=' dev-ci.log > dev-ci.filtered.log
             HEADS=$(grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:' dev-ci.filtered.log | head -20 | paste -sd, -)
             echo "::error::DEV_CI_FAILED| $HEADS"
             # 从首个 error/失败阶段开始连上下文一起摘：cargo 的真正原因在
