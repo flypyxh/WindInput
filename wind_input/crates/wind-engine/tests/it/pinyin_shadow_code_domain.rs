@@ -84,6 +84,7 @@ fn shadow_code(e: &PinyinEngine, input: &str) -> String {
 /// 双拼击键 `hc` 与全拼 `hao` 指向同一个词：两侧候选集一致，是「把双拼击键归一成全拼码」、
 /// 共享一条 shadow 规则的前提。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn sp_keystroke_and_full_pinyin_agree_on_candidates() {
     let sp = sp_engine("baseline_sp");
     let full = full_engine("baseline_full");
@@ -107,6 +108,7 @@ fn sp_keystroke_and_full_pinyin_agree_on_candidates() {
 /// 反向则无害：全拼打 `nh` 时「囊」不在候选里，`apply_shadow` 静默忽略（见 `wind-candidate`
 /// 的 `missing_pin_word_is_ignored`）。故简拼形态的击键必须保留击键域。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn sp_abbrev_and_full_coexist_in_one_keystroke() {
     let e = sp_engine("coexist");
     let got = texts(&e, "nh");
@@ -169,6 +171,7 @@ fn manual_separator_is_a_distinct_key() {
 /// - 去掉 `mixed_covered` → 第 3 条红：`oy` 那类含无效键对的串会吐出半翻译的脏串；
 /// - 让全拼也走归一 → 第 4/5 条红。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shadow_code_normalization_table() {
     let sp = sp_engine("norm_sp");
     let full = full_engine("norm_full");

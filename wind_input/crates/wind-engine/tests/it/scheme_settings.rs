@@ -35,6 +35,7 @@ fn mgr(tag: &str, active: &str, overrides: &[(&str, &str)]) -> EngineManager {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn full_and_shuangpin_hold_separate_values() {
     let m = mgr(
         "separate",
@@ -60,6 +61,7 @@ fn full_and_shuangpin_hold_separate_values() {
 
 /// 「此刻起作用的拼音方案」：拼音方案是自己，混输是它的拼音成员，码表是主拼音方案。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn scheme_in_effect_follows_active_scheme() {
     let ov = [("shuangpin", "[engine.pinyin]\nsentence_count = 4\n")];
     assert_eq!(
@@ -86,6 +88,7 @@ fn scheme_in_effect_follows_active_scheme() {
 
 /// 方案失效后重新读盘：设置页保存方案设置走的就是这条路。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn invalidate_picks_up_new_scheme_settings() {
     let m = mgr("invalidate", "pinyin", &[]);
     assert_eq!(m.pinyin_settings_of("pinyin").sentence_count, 1);
@@ -100,6 +103,7 @@ fn invalidate_picks_up_new_scheme_settings() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn mixed_english_and_auto_phrase_settings_come_from_their_scheme() {
     let m = mgr(
         "others",
@@ -161,6 +165,7 @@ fn override_text(tag: &str, id: &str) -> String {
 
 /// 别名指向当前方案；当前方案不属于该类型时指主方案，混输取对应成员。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn alias_target_follows_active_scheme() {
     let targets = |active: &str| {
         let m = mgr(&format!("alias_target_{active}"), active, &[]);
@@ -191,6 +196,7 @@ fn alias_target_follows_active_scheme() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn alias_set_lands_in_target_scheme_and_reads_back() {
     let m = mgr("alias_set", "shuangpin", &[]);
     let done = m
@@ -235,6 +241,7 @@ fn alias_set_lands_in_target_scheme_and_reads_back() {
 
 /// 写一项不能冲掉该方案设置文件里已有的其它内容。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn alias_set_keeps_existing_scheme_settings() {
     let m = mgr(
         "alias_keep",
@@ -257,6 +264,7 @@ fn alias_set_keeps_existing_scheme_settings() {
 
 /// 设置文件坏了就拒绝写，而不是拿空表覆盖它。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn alias_set_refuses_to_overwrite_unparsable_file() {
     let m = mgr(
         "alias_bad",
@@ -273,6 +281,7 @@ fn alias_set_refuses_to_overwrite_unparsable_file() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn non_alias_keys_are_not_intercepted() {
     let m = mgr("alias_none", "wubi86", &[]);
     assert!(m.scheme_alias_get("input.fuzzy.enabled").is_none());
@@ -290,6 +299,7 @@ fn legacy(text: &str) -> toml::Table {
 
 /// 搬给每个同类方案，生效值与搬之前「全局值对所有同类方案生效」时相同。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn legacy_settings_spread_to_every_scheme_of_the_type() {
     let m = mgr("legacy_spread", "wubi86", &[]);
     let r = m.migrate_legacy_type_settings(&legacy(
@@ -327,6 +337,7 @@ fn legacy_settings_spread_to_every_scheme_of_the_type() {
 
 /// 方案自己已有值的项不动：方案文件里写的（笔画的 wildcard = false）和用户设置里写的都算。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn legacy_settings_skip_what_the_scheme_already_sets() {
     let m = mgr(
         "legacy_skip",
@@ -355,6 +366,7 @@ fn legacy_settings_skip_what_the_scheme_already_sets() {
 
 /// 注册表里没有的键、类型不对的值不搬：搬过去也会在折叠时被丢掉，只会往用户的方案文件里写垃圾。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn legacy_settings_skip_unknown_keys_and_bad_values() {
     let m = mgr("legacy_invalid", "wubi86", &[]);
     m.migrate_legacy_type_settings(&legacy(
@@ -368,6 +380,7 @@ fn legacy_settings_skip_unknown_keys_and_bad_values() {
 
 /// 双拼专有项只搬给双拼方案。
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn legacy_shuangpin_settings_go_to_shuangpin_schemes_only() {
     let m = mgr("legacy_sp", "wubi86", &[]);
     m.migrate_legacy_type_settings(&legacy("[pinyin.shuangpin]\nallow_full_pinyin = true\n"));
@@ -378,6 +391,7 @@ fn legacy_shuangpin_settings_go_to_shuangpin_schemes_only() {
 // ── 按方案 id 读写设置（设置页走这条）──
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn snapshot_lists_effective_and_default_under_old_key_names() {
     let m = mgr(
         "snapshot",
@@ -411,6 +425,7 @@ fn snapshot_lists_effective_and_default_under_old_key_names() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn snapshot_builtin_lists_only_what_the_scheme_file_changed() {
     let m = mgr(
         "builtin",
@@ -442,6 +457,7 @@ fn snapshot_builtin_lists_only_what_the_scheme_file_changed() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn apply_writes_only_differences_and_reset_restores_default() {
     let m = mgr("apply", "wubi86", &[]);
     m.scheme_settings_apply(
@@ -476,6 +492,7 @@ fn apply_writes_only_differences_and_reset_restores_default() {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn apply_rejects_keys_of_another_kind() {
     let m = mgr("apply_kind", "wubi86", &[]);
     assert!(

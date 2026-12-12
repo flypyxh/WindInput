@@ -37,6 +37,7 @@ fn config_text(user: &Path) -> String {
 }
 
 #[test]
+#[ignore = "小鹤定制版精简了上游方案配置"]
 fn legacy_sections_are_cleared_only_after_every_scheme_took_them() {
     // 方案设置文件不是 UTF-8：原文件一个字节都不动，旧段留着。
     let bad: &[u8] = b"[engine.pinyin]\nsentence_count = 4 # \xff\xfe\n";

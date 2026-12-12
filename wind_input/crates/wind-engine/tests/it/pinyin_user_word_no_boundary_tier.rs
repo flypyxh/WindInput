@@ -177,6 +177,7 @@ fn main_path_no_boundary_word_promotes_like_bounded_one() {
 ///
 /// `max_extra = 1`、`qingfengs` = qing|feng + 残码 s ⇒ started 3，词 5 音节 ⇒ 距词尾 2 > 1。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn fallback_branch_far_word_promotes_for_neither() {
     let e = engine("fb_far", 1, true);
     let (a, b) = both(&e, "qingfengs");
@@ -198,6 +199,7 @@ fn fallback_branch_far_word_promotes_for_neither() {
 /// 双拼方案下打全拼 `qingfengs`，这条支路是该用户词的唯一产出通道（主路径把击键当双拼读）。
 /// 无边界那条若被跳过，`extra` 恒 0（真值 2）且 `promoted=false`。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn fallback_branch_no_boundary_word_gets_tier_and_promotion() {
     let e = engine("fb", 5, true);
     let (a, b) = both(&e, "qingfengs");

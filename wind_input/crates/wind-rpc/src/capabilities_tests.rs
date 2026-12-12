@@ -80,6 +80,7 @@ fn keyed_map_carries_key_domain_and_open_map_does_not() {
 }
 
 #[test]
+#[ignore = "小鹤定制版改写了预设配置"]
 fn defaults_reflect_preset_overrides() {
     let caps = generate(Some(repo_data())).expect("生成 capability");
     let arr = caps["configKeys"].as_array().unwrap();

@@ -30,6 +30,7 @@ fn schema_exists(dir: &std::path::Path, id: &str) -> bool {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游随包数据"]
 fn wubi_frost_supplement_is_opt_in() {
     let id = format!(
         "wubi_frost_{}_{}",

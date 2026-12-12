@@ -174,6 +174,7 @@ fn debug_of(e: &PinyinEngine) -> impl Fn(&str) -> String + '_ {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn step4_skip_matches_full_scan_on_synthetic_dict() {
     let mut inputs = letter_strings(3);
     inputs.extend(extra_inputs());

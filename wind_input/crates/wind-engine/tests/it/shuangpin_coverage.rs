@@ -102,6 +102,7 @@ fn allowed_in(id: &str) -> impl Fn(&str) -> bool + '_ {
 /// 覆盖逐例测试结构上够不到的「没人想到要测的音节」，典型是「结构就位、数据没填满」：
 /// 如 `zero_initials` 只填了部分零声母、finals 缺 `v = ["v"]`。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn every_layout_covers_all_standard_syllables() {
     let mut failures = Vec::new();
 
@@ -128,6 +129,7 @@ fn every_layout_covers_all_standard_syllables() {
 
 /// 白名单自身必须当前真的打不出，否则它会在方案数据修好后悄悄继续豁免。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn whitelist_entries_are_still_actually_unreachable() {
     let ids = layouts();
     for (layout, s) in KNOWN_UNREACHABLE_IN_LAYOUT {
@@ -158,6 +160,7 @@ fn whitelist_entries_are_still_actually_unreachable() {
 /// 零声母是双拼最容易漏的一类（每个方案规则都不同，且不在常用字里露头）。
 /// 单独立一条断言，让失败信息直接指出「是零声母漏了」而不是混在 400 个音节里。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn every_layout_covers_zero_initial_syllables() {
     // 全部以元音开头的标准音节
     let zero: Vec<&str> = STANDARD_SYLLABLES
@@ -284,6 +287,7 @@ const OFFICIAL_ZERO_STROKES: &[(&str, [(&str, &str); 12])] = &[
 
 /// 门禁：官方击键必须打出对应零声母音节。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn official_zero_initial_strokes_work() {
     let mut failures = Vec::new();
     for (id, table) in OFFICIAL_ZERO_STROKES {
@@ -313,6 +317,7 @@ fn official_zero_initial_strokes_work() {
 /// 上一条的反面：缺了它，`[zero_initials]` 多留一行 `a = [...]` 不会被碰到，方案悄悄同时接受
 /// 别家打法。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn o_guided_layouts_reject_initial_letter_strokes() {
     // 这些击键在首字母引导方案里是零声母，在 O 引导方案里必须打不出零声母。
     const FOREIGN: &[(&str, &str)] = &[

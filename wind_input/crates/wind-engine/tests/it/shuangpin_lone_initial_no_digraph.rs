@@ -49,6 +49,7 @@ fn texts(e: &PinyinEngine, input: &str) -> Vec<String> {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn lone_z_c_s_skip_digraph_words() {
     let e = sp_engine("skip", None);
     let z = texts(&e, "z");
@@ -67,6 +68,7 @@ fn lone_z_c_s_skip_digraph_words() {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn lone_z_keeps_digraph_when_fuzzy_on() {
     let fuzzy = FuzzyConfig {
         zh_z: true,
@@ -82,6 +84,7 @@ fn lone_z_keeps_digraph_when_fuzzy_on() {
 
 /// zh 字多到超过补全名额时，z 声母字仍要出来（不能先截断名额再过滤掉 zh）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn lone_z_survives_when_digraph_words_crowd_the_quota() {
     const ZH: [&str; 6] = ["zha", "zhan", "zhao", "zhe", "zhi", "zhong"];
     let dir = std::env::temp_dir().join("wind_sp_lone_initial_crowd");

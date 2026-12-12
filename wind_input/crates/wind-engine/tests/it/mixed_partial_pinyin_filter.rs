@@ -231,6 +231,7 @@ fn filtered_pinyin_no_longer_feeds_the_commit_guard() {
 /// 双拼候选的 `consumed_length` 已回映射到击键域（`nihc` 的「你好」= 4），拿转换后的全拼长度
 /// （`nihao` = 5）当基准会把双拼的整串候选全部当成半截丢光。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shuangpin_secondary_keeps_full_buffer_candidates() {
     use wind_engine::pinyin::shuangpin::{Layout, ShuangpinConverter};
     let layout = Layout::from_toml(

@@ -39,6 +39,7 @@ fn factory_registry() -> wind_candidate::CharsetRegistry {
 /// 参照物不能是 `CommonChars`：`is_base_common` 本身就是问 registry，拿它比对是自反断言，
 /// 永远绿。参照物必须不经过被测代码——直接读名单建集合，按 `is_common_scope` 判。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn common_han_reproduces_the_pre_wiring_verdict_codepoint_by_codepoint() {
     let d = data_dir();
     let reg = factory_registry();
@@ -87,6 +88,7 @@ fn common_han_reproduces_the_pre_wiring_verdict_codepoint_by_codepoint() {
 ///
 /// emoji 类只定义「谁是 emoji」，不写判定字段；写上 `default: rare` 会让升级用户的 emoji 从候选里消失。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn only_common_han_has_an_opinion() {
     let reg = factory_registry();
     for c in reg.classes() {
@@ -110,6 +112,7 @@ fn only_common_han_has_an_opinion() {
 /// 少一个的后果是静默的：那一行被当成「未识别」跳过，功能不生效而无报错。`emoji` 组名不由内置
 /// 块类提供，全靠默认 `emoji.yaml` 在场，最容易掉。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn every_configurable_name_resolves() {
     let reg = factory_registry();
     for name in ["emoji", "符号", "表情符号", "基本汉字", "其它"] {
@@ -127,6 +130,7 @@ fn every_configurable_name_resolves() {
 /// 与 `block_of(ch).name`，同时钉住：块区间对、「其它」是补集、区块类 `order` 让具体的块排在
 /// 「符号」之前（否则半个 BMP 会显示成「符号」）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn factory_blocks_match_the_block_table_codepoint_by_codepoint() {
     let reg = factory_registry();
     // 只看区块类：emoji / common_han 也会命中，但它们不是「这个字属于哪个区块」的答案。
@@ -157,6 +161,7 @@ fn factory_blocks_match_the_block_table_codepoint_by_codepoint() {
 /// 读不到时 `load_member_file` 只 warn 并返回空表，这个类只剩 scope，「域内不在名单 ⇒ 生僻」
 /// 就把所有汉字判成生僻。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn common_han_actually_loads_its_char_table() {
     let reg = factory_registry();
     let c = reg.class_by_key("common_han").expect("缺 common_han 类");
@@ -175,6 +180,7 @@ fn common_han_actually_loads_its_char_table() {
 ///
 /// 这几个字符所在的块不在块表里，或整块搬进来会连非 emoji 一起搬，`PRESET_EMOJI` 五个块的口径对它们都判错。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn emoji_class_carries_the_precise_table() {
     let reg = factory_registry();
     let c = reg.class_by_key("emoji").expect("缺 emoji 类");
@@ -198,6 +204,7 @@ fn emoji_class_carries_the_precise_table() {
 /// emoji 类的判据与「五个块并集」在 `☰ ⌘ ⌥` 上故意不同：块口径多收了它们。
 /// 写成断言，防有人「顺手补块」。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn emoji_no_longer_over_collects_the_way_blocks_did() {
     let reg = factory_registry();
     let c = reg.class_by_key("emoji").expect("缺 emoji 类");
@@ -216,6 +223,7 @@ fn emoji_no_longer_over_collects_the_way_blocks_did() {
 /// 勾「符号」免词频后，`✓ ✗ ★ ☆ ☐ ⌘` 这批非 emoji 符号也免：它们所在的「装饰符号」「杂项符号」
 /// 「杂项技术符号」三块扣掉 emoji 后并入了「符号」。只勾 `emoji` 管不到它们（不带 Emoji 属性）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn symbol_group_covers_non_emoji_in_mixed_blocks() {
     let d = data_dir();
     let defs = wind_config::charset_def::load_layered(Some(&d), None, Vec::new());
@@ -240,6 +248,7 @@ fn symbol_group_covers_non_emoji_in_mixed_blocks() {
 ///
 /// 只断言这三块：其余 17 块整块并入，内有 `▶ ™ ↔` 这类散落的 emoji，是既有口径。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn symbol_group_is_disjoint_from_emoji_in_mixed_blocks() {
     let reg = factory_registry();
     let sym = reg.class_by_key("符号").expect("缺「符号」类");
