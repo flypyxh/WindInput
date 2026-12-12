@@ -45,11 +45,16 @@ const LANGID_SUBKEY: &str = "0x00000804";
 ///
 /// 须与 `wind_tsf/include/Globals.h` 的 `TEXTSERVICE_NAME` 逐字一致（跨语言、无编译期约束），
 /// 否则关闭开关时名字会被还原成错的字符串。
+///
+/// ★ 定制分支（小鹤音形QF）注意：C++ 侧 release 的 `TEXTSERVICE_NAME` 已改为「小鹤音形QF」，
+/// 这里必须同步改。若留着上游的「清风输入法」，注册名与真名不等 ⇒ `AliasStatus::enabled_now()`
+/// 误判 Valve 兼容开着 ⇒ 打开设置就提示「有未保存的更改（Valve 游戏兼容模式）」⇒ 保存时提权
+/// 把 Description 写回「清风输入法」，切换列表名字随之回退。改此值后仍需与 C++ 保持逐字一致。
 fn real_name() -> &'static str {
     if wind_config::variant::is_dev() {
         "清风输入法 (开发版)"
     } else {
-        "清风输入法"
+        "小鹤音形QF"
     }
 }
 
