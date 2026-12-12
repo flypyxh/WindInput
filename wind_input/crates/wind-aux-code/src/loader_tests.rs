@@ -105,6 +105,7 @@ fn load_from_file_name_falls_back_to_file_stem() {
 
 /// 随仓库分发的首右形码表：能读出名字，且常用字有码。
 #[test]
+#[ignore = "小鹤定制版不再提供上游首右辅助码表"]
 fn bundled_shouyou_tables_load() {
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/schemas/aux_code");

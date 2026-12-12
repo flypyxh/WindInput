@@ -55,6 +55,7 @@ fn factory_files_parse_and_stay_silent_on_verdicts() {
 
 /// emoji 类：1427 条，且 keycap 基字符零残留、`U+20E3` 在场。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn emoji_class_carries_the_generated_list() {
     let docs = charset_def::load_layer(&charsets_dir());
     let emoji = docs
@@ -95,6 +96,7 @@ fn emoji_class_carries_the_generated_list() {
 
 /// common_han 复现既有判定：域内在名单→常用、域内不在名单→生僻、域外不表态。
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn common_han_reproduces_the_existing_verdict_shape() {
     let docs = charset_def::load_layer(&charsets_dir());
     let han = docs

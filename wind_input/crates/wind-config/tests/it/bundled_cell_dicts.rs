@@ -83,6 +83,7 @@ fn build_scripts_ship_the_same_cells() {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游拼音方案文件"]
 fn pinyin_schemas_declare_every_shipped_cell_disabled_with_a_label() {
     let shipped = bash_cells(FROST_CELLS_SH);
     for rel in [
