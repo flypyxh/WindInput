@@ -45,11 +45,7 @@ pub fn pipe_suffix() -> &'static str {
 ///
 /// 须与 `wind_tsf/include/Globals.h` 的 `WIND_APP_NAME` 及安装器清单 `[app] id` 逐字一致。
 pub fn app_dir_name() -> &'static str {
-    if is_dev() {
-        "WindInputDev"
-    } else {
-        "flypyQF"
-    }
+    if is_dev() { "WindInputDev" } else { "flypyQF" }
 }
 
 /// 便携模式标记文件名。
