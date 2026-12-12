@@ -2,8 +2,9 @@
 # ============================================================================
 # xwin-env.sh — 统一 MSVC 交叉编译工具链的环境桥（dev.sh 与 pack-installer.sh 共用）
 # ----------------------------------------------------------------------------
-# cargo-xwin 按【无版本号】的名字搜索 clang-cl/lld-link/llvm-rc/llvm-lib/llvm-dlltool，
-# 而 apt 的 llvm-<v> 包只提供带版本号的 llvm-lib-<v> 等。故在 $XWIN_BIN 建一层软链桥，
+# cargo-xwin / cc-rs 按【无版本号】的名字搜索 clang-cl/lld-link/llvm-rc/llvm-lib/
+# llvm-dlltool/llvm-ar，而 apt 的 llvm-<v> 包只提供带版本号的 llvm-lib-<v> 等。
+# 故在 $XWIN_BIN 建一层软链桥，
 # 把无版本名逐个指向 -<v> 版本，使整条链（Rust + C 依赖 + 链接）统一走 clang-<v>。
 #
 # 【为什么必须共用这一份实现】
@@ -44,6 +45,9 @@ setup_xwin_env() {
     ln -sf "$(command -v llvm-rc-$v)"        "$XWIN_BIN/llvm-rc"      2>/dev/null || true
     ln -sf "$(command -v llvm-lib-$v)"       "$XWIN_BIN/llvm-lib"     2>/dev/null || true
     ln -sf "$(command -v llvm-dlltool-$v)"   "$XWIN_BIN/llvm-dlltool" 2>/dev/null || true
+    # ring 0.17.x 的 build.rs 经 cc-rs 找归档器时固定查 llvm-ar；apt 只给 llvm-ar-<v>。
+    # 缺这条软链时 dev.sh ci 的 clippy 会在 custom build command 处失败，而普通 build 不受影响。
+    ln -sf "$(command -v llvm-ar-$v)"        "$XWIN_BIN/llvm-ar"      2>/dev/null || true
     case ":$PATH:" in *":$XWIN_BIN:"*) ;; *) export PATH="$XWIN_BIN:$PATH";; esac
     export XWIN_ACCEPT_LICENSE="${XWIN_ACCEPT_LICENSE:-1}"  # 接受微软 SDK/CRT 许可
     export XWIN_ARCH="${XWIN_ARCH:-x86,x86_64}"             # 同时 splat 32/64 位(x86 TSF 需要)
