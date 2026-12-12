@@ -69,7 +69,30 @@ jobs:
         run: |
           until [ -e /tmp/disk-cleaned ]; do sleep 1; done
           df -h /
-          ./scripts/dev.sh ci
+          # dev.sh ci 串起 fmt/clippy/test；日志下载需要 admin，失败时把关键行
+          # （失败阶段、error/warning、文件行号、lint 名、测试失败块）写进 annotation，
+          # 从公开页面即可定位是哪一道门禁挂了。
+          if ! ./scripts/dev.sh ci > dev-ci.raw.log 2>&1; then
+            sed -r 's/\x1B\[[0-9;]*[mK]//g' dev-ci.raw.log > dev-ci.log
+            HEADS=$(grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:' dev-ci.log | head -20 | paste -sd, -)
+            echo "::error::DEV_CI_FAILED| $HEADS"
+            grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:|^ *--> |^ *= note: `-D ' dev-ci.log > digest.txt
+            if [ ! -s digest.txt ]; then
+              tail -n 160 dev-ci.log > digest.txt
+            fi
+            TOTAL=$(wc -l < digest.txt)
+            LIMIT=$TOTAL
+            if [ "$LIMIT" -gt 320 ]; then LIMIT=320; fi
+            for start in $(seq 1 40 "$LIMIT"); do
+              end=$((start + 39))
+              PART=$(sed -n "${start},${end}p" digest.txt \
+                | awk '{gsub(/%/,"%25"); gsub(/\r/,"%0D"); printf "%s%%0A", $0}')
+              echo "::error::DEV_CI_DETAILS_$start|$PART"
+            done
+            cat dev-ci.log
+            exit 1
+          fi
+          cat dev-ci.raw.log
 
       # headless/Android 防走样三道闸:
       # ① check 对象是 **wind-mobile 全包**(移动端门面,闭包含 coordinator headless):
