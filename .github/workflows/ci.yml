@@ -78,9 +78,17 @@ jobs:
             grep -v -E '^warning: [A-Za-z0-9_-]+@|^ *cargo:warning=' dev-ci.log > dev-ci.filtered.log
             HEADS=$(grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:' dev-ci.filtered.log | head -20 | paste -sd, -)
             echo "::error::DEV_CI_FAILED| $HEADS"
-            # 从首个 error/失败阶段开始连上下文一起摘：cargo 的真正原因在
-            # "failed to run custom build command" 之后的 Caused by 段里，只摘 error 行看不到。
-            awk '/^(error|检查失败|.*失败!)/ {on=1} on {print; n++} n>=320 {exit}' dev-ci.filtered.log > digest.txt
+            # 测试失败很多时不能整段摘：通过的用例会把失败块挤出 annotation。
+            # 这里只留失败名、失败块前 12 行和 error 行；构建错误则保留 Caused by 上下文。
+            awk '
+              /^---- .* stdout ----$/ {on=1; n=0; print; next}
+              on && /^failures:$/ {on=0}
+              on && /^note: run with/ {on=0; print "---"; next}
+              on {print; n++; if (n>=12) {on=0; print "---"}}
+              /^error(\[|:)/ {print}
+              /^Caused by:/ {print; ctx=1; c=0; next}
+              ctx {print; c++; if (c>=40) ctx=0}
+            ' dev-ci.filtered.log > digest.txt
             if [ ! -s digest.txt ]; then
               tail -n 160 dev-ci.filtered.log > digest.txt
             fi
