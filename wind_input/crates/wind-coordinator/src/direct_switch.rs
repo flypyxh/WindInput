@@ -30,10 +30,12 @@ pub(crate) fn tip_guid_strings() -> (&'static str, &'static str, &'static str) {
             "{99C2DEB5-5C57-45A2-9C63-FB54B34FD90A}",
         )
     } else {
+        // 小鹤音形QF 独立变体：与清风原版 EE3x 系列完全不同，可共存。
+        // 前两者与 Globals.cpp 的 CLSID / guidProfile 逐字一致。
         (
-            "{99C2EE30-5C57-45A2-9C63-FB54B34FD90A}",
-            "{99C2EE31-5C57-45A2-9C63-FB54B34FD90A}",
-            "{99C2EE35-5C57-45A2-9C63-FB54B34FD90A}",
+            "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}",
+            "{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}",
+            "{94944053-495D-445F-99BC-65D86A9E2B2F}",
         )
     }
 }

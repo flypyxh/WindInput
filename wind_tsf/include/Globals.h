@@ -149,20 +149,20 @@ struct WindHostProcessInfo
     std::wstring packageFamilyName;
 };
 
-// GUID 定义
-// {99C2EE30-5C57-45A2-9C63-FB54B34FD90A}
+// GUID 定义（release = 小鹤音形QF 独立变体，与清风原版 EE3x 系列不同）
+// {60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}
 extern const CLSID c_clsidTextService;
 
-// {99C2EE31-5C57-45A2-9C63-FB54B34FD90A}
+// {2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}
 extern const GUID c_guidProfile;
 
-// {99C2EE32-5C57-45A2-9C63-FB54B34FD90A}
+// {17224261-C8E6-432E-AD41-2F415CD2F9FD}
 extern const GUID c_guidLangBarItemButton;
 
-// {99C2EE33-5C57-45A2-9C63-FB54B34FD90A}
+// {1E8A0711-5F26-48A3-AD7E-B5ECA25049EE}
 extern const GUID c_guidDisplayAttributeInput;
 
-// {99C2EE34-5C57-45A2-9C63-FB54B34FD90A}
+// {B6810907-F60B-4B48-B358-16D3C9AE6BBB}
 extern const GUID c_guidDisplayAttributeConverted;
 
 // 输入法名称
@@ -171,7 +171,7 @@ extern const GUID c_guidDisplayAttributeConverted;
 #define TEXTSERVICE_DESC        L"清风输入法 Dev (WindInputDev)"
 #else
 #define TEXTSERVICE_NAME        L"小鹤音形QF"
-#define TEXTSERVICE_DESC        L"清风输入法 (WindInput)"
+#define TEXTSERVICE_DESC        L"小鹤音形清风版 (flypyQF)"
 #endif
 #define TEXTSERVICE_ICON_INDEX  0
 
@@ -198,7 +198,9 @@ extern const GUID c_guidDisplayAttributeConverted;
 #define WIND_APP_NAME           L"WindInputDev"
 #define WIND_SERVICE_EXE        L"wind_input_dev.exe"
 #else
-#define WIND_APP_NAME           L"WindInput"
+#define WIND_APP_NAME           L"flypyQF"
+// 内部 PE 文件名保持 wind_input.exe：与其改所有构建/部署脚本，不如用 CLSID、管道、
+// 系统目录、注册表键和数据目录隔离。TSF DLL 已从 IME\flypyQF 加载，不会撞原版。
 #define WIND_SERVICE_EXE        L"wind_input.exe"
 #endif
 #define WIND_APP_REGKEY         L"Software\\" WIND_APP_NAME
@@ -229,7 +231,7 @@ const wchar_t* WindPushPipeName();
 #ifdef WIND_DEV_VARIANT
 #define WIND_ICON_SHM_NAME      L"Local\\WindInput_IconShm_v1_dev"
 #else
-#define WIND_ICON_SHM_NAME      L"Local\\WindInput_IconShm_v1"
+#define WIND_ICON_SHM_NAME      L"Local\\WindInput_IconShm_v1_flypy"
 #endif
 
 // Modifier key flags (using KEY_ prefix to avoid Windows macro conflicts)

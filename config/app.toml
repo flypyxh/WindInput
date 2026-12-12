@@ -12,17 +12,17 @@
 # ============================================================================
 
 [app]
-id              = "WindInput"
-display_name    = "清风输入法"
+id              = "flypyQF"
+display_name    = "小鹤音形QF"
 version         = "0.0.0"           # 构建时由 --version 覆盖，此处为占位
-publisher       = "清风输入法 项目"
-description     = "轻量开源输入法"
+publisher       = "flypy.cc"
+description     = "小鹤音形清风版"
 main_exe        = "wind_input.exe"
 setting_exe     = "wind_setting.exe"
 launcher_exe    = "wind_portable.exe"
-start_menu_folder = "清风输入法"
-window_title    = "清风输入法 安装向导"
-url_protocol    = "windinput"
+start_menu_folder = "小鹤音形清风版"
+window_title    = "小鹤音形清风版 安装向导"
+url_protocol    = "flypyqf"
 agreement_url   = ""
 portable_marker = "portable_mode"
 process_names   = ["wind_setting", "wind_portable", "wind_input", "wind_input_ext", "wind_input_sync"]
@@ -35,8 +35,8 @@ install_win   = { w = 520, h = 420 }
 uninstall_win = { w = 480, h = 420 }
 
 [ime]
-clsid        = "{99C2EE30-5C57-45A2-9C63-FB54B34FD90A}"
-profile_guid = "{99C2EE31-5C57-45A2-9C63-FB54B34FD90A}"
+clsid        = "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}"
+profile_guid = "{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}"
 lang_id      = "0804"
 dll_x64      = "wind_tsf.dll"
 dll_x86      = "wind_tsf_x86.dll"
@@ -54,7 +54,7 @@ sweep_residue = true
 # ⚠️ 置此项还要求 DLL 已代码签名，两个条件缺一不可——游戏侧同时校验路径与签名。
 # ⚠️ 置此项后安装器会一并写 HKLM\Software\<[app] id>\InstallDir：DLL 搬离安装目录后
 #    只能靠它回指（读端 wind_tsf/src/IPCClient.cpp 的 _ResolveAppBaseDir），缺了拉不起服务。
-system_subdir = "IME/WindInput"
+system_subdir = "IME/flypyQF"
 
 [[font]]
 file         = "HeiTiZiGen.ttf"
@@ -85,7 +85,7 @@ location = "start_menu"
 prestart = true
 
 # ── 用户数据目录配置：整段缺省即不写 ─────────────────────────────────────────
-#    首次安装时把向导中选定的数据目录写入 %LOCALAPPDATA%\WindInput\datadir.conf，
+#    首次安装时把向导中选定的数据目录写入 %LOCALAPPDATA%\flypyQF\datadir.conf，
 #    供主程序启动时读取（读端在 wind-config/src/variant.rs 的 custom_userdata_dir）。
 #    升级时跳过以保留用户既有配置。
 [datadir]
@@ -95,7 +95,7 @@ conf_file = "datadir.conf"
 # meta.toml / data 是 P5 起每个用户目录都有的；userdata.redb(.legacy) 是旧库与迁完改名后的它。
 markers = ["config.toml", "compat.toml", "meta.toml", "data", "userdata.redb", "userdata.redb.legacy", "wind_setting.toml", "schemas", "themes"]
 
-# ── 本机数据目录清理：%LOCALAPPDATA%\WindInput 下由主程序运行期创建的东西 ────
+# ── 本机数据目录清理：%LOCALAPPDATA%\flypyQF 下由主程序运行期创建的东西 ────
 #    不声明这一段，卸载后这些会原样留下（连同目录本身）——安装器只撤销自己写过的
 #    东西（回执），主程序写的它无从得知。实测残留：logs/ 约 4 MB、cache/ 上百 MB。
 #
@@ -137,7 +137,7 @@ delete_data_confirm = "将永久删除 {path} 下的所有词库和配置数据�
 [package]
 compression = "lzma"
 source_dir  = "../build"            # 相对本文件：WindInput/build/（本地默认）
-output_name = "WindInput-Setup"
+output_name = "flypyQF-Setup"
 output_dir  = "../../wind-installer/dist"
 # 品牌资产在本仓 assets\（相对本文件解析）。切勿指回 wind-installer/assets/ ——
 # 那是通用生成器的中性兜底图（W 字标），借用会让安装界面顶着别人的标识。
@@ -146,10 +146,10 @@ icon        = "../assets/installer.ico"
 
 # ── PE 资源版本信息（供 wind-packer 在打包期注入安装程序/卸载程序的详细信息）──
 [package.version_info]
-company_name      = "清风输入法项目"
-file_description  = "清风输入法安装程序"
+company_name      = "flypy.cc"
+file_description  = "小鹤音形清风版安装程序"
 # file_version      = "0.0.0.0"       # 缺省时自动读取 app.version (会被 CLI --version 覆盖并格式化为4位)
-product_name      = "清风输入法"
+product_name      = "小鹤音形QF"
 # product_version   = "0.0.0.0"       # 缺省时自动读取 app.version (会被 CLI --version 覆盖并格式化为4位)
-copyright         = "Copyright (C) 清风输入法"
+copyright         = "Copyright (C) flypy.cc"
 # original_filename = "WindInput-Setup.exe" # 缺省时自动生成

@@ -40,26 +40,26 @@ const GUID c_guidDisplayAttributeInput =
 const GUID c_guidDisplayAttributeConverted =
     { 0x99c2deb4, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
 #else
-// Release GUIDs (EE3x series)
-// {99C2EE30-5C57-45A2-9C63-FB54B34FD90A}
+// Release GUIDs — 小鹤音形QF 独立变体（与清风原版 EE3x 系列完全不同，可共存）
+// {60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}
 const CLSID c_clsidTextService =
-    { 0x99c2ee30, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
+    { 0x60caeb8e, 0x970e, 0x4a32, { 0xb4, 0xa8, 0x67, 0x0a, 0x1e, 0xfd, 0x2b, 0xd6 } };
 
-// {99C2EE31-5C57-45A2-9C63-FB54B34FD90A}
+// {2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}
 const GUID c_guidProfile =
-    { 0x99c2ee31, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
+    { 0x2542ca71, 0x7c82, 0x4dc4, { 0xa3, 0x4a, 0x6c, 0x2e, 0xc6, 0x41, 0x5a, 0xd8 } };
 
-// {99C2EE32-5C57-45A2-9C63-FB54B34FD90A}
+// {17224261-C8E6-432E-AD41-2F415CD2F9FD}
 const GUID c_guidLangBarItemButton =
-    { 0x99c2ee32, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
+    { 0x17224261, 0xc8e6, 0x432e, { 0xad, 0x41, 0x2f, 0x41, 0x5c, 0xd2, 0xf9, 0xfd } };
 
-// {99C2EE33-5C57-45A2-9C63-FB54B34FD90A}
+// {1E8A0711-5F26-48A3-AD7E-B5ECA25049EE}
 const GUID c_guidDisplayAttributeInput =
-    { 0x99c2ee33, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
+    { 0x1e8a0711, 0x5f26, 0x48a3, { 0xad, 0x7e, 0xb5, 0xec, 0xa2, 0x50, 0x49, 0xee } };
 
-// {99C2EE34-5C57-45A2-9C63-FB54B34FD90A}
+// {B6810907-F60B-4B48-B358-16D3C9AE6BBB}
 const GUID c_guidDisplayAttributeConverted =
-    { 0x99c2ee34, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
+    { 0xb6810907, 0xf60b, 0x4b48, { 0xb3, 0x58, 0x16, 0xd3, 0xc9, 0xae, 0x6b, 0xbb } };
 #endif
 
 LONG DllAddRef()
@@ -227,7 +227,7 @@ const wchar_t* WindPipeName()
 #ifdef WIND_DEV_VARIANT
     static const std::wstring name = _BuildPipeName(L"wind_input_dev");
 #else
-    static const std::wstring name = _BuildPipeName(L"wind_input");
+    static const std::wstring name = _BuildPipeName(L"wind_input_flypy");
 #endif
     return name.c_str();
 }
@@ -237,7 +237,7 @@ const wchar_t* WindPushPipeName()
 #ifdef WIND_DEV_VARIANT
     static const std::wstring name = _BuildPipeName(L"wind_input_push_dev");
 #else
-    static const std::wstring name = _BuildPipeName(L"wind_input_push");
+    static const std::wstring name = _BuildPipeName(L"wind_input_push_flypy");
 #endif
     return name.c_str();
 }

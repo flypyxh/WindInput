@@ -13,7 +13,7 @@
 # 为模板，**不读本脚本**——改了这里的元数据（描述、标签等），只对下一次手工提交生效，
 # 已入库的那份要另提 PR 去改。各字段的取值依据见 docs/design/package-managers.md。
 #
-# ARM64：Release 上有 WindInput-Setup-<版本>-arm64.exe 就在同一份 installer.yaml 里再写一个
+# ARM64：Release 上有 flypyQF-Setup-<版本>-arm64.exe 就在同一份 installer.yaml 里再写一个
 # `Architecture: arm64` 条目（同一 PackageIdentifier、同一版本下两个 installer；winget 在 ARM64 机器上
 # 优先选 arm64 条目，x64 机器只认 x64）。没有该资产（ARM64 之前的版本）则只写 x64，行为与从前一致。
 # 强制要求有 ARM64：WINGET_REQUIRE_ARM64=1（缺则失败，发版当天补提交时用，免得悄悄少了一个条目）。
@@ -27,8 +27,8 @@ VERSION="${VERSION#v}"
 REPO="huanfeng/WindInput"
 ID="WindInput.WindInput"
 MANIFEST_VERSION="1.12.0"
-ASSET="WindInput-Setup-${VERSION}.exe"
-ASSET_ARM64="WindInput-Setup-${VERSION}-arm64.exe"
+ASSET="flypyQF-Setup-${VERSION}.exe"
+ASSET_ARM64="flypyQF-Setup-${VERSION}-arm64.exe"
 # 下载地址走官网下载网关（国内快）。它 302 到国内镜像或 R2；R2 只留最新一版，旧版由网关
 # 回落到 GitHub Releases 的同名资产（WindInputSite/worker），所以历史版本清单不会 404。
 # 三处出口是同一个文件，哈希一致；下面仍从 GitHub 取文件算哈希，再核对网关地址可达。

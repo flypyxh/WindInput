@@ -230,7 +230,7 @@ mod tests {
         assert!(
             p.ends_with(r"\LanguageProfile\0x00000804\{99C2DEB1-5C57-45A2-9C63-FB54B34FD90A}")
                 || p.ends_with(
-                    r"\LanguageProfile\0x00000804\{99C2EE31-5C57-45A2-9C63-FB54B34FD90A}"
+                    r"\LanguageProfile\0x00000804\{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}"
                 ),
             "profile 子键必须是本变体的 guidProfile，不是 CLSID: {p}"
         );

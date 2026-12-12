@@ -215,8 +215,8 @@ COM 激活 / regsvr32 / `LoadLibraryEx(LOAD_WITH_ALTERED_SEARCH_PATH 或 SEARCH_
 ## CLSID / GUID 正式化
 
 CLSID 已替换为正式 UUID 并集中管理（Globals.h / Globals.cpp）：
-- `c_clsidTextService` = `{99C2EE30-5C57-45A2-9C63-FB54B34FD90A}`
-- `c_guidProfile`      = `{99C2EE31-5C57-45A2-9C63-FB54B34FD90A}`
+- `c_clsidTextService` = `{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}`（小鹤音形QF 独立变体）
+- `c_guidProfile`      = `{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}`
 
 安装脚本中的 InstallLayoutOrTip 调用使用同一套 GUID。
 

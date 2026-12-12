@@ -31,17 +31,24 @@ pub fn is_dev() -> bool {
     })
 }
 
-/// 管道/产物后缀：dev 为 `"_dev"`，release 为 `""`。
+/// 管道/产物后缀：dev 为 `"_dev"`，小鹤音形QF 独立版（release）为 `"_flypy"`。
+///
+/// release 用独立后缀而非空串：与清风原版（空后缀）的管道 / SHM / endpoint 完全隔离，
+/// 两套输入法可在同一台机器上共存。改这里会同步影响主管道、推送管道、图标 SHM 与 CLI 寻址，
+/// C++ 侧 `Globals.cpp` 的 `wind_input_flypy` / `wind_input_push_flypy` 与
+/// `Globals.h` 的 `Local\WindInput_IconShm_v1_flypy` 必须逐字对应。
 pub fn pipe_suffix() -> &'static str {
-    if is_dev() { "_dev" } else { "" }
+    if is_dev() { "_dev" } else { "_flypy" }
 }
 
-/// 应用数据目录名：dev `WindInputDev`，release `WindInput`。
+/// 应用数据目录名：dev `WindInputDev`，小鹤音形QF 独立版 `flypyQF`。
+///
+/// 须与 `wind_tsf/include/Globals.h` 的 `WIND_APP_NAME` 及安装器清单 `[app] id` 逐字一致。
 pub fn app_dir_name() -> &'static str {
     if is_dev() {
         "WindInputDev"
     } else {
-        "WindInput"
+        "flypyQF"
     }
 }
 

@@ -110,9 +110,9 @@ jobs:
       - name: 上传安装包
         uses: actions/upload-artifact@v4
         with:
-          name: WindInput-Setup
+          name: flypyQF-Setup
           path: |
-            WindInput/dist/WindInput-Setup-*.exe
-            WindInput/dist/WindInput-Setup-*.exe.sha256
+            WindInput/dist/flypyQF-Setup-*.exe
+            WindInput/dist/flypyQF-Setup-*.exe.sha256
           if-no-files-found: error
           retention-days: 90
