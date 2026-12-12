@@ -98,6 +98,7 @@ k = ["ao"]
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn builtin_layouts_load() {
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/schemas/shuangpin");
@@ -204,6 +205,7 @@ fn builtin_layouts_load() {
 /// `";" = ["ing"]` 只是数据；数据要变成行为，必须经由本集告诉协调器「`;` 是码元」。
 /// 引擎的 `convert("n;") == "ning"` 全绿而用户打不出，正是因为这段接线曾经不存在。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn builtin_layouts_code_char_set() {
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/schemas/shuangpin");

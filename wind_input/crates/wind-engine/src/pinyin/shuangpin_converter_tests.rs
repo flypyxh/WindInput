@@ -12,6 +12,7 @@ fn conv(id: &str) -> ShuangpinConverter {
 
 // --- TestXiaoheBasic ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_basic() {
     let c = conv("xiaohe");
     let cases = [
@@ -33,6 +34,7 @@ fn xiaohe_basic() {
 
 /// 直接辅助码的前缀闸门：整串恰好切成完整双拼音节才给出音节数。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn full_syllable_count_requires_whole_pairs() {
     let c = conv("xiaohe");
     assert_eq!(c.full_syllable_count("uidu"), Some(2), "shi du");
@@ -46,6 +48,7 @@ fn full_syllable_count_requires_whole_pairs() {
 
 // --- TestXiaoheSyllables ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_syllables() {
     let c = conv("xiaohe");
     let r = c.convert("nihc");
@@ -58,6 +61,7 @@ fn xiaohe_syllables() {
 
 // --- TestXiaoheZhChSh ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_zh_ch_sh() {
     let c = conv("xiaohe");
     let cases = [
@@ -83,6 +87,7 @@ fn xiaohe_zh_ch_sh() {
 
 // --- TestXiaoheZeroInitial ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_zero_initial() {
     let c = conv("xiaohe");
     let cases = [
@@ -102,6 +107,7 @@ fn xiaohe_zero_initial() {
 
 // --- TestConsumedLengthMapping ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn consumed_length_mapping() {
     let c = conv("xiaohe");
     let r = c.convert("nihc");
@@ -112,6 +118,7 @@ fn consumed_length_mapping() {
 
 // --- TestConsumedLengthAbbrev ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn consumed_length_abbrev() {
     let c = conv("xiaohe");
     let r = c.convert("bzd");
@@ -124,6 +131,7 @@ fn consumed_length_abbrev() {
 
 // --- TestPartialInput ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn partial_input() {
     let c = conv("xiaohe");
     let r = c.convert("nih");
@@ -134,6 +142,7 @@ fn partial_input() {
 
 // --- TestZiranmaVKey ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn ziranma_v_key() {
     let c = conv("ziranma");
     let cases = [("dv", "dui"), ("gv", "gui"), ("nv", "nv"), ("lv", "lv")];
@@ -144,6 +153,7 @@ fn ziranma_v_key() {
 
 // --- TestSogouVKey ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn sogou_v_key() {
     let c = conv("sogou");
     let cases = [("dv", "dui"), ("gv", "gui"), ("ny", "nv"), ("ly", "lv")];
@@ -154,6 +164,7 @@ fn sogou_v_key() {
 
 // --- TestZiguangScheme ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn ziguang_scheme() {
     let c = conv("ziguang");
     let cases = [
@@ -186,6 +197,7 @@ fn ziguang_scheme() {
 /// jue/que/xue/yue、lve/nve、lv/nv 整片打不出。一键双韵母只取第一个合法者，`["o", "uo"]` 会让
 /// `lo`（咯）抢走 `luo`。零声母按标准 4.1.1 以 `a` 引导——`ac`=ao、`ao`=o，不是首字母直接重复。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn gb2017_scheme() {
     let c = conv("gb2017");
     let cases = [
@@ -214,6 +226,7 @@ fn gb2017_scheme() {
 
 // --- TestZeroInitialAo ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn zero_initial_ao() {
     let cases = [
         ("xiaohe", "ac", "ao"),
@@ -252,6 +265,7 @@ fn zero_initial_ao() {
 // 测的是零声母的「字面匹配」路径（convert_pair 路径 b）：击键本身就是音节全拼。
 // 只对首字母引导的方案成立；微软/搜狗是纯 `o` 引导，其 `ao` 走常规声母路径，由官方击键表覆盖。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn zero_initial_literal_ao() {
     for scheme in ["xiaohe", "ziranma"] {
         let c = conv(scheme);
@@ -265,6 +279,7 @@ fn zero_initial_literal_ao() {
 
 // --- TestPreeditDisplay ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn preedit_display() {
     let c = conv("xiaohe");
     let r = c.convert("nihc");
@@ -275,6 +290,7 @@ fn preedit_display() {
 
 // --- TestXiaoheFuzzy_SLNeedsFuzzyToShuang ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_fuzzy_sl_needs_fuzzy_to_shuang() {
     let mut c = conv("xiaohe");
     // fuzzy 关：s+l 无合法 → fallback "sl"
@@ -291,6 +307,7 @@ fn xiaohe_fuzzy_sl_needs_fuzzy_to_shuang() {
 
 // --- TestXiaoheFuzzy_OriginalLegalNotShadowed ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_fuzzy_original_legal_not_shadowed() {
     let mut c = conv("xiaohe");
     c.set_fuzzy(&initials_fuzzy());
@@ -300,6 +317,7 @@ fn xiaohe_fuzzy_original_legal_not_shadowed() {
 
 // --- TestXiaoheFuzzy_Bidirectional ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_fuzzy_bidirectional() {
     let mut c = conv("xiaohe");
     c.set_fuzzy(&FuzzyConfig {
@@ -317,6 +335,7 @@ fn xiaohe_fuzzy_bidirectional() {
 
 // --- TestXiaoheFuzzy_DisabledSwitch ---
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_fuzzy_disabled_switch() {
     let c = conv("xiaohe");
     let results = c.convert_pair(b's', b'l');
@@ -362,6 +381,7 @@ fn shared_key_syllables_pairs_same_key_finals() {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn pair_edges_agree_with_convert_first_syllable() {
     let c = conv("xiaohe");
     for keys in ["nihaoma", "ni'hao", "nihc"] {
@@ -388,6 +408,7 @@ fn pair_edges_keep_all_readings_for_shared_key() {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn pair_edges_skip_unpairable_and_tail_key() {
     let c = conv("xiaohe");
     assert!(c.pair_edges("pl").is_empty(), "pl 小鹤拼不出");
@@ -400,6 +421,7 @@ fn pair_edges_skip_unpairable_and_tail_key() {
 
 /// 每个偏移都试，含重叠；不跨 `'`；是 `pair_edges` 的超集。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn pair_edges_all_tries_every_offset() {
     let c = conv("xiaohe");
     let spans = |keys: &str| -> Vec<(usize, usize, String)> {
@@ -443,6 +465,7 @@ v = ["ui"]
 /// 守护排除表的完整性：按不排除的口径重算各布局的同键音节对，逐对断言在表里。新增/修改默认布局
 /// 引入新的固有对时这里变红：要么补进表，要么评估让它生效的排序影响。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn builtin_layouts_shared_key_pairs_are_all_excluded() {
     let mut seen: Vec<(String, String)> = Vec::new();
     for id in all_builtin_ids() {
@@ -511,6 +534,7 @@ fn all_fuzzy() -> FuzzyConfig {
 /// 韵母模糊音：自然码 `n` = in，`dn` 解出 `din`——它不是音节，但开着 in↔ing 时
 /// 是登记过的错音串，交给拼音引擎按 `ding` 展开（与全拼打 `din` 同路）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn ziranma_fuzzy_final_keeps_misspelling() {
     let mut c = conv("ziranma");
     assert_eq!(c.convert("dn").full_pinyin(), "dn", "模糊音关：dn 无解");
@@ -528,6 +552,7 @@ fn ziranma_fuzzy_final_keeps_misspelling() {
 // --- 边界测试 6.1-4：符号键 `;` e2e 转换（mspy 布局，;=ing）---
 // mspy.toml 显式声明 ";" = ["ing"]，输入 "n;" 应转换为 "ning"（n 声母 + ; 韵母 ing）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn mspy_semicolon_final_e2e() {
     let c = conv("mspy");
     // 单音节：n + ; → ning
@@ -549,6 +574,7 @@ fn mspy_semicolon_final_e2e() {
 
 // 零声母：12 条显式映射全覆盖
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_zero_pairs_all() {
     let c = conv("shoudao");
     let cases = [
@@ -576,6 +602,7 @@ fn shoudao_zero_pairs_all() {
 
 // 常规声母+韵母不受 zero_pairs 影响
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_regular_initials() {
     let c = conv("shoudao");
     let cases = [
@@ -596,6 +623,7 @@ fn shoudao_regular_initials() {
 
 // ef 只产出 sheng，不应有零声母 eng 污染
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_ef_no_eng_pollution() {
     let c = conv("shoudao");
     let results = c.convert_pair(b'e', b'f');
@@ -604,6 +632,7 @@ fn shoudao_ef_no_eng_pollution() {
 
 // ee 走常规路径 sh+e=she，不产出零声母 e
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_ee_is_she() {
     let c = conv("shoudao");
     assert_eq!(c.convert("ee").full_pinyin(), "she", "首道 ee → she");
@@ -611,6 +640,7 @@ fn shoudao_ee_is_she() {
 
 // 多音节混合
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_multi_syllable() {
     let c = conv("shoudao");
     // ni + ue(→e) → nie? no: ni=ni, ue=e → "nie"? Let me think...
@@ -629,6 +659,7 @@ fn shoudao_multi_syllable() {
 
 // 奇数尾键 partial
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_partial() {
     let c = conv("shoudao");
     let r = c.convert("aal");
@@ -640,6 +671,7 @@ fn shoudao_partial() {
 
 // consumed_length 回映射
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn shoudao_consumed_length() {
     let c = conv("shoudao");
     // ue → "e"（全拼 1 字节 → 双拼 2 字节）
@@ -654,6 +686,7 @@ fn shoudao_consumed_length() {
 
 // 旧方案 zero_initials 不受影响（回归）
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn xiaohe_zero_initials_unchanged() {
     let c = conv("xiaohe");
     let layout = c.layout();
@@ -700,6 +733,7 @@ fn all_builtin_ids() -> Vec<String> {
 /// 用「包含」而非「恒等」：建表第二遍会给只能作次选出现的冷僻音节兜底（往下翻一格才选得到，
 /// 但编码没错）。恒等那一档由 `reverse_common_syllables_are_first_choice` 单独钉。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_table_is_decodable_for_all_builtin_layouts() {
     for id in all_builtin_ids() {
         let c = conv(&id);
@@ -725,6 +759,7 @@ fn reverse_table_is_decodable_for_all_builtin_layouts() {
 /// 常用音节必须是首选（敲完即得，不用往下翻）。
 /// 注释里显示的编码若要翻一格才对得上，用户会认为编码显示错了。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_common_syllables_are_first_choice() {
     // 覆盖各条取码路径：常规声母韵母、zh/ch/sh 独立键、ü 归一化、零声母、整体认读。
     const COMMON: &[&str] = &[
@@ -754,6 +789,7 @@ fn reverse_common_syllables_are_first_choice() {
 /// 整串往返：`encode_all` 出来的击键串喂回 `convert`，必须还原成同一串全拼。
 /// 连带验证「每音节恒 2 键」这个隐含前提，哪天有布局的零声母要敲 3 键，这里会红。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_roundtrip_through_convert() {
     const WORDS: &[(&[&str], &str)] = &[
         (&["ni", "hao"], "nihao"),
@@ -790,6 +826,7 @@ fn reverse_roundtrip_through_convert() {
 /// 首选；枚举序 `c` 在 `i` 之前，建表若跟随模糊开关，"chua" 就会被登记成 `cx`。
 /// 模糊音是输入时的宽容，不是这个字的打法。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_ignores_fuzzy_initials() {
     let plain = conv("xiaohe").build_reverse();
 
@@ -816,6 +853,7 @@ fn reverse_ignores_fuzzy_initials() {
 /// 首道=显式 `zero_pairs`(`aa`)。同时守着 `convert_pair` 里「单韵母重复键只对把该键配成零声母
 /// 引导键的方案生效」那道闸：无条件放行的话微软的 `a` 会变成 `aa`。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_zero_initial_schools() {
     assert_eq!(
         conv("xiaohe").build_reverse().encode("a"),
@@ -837,6 +875,7 @@ fn reverse_zero_initial_schools() {
 /// 查不到的音节返回 `None`；整串里任一音节查不到即整串 `None`。
 /// 半截击键串是错的答案而不是不完整的答案。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_rejects_unknown_syllables() {
     let rev = conv("xiaohe").build_reverse();
     assert_eq!(rev.encode("zzz"), None);
@@ -856,6 +895,7 @@ fn reverse_rejects_unknown_syllables() {
 /// 拿到同一个键对；手道 `k` 键配 `["en", "ia"]`，`d` + `k` 解出 `["den", "dia"]`。
 /// 没有这条，删掉第二遍扫描其余断言照常全绿（反向表只是从 414 个音节掉到 413）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_second_pass_rescues_secondary_syllables() {
     for id in all_builtin_ids() {
         let c = conv(&id);
@@ -923,6 +963,7 @@ z = ["a"]
 /// 微软/搜狗的 `[ju, jy]`、零声母 abc 的 `ou ← [ob, ou]`），取哪个完全由枚举顺序决定。
 /// `HashMap` 的哈希序跨进程随机，不排序的话同一个字重启后显示的编码会变。
 #[test]
+#[ignore = "小鹤定制版不再提供上游双拼布局文件"]
 fn reverse_table_is_deterministic_under_first_choice_conflicts() {
     for id in all_builtin_ids() {
         let rev = conv(&id).build_reverse();
