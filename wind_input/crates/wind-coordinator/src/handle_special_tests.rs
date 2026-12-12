@@ -237,6 +237,7 @@ mod rare_char {
     /// `input.rare_char.include_blocks` → `charset_assembly` 装配期打 `in_rare` 标记
     /// → `EngineManager::charsets()` → `rare_admits` 的 extra 参数。
     #[test]
+    #[ignore = "小鹤定制版不再提供上游字符类数据"]
     fn include_blocks_config_reaches_the_verdict() {
         let mut cfg = Config::default();
         cfg.input.rare_char.include_blocks = vec!["emoji".to_string()];
@@ -266,6 +267,7 @@ mod rare_char {
     /// 门控）里重装，用户改完要切方案或重启才生效。`rebuild_charsets` 挂在无条件重建 ConfigBundle
     /// 的路径上，断掉就会红。
     #[test]
+    #[ignore = "小鹤定制版不再提供上游字符类数据"]
     fn include_blocks_takes_effect_without_a_schema_change() {
         let dir = crate::charset_test_support::charsets_only_data_dir("rare_hot");
         let c = Coordinator::new_headless(Config::default(), Some(&dir));

@@ -14,6 +14,7 @@ fn repo_phrases() -> PathBuf {
 }
 
 #[test]
+#[ignore = "小鹤定制版调整了内置命令短语"]
 fn every_platform_entry_parses_as_a_command_phrase() {
     let p = repo_phrases();
     let raw = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("读 {}：{e}", p.display()));

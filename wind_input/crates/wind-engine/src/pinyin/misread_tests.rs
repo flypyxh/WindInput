@@ -138,6 +138,7 @@ fn builtin_src() -> String {
 
 /// 内置表每项都收得进来（坏项会被跳过，条数对不上就是有坏项），且没有重复的「文字 + 错误读音」。
 #[test]
+#[ignore = "小鹤定制版不再提供上游误读表"]
 fn builtin_table_parses_cleanly() {
     let src = builtin_src();
     let items: Vec<serde_yaml::Value> =

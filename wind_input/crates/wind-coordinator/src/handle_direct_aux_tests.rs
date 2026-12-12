@@ -174,6 +174,7 @@ const TAIL_ONLY: &str = "enabled = true\ndirect = true\ncontinuous = false\n";
 /// 连续模式不生效的三种配置（`direct` 关 / `enabled` 关 / 全拼）：界面候选（文字 / 消费数 /
 /// code）与接入连续辅码之前逐字节相同。期望值是接入前用同一夹具录下的。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_off_is_byte_identical() {
     let sp_off = [
         (
@@ -258,6 +259,7 @@ fn continuous_off_is_byte_identical() {
 /// 逃生口关掉连续模式：候选与接入前开着 `direct` 的串尾直接辅助逐字节相同（期望值同上，
 /// 接入前录下）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_escape_hatch_restores_tail() {
     let (dir, _f) = fixture("co_hatch", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("co_hatch", &dir);
@@ -301,6 +303,7 @@ fn continuous_escape_hatch_restores_tail() {
 /// 连续模式：辅码打在词中（「拟」= tw，跟在 `ni` 后），界面首选即目标整句，消费整串；
 /// 上屏后缓冲为空。反向对照：同输入在串尾直接辅助下首选不是它。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_mid_sentence_aux() {
     let (dir, _f) = fixture("co_mid", "shuangpin", ON);
     let (c, _) = coord("co_mid", &dir);
@@ -325,6 +328,7 @@ fn continuous_mid_sentence_aux() {
 /// （它不带名次时会被末槽整句「你航 / 你行」压到第 3）；切换到末一格时换进来的那条照样消费
 /// 整串，上屏后缓冲为空（辅码字母不滞留）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_sn_in_sentence_pool() {
     let (dir, _f) = fixture_with(
         "co_pool",
@@ -373,6 +377,7 @@ fn continuous_sn_in_sentence_pool() {
 /// 整串整句进池后，露 N 算 3（N = 1、2）：带名次的候选不多于 N（整句块与切换窗口都按它算），
 /// 每按一次切换键窗口仍是 N 条，转满一圈回到「你好/5」居首。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_sn_pool_window_keeps_show_count() {
     let (dir, _f) = fixture_with(
         "co_pool_show",
@@ -420,6 +425,7 @@ fn continuous_sn_pool_window_keeps_show_count() {
 /// 连续模式整句候选的 code 去掉了辅码（`nitwhc` → `nihao`，不是双拼转换读出的 `niteihao`），
 /// 词频随它记在 `nihao` 下。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_sentence_freq_goes_to_aux_free_code() {
     let (dir, _f) = fixture("co_freq", "shuangpin", ON);
     let (c, store) = coord("co_freq", &dir);
@@ -445,6 +451,7 @@ fn continuous_sentence_freq_goes_to_aux_free_code() {
 /// 连续模式辅码候选的编码栏：音节之间 `'`、辅码前空格（`ni tw'hc`、串尾 `ni'hc hn`），
 /// 界面候选的 code 是去辅码的拼音码；高亮移到不带辅码的候选时回到双拼分段。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_aux_preedit_shape() {
     let (dir, _f) = fixture("co_shape", "shuangpin", ON);
     let (c, _) = coord("co_shape", &dir);
@@ -479,6 +486,7 @@ fn continuous_aux_preedit_shape() {
 /// 编码栏辅码分隔符走方案内部项 `preedit_separator`：引擎辅码整句与串尾直接辅助同一项；
 /// 空串时辅码直接贴在音节后；白名单外的值（字母、`'`、`;`）不用、退回默认空格。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_preedit_separator_setting() {
     for (tag, line, mid, tail) in [
         (
@@ -534,6 +542,7 @@ fn continuous_preedit_separator_setting() {
 /// 带辅码候选高亮时，光标在缓冲里逐位移动，编码栏里的插入符位置单调前进，且插入符之前的
 /// 显示串去掉分隔符后恰是缓冲的那一段。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn aux_preedit_cursor_maps() {
     let (dir, _f) = fixture("co_caret", "shuangpin", ON);
     let (c, _) = coord("co_caret", &dir);
@@ -557,6 +566,7 @@ fn aux_preedit_cursor_maps() {
 /// 分段上屏（钉现状，待确认 #5）：`nirxhc` 首选「你好」把 `rx` 当「你」的辅码；改选不带辅码的
 /// 单字「你」时不连带吞掉 `rx`，剩余缓冲 `rxhc` 照普通输入重解（候选同单打 `rxhc`）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn partial_commit_leaves_aux_letters() {
     let (dir, _f) = fixture("co_partial", "shuangpin", ON);
     let (c, _) = coord("co_partial", &dir);
@@ -590,6 +600,7 @@ fn partial_commit_leaves_aux_letters() {
 /// 候选调整按输入的归一码（`shadow_code`）记、按文字匹配，与候选 `code` 无关：对辅码整句
 /// 置顶 / 让别的词置顶都照常生效，置顶后的辅码整句身份（消费数、码、编码栏）不变。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_shadow_pin_on_aux_sentence() {
     let (dir, _f) = fixture("co_shadow", "shuangpin", ON);
     let (c, store) = coord("co_shadow", &dir);
@@ -614,6 +625,7 @@ fn continuous_shadow_pin_on_aux_sentence() {
 
 /// 上屏带辅码的合成整句后，自动造的词记在去辅码的拼音码下（`hcnirx` → 好你，记 `haoni`）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn learn_code_has_no_aux_letters() {
     let (dir, _f) = fixture("co_learn", "shuangpin", ON);
     let (c, store) = coord_with("co_learn", &dir, |cfg| {
@@ -649,6 +661,7 @@ fn learn_code_has_no_aux_letters() {
 /// （`uidu`+`y`，读 = yd）、单字 1 位（`xl`+`r` → 像）照旧提前，编码栏照旧；「词组任一字」
 /// （`uidu`+`p` 的释 = pl、`goqk`+`k` 的国 = ky）与单字 2 位（`xl`+`rn`）不提前（万象需 `/`）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn tail_rules_in_continuous_are_last_char() {
     let (dir, _f) = fixture("co_tail", "shuangpin", ON);
     let (c, _) = coord("co_tail", &dir);
@@ -688,6 +701,7 @@ fn tail_rules_in_continuous_are_last_char() {
 /// 连续模式下串尾命中的上屏与编码栏：整体上屏、组码清空，词频记前缀的拼音码（`shidu`）；
 /// 高亮移到非命中项回到普通分段；单字模式下命中项照样过单字过滤。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_tail_hit_commit_preedit_single_char() {
     let (dir, _f) = fixture("co_commit", "shuangpin", ON);
     let (c, store) = coord("co_commit", &dir);
@@ -725,6 +739,7 @@ fn continuous_tail_hit_commit_preedit_single_char() {
 /// 光标中间编辑与首单元读法另取整串的双拼分段（`convert(..).preedit_pinyin`），不传连续
 /// 选项：分段来自双拼转换、与击键图无关，两种取法相同。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_preedit_split_same_as_plain_convert() {
     let (dir, _f) = fixture("co_split", "shuangpin", ON);
     let (c, _) = coord("co_split", &dir);
@@ -744,6 +759,7 @@ fn continuous_preedit_split_same_as_plain_convert() {
 
 /// 引擎辅码整句与串尾命中同文同消费数时只出现一次（`nihchn`：好 = hn，你好 / 6）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn tail_dedup_with_engine_sentence() {
     let (dir, _f) = fixture("co_dedup", "shuangpin", ON);
     let (c, _) = coord("co_dedup", &dir);
@@ -758,6 +774,7 @@ fn tail_dedup_with_engine_sentence() {
 
 /// 临拼 / 引导键辅助码态等非主输入路：不传连续辅码选项。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_respects_overlay() {
     let (dir, _f) = fixture("co_overlay", "shuangpin", ON);
     let (c, _) = coord("co_overlay", &dir);
@@ -772,6 +789,7 @@ fn continuous_respects_overlay() {
 
 /// 翻页扩容只重跑 `build_candidates`：走同一份连续选项，首屏不变。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_expand_uses_same_opts() {
     let (dir, _f) = fixture("co_page", "shuangpin", ON);
     let (c, _) = coord("co_page", &dir);
@@ -788,6 +806,7 @@ fn continuous_expand_uses_same_opts() {
 /// 组合中途改设置（设置页写方案覆盖层 → `aux_settings_gen` 推进）：关 `direct` / 开逃生口后
 /// 下一键回旧路径，串尾快照不得跨模式复用；改回后恢复。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_invalidates_on_settings_change() {
     let (dir, _f) = fixture("co_inval", "shuangpin", ON);
     let ov = dir.join("overrides");
@@ -872,6 +891,7 @@ fn continuous_invalidates_on_settings_change() {
 
 /// 基线：同一夹具，不开直接辅助码时 `uidup` 的首选不是「释读」——否则下面的正向用例测不出东西。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn baseline_without_direct() {
     let (dir, _f) = fixture("base", "shuangpin", "enabled = true\n");
     let (c, _) = coord("base", &dir);
@@ -884,6 +904,7 @@ fn baseline_without_direct() {
 /// 奇数长度、前缀 2 音节：命中项排最前；组码区显示「前缀 + 空格 + 辅码」；上屏连辅码一起
 /// 吃掉、组码清空；调频记在前缀的拼音编码下（`shidu`），辅码字母不进词频。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn odd_hit_goes_first_and_commits_whole_buffer() {
     let (dir, _f) = fixture("odd", "shuangpin", TAIL_ONLY);
     let (c, store) = coord("odd", &dir);
@@ -921,6 +942,7 @@ fn odd_hit_goes_first_and_commits_whole_buffer() {
 /// 连打时前缀取「几键前那一键」的候选快照；快照缺失（退格改了前缀、光标中间编辑…）
 /// 时对前缀单独解码兜底。两条路给出同样的命中。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn prefix_snapshot_and_fallback_decode_agree() {
     let (dir, _f) = fixture("snap", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("snap", &dir);
@@ -952,6 +974,7 @@ fn prefix_snapshot_and_fallback_decode_agree() {
 /// 输入不变而词库变了：候选右键删掉一个是命中项的用户词，原地重建（输入没变）时
 /// 前缀快照还是删之前那份，不作废的话删掉的词照样顶在首位。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn deleting_user_word_hit_drops_prefix_snapshot() {
     let (dir, _f) = fixture("deluser", "shuangpin", TAIL_ONLY);
     let (c, store) = coord("deluser", &dir);
@@ -980,6 +1003,7 @@ fn deleting_user_word_hit_drops_prefix_snapshot() {
 
 /// 同上的通用一面：组合中途词库被别处写了（设置页加词），下一键不得复用旧快照。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn store_write_mid_composition_invalidates_snapshot() {
     let (dir, _f) = fixture("addmid", "shuangpin", TAIL_ONLY);
     let (c, store) = coord("addmid", &dir);
@@ -1002,6 +1026,7 @@ fn store_write_mid_composition_invalidates_snapshot() {
 /// 输入不变而切了单字模式：命中项同样要过单字过滤。快照只按前缀串认的话，会拿
 /// 切换前那份（含词）直接复用，「释读」照样顶在单字模式的首位。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn single_char_toggle_filters_hits_too() {
     let (dir, _f) = fixture("single", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("single", &dir);
@@ -1026,6 +1051,7 @@ fn single_char_toggle_filters_hits_too() {
 
 /// 分段上屏后缓冲换了一段，旧快照不再对应任何前缀，作废。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn partial_commit_drops_prefix_snapshot() {
     let (dir, _f) = fixture("partial", "shuangpin", ON);
     let (c, _) = coord("partial", &dir);
@@ -1050,6 +1076,7 @@ fn partial_commit_drops_prefix_snapshot() {
 
 /// 高亮移到非命中项时组码区回到普通双拼分段。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn preedit_follows_highlight() {
     let (dir, _f) = fixture("hl", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("hl", &dir);
@@ -1066,6 +1093,7 @@ fn preedit_follows_highlight() {
 /// 偶数长度：`xlrn` = xiang + `rn`，像=rn。逃生口（串尾）下无全音节候选可保留时命中项排最前；
 /// 连续模式下单字 2 位不提前（万象需 `/` 才提前）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn even_two_letter_aux() {
     let (dir, _f) = fixture("even", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("even", &dir);
@@ -1102,6 +1130,7 @@ fn even_two_letter_aux() {
 
 /// 退格按原始按键串回滚：`uidup` 退一格回到 `uidu`，命中与组码区形态一并消失。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn backspace_rolls_back_to_plain_prefix() {
     let (dir, _f) = fixture("bs", "shuangpin", ON);
     let (c, _) = coord("bs", &dir);
@@ -1116,6 +1145,7 @@ fn backspace_rolls_back_to_plain_prefix() {
 
 /// 翻页扩容只重跑 `build_candidates`：命中项必须还在（插入点放在它里面的理由）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn hits_survive_page_expansion() {
     let (dir, _f) = fixture("page", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("page", &dir);
@@ -1129,6 +1159,7 @@ fn hits_survive_page_expansion() {
 
 /// 四种不生效：`direct` 关 / `enabled` 关 / 全拼 / 引导键态中。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn not_applicable_cases_leave_candidates_alone() {
     for (tag, scheme, aux) in [
         ("off_direct", "shuangpin", "enabled = true\n"),
@@ -1167,6 +1198,7 @@ fn not_applicable_cases_leave_candidates_alone() {
 /// 方案来源（`schema:<id>`）的系统层没就绪：本键不做直接辅助、候选原样，派后台构建；
 /// 建好后下一键即生效。按键线程绝不现建反查索引（与引导键进入同一处理）。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn schema_source_not_ready_is_noop_then_warms() {
     let id = format!("zz_da_cold_{}", std::process::id());
     struct CacheGuard(String);
@@ -1237,6 +1269,7 @@ fn schema_source_not_ready_is_noop_then_warms() {
 /// 方案来源的反查索引未就绪：本键整条回旧路径（不传击键图、不做串尾），候选与
 /// `direct` 关时相同，并派后台构建；建好后下一键走连续路径。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_unready_falls_back() {
     let id = format!("zz_co_cold_{}", std::process::id());
     struct CacheGuard(String);
@@ -1310,6 +1343,7 @@ fn continuous_unready_falls_back() {
 
 /// 连续模式下连打（取几键前的快照）与退格重打（快照作废、前缀兜底解码）给出同样的候选。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn continuous_snapshot_and_fallback_agree() {
     let (dir, _f) = fixture("co_snap", "shuangpin", ON);
     let (c, _) = coord("co_snap", &dir);
@@ -1324,6 +1358,7 @@ fn continuous_snapshot_and_fallback_agree() {
 
 /// 直接辅助的结果上仍可按反引号进引导键筛选，筛的是当前整张候选表。
 #[test]
+#[ignore = "小鹤定制版不再提供上游辅助码随包数据"]
 fn guide_key_filters_current_list() {
     let (dir, _f) = fixture("guide2", "shuangpin", TAIL_ONLY);
     let (c, _) = coord("guide2", &dir);

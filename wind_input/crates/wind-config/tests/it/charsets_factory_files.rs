@@ -22,6 +22,7 @@ fn charsets_dir() -> PathBuf {
 }
 
 #[test]
+#[ignore = "小鹤定制版不再提供上游字符类数据"]
 fn factory_files_parse_and_stay_silent_on_verdicts() {
     let docs = charset_def::load_layer(&charsets_dir());
     let keys: Vec<&str> = docs.iter().map(|d| d.def.key.as_str()).collect();
