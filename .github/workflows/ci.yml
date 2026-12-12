@@ -74,11 +74,13 @@ jobs:
           # 从公开页面即可定位是哪一道门禁挂了。
           if ! ./scripts/dev.sh ci > dev-ci.raw.log 2>&1; then
             sed -r 's/\x1B\[[0-9;]*[mK]//g' dev-ci.raw.log > dev-ci.log
-            HEADS=$(grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:' dev-ci.log | head -20 | paste -sd, -)
+            # 依赖 crate 的 C 编译告警（ring@0.17.x 几百行）会淹没真正的门禁错误，先滤掉。
+            grep -v '^warning: [A-Za-z0-9_-]\+@' dev-ci.log > dev-ci.filtered.log
+            HEADS=$(grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:' dev-ci.filtered.log | head -20 | paste -sd, -)
             echo "::error::DEV_CI_FAILED| $HEADS"
-            grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:|^ *--> |^ *= note: `-D ' dev-ci.log > digest.txt
+            grep -E '检查失败|失败!|^error(\[|:)|^warning:|^Diff in |^test .* FAILED$|^---- .* stdout ----$|^failures:|^ *--> |^ *= note: `-D ' dev-ci.filtered.log > digest.txt
             if [ ! -s digest.txt ]; then
-              tail -n 160 dev-ci.log > digest.txt
+              tail -n 160 dev-ci.filtered.log > digest.txt
             fi
             TOTAL=$(wc -l < digest.txt)
             LIMIT=$TOTAL
@@ -255,4 +257,28 @@ jobs:
 
       - name: Test wind_input (Rust core, darwin)
         working-directory: wind_input
-        run: cargo test --workspace --no-fail-fast
+        run: |
+          if ! cargo test --workspace --no-fail-fast > macos-test.raw.log 2>&1; then
+            sed -r 's/\x1B\[[0-9;]*[mK]//g' macos-test.raw.log > macos-test.log
+            FAILED=$(grep -E '^test .* FAILED$' macos-test.log \
+              | sed -E 's/^test ([^ ]+) \.\.\. FAILED$/\1/' | paste -sd, -)
+            echo "::error::MACOS_TEST_FAILED| $FAILED"
+            awk '
+              /^---- .* stdout ----$/ {on=1; n=0; print; next}
+              on && /^failures:$/ {on=0}
+              on && /^note: run with/ {on=0; print "---"; next}
+              on {print; n++; if (n>=8) {on=0; print "---"}}
+            ' macos-test.log > digest.txt
+            TOTAL=$(wc -l < digest.txt)
+            LIMIT=$TOTAL
+            if [ "$LIMIT" -gt 320 ]; then LIMIT=320; fi
+            for start in $(seq 1 40 "$LIMIT"); do
+              end=$((start + 39))
+              PART=$(sed -n "${start},${end}p" digest.txt \
+                | awk '{gsub(/%/,"%25"); gsub(/\r/,"%0D"); printf "%s%%0A", $0}')
+              echo "::error::MACOS_TEST_DETAILS_$start|$PART"
+            done
+            cat macos-test.log
+            exit 1
+          fi
+          cat macos-test.raw.log
