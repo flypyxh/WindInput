@@ -2,8 +2,8 @@
 //!
 //! 主菜单 / 候选右键菜单的构建与分派、工具栏点击/刷新/位置持久化。
 
-use crate::coordinator::ToolbarPush;
 use crate::coordinator::Coordinator;
+use crate::coordinator::ToolbarPush;
 use crate::theme_style::ThemeStyle;
 use wind_bridge::handler::MessageHandler;
 use wind_config::Config;

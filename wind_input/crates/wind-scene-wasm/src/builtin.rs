@@ -6,34 +6,19 @@
 
 /// `(主题 id, theme.toml 文本)`。
 const THEMES: &[(&str, &str)] = &[
-    (
-        "_base",
-        include_str!("../assets/themes/_base/theme.toml"),
-    ),
+    ("_base", include_str!("../assets/themes/_base/theme.toml")),
     (
         "_qingfeng",
         include_str!("../assets/themes/_qingfeng/theme.toml"),
     ),
-    (
-        "amber",
-        include_str!("../assets/themes/amber/theme.toml"),
-    ),
+    ("amber", include_str!("../assets/themes/amber/theme.toml")),
     (
         "default",
         include_str!("../assets/themes/default/theme.toml"),
     ),
-    (
-        "jade",
-        include_str!("../assets/themes/jade/theme.toml"),
-    ),
-    (
-        "msime",
-        include_str!("../assets/themes/msime/theme.toml"),
-    ),
-    (
-        "violet",
-        include_str!("../assets/themes/violet/theme.toml"),
-    ),
+    ("jade", include_str!("../assets/themes/jade/theme.toml")),
+    ("msime", include_str!("../assets/themes/msime/theme.toml")),
+    ("violet", include_str!("../assets/themes/violet/theme.toml")),
 ];
 
 /// `(主题 id, 文件名, 字节)`：主题里按文件名字面引用（`ref = "chevron_prev.svg"`）。
