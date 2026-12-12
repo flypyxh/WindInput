@@ -28,7 +28,7 @@ jobs:
       - name: 检出 wind-installer
         uses: actions/checkout@v4
         with:
-          repository: huanfeng/wind-installer
+          repository: flypyxh/wind-installer
           path: wind-installer
 
       - name: 检出 wind-setting（自己的精简 fork，需与主仓平级）
@@ -97,5 +97,22 @@ jobs:
         with:
           name: WindInput-Portable
           path: WindInput/dist/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      # 8s = 复用上面 Release 全构建的 build\ 产物, 只调 wind-installer 打安装包,
+      # 不重复整包编译。清单从 config/app.toml 生成, 打包器与 stub 由兄弟仓检出。
+      - name: 打安装包
+        working-directory: WindInput
+        shell: pwsh
+        run: .\scripts\dev.ps1 8s
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindInput-Setup
+          path: |
+            WindInput/dist/WindInput-Setup-*.exe
+            WindInput/dist/WindInput-Setup-*.exe.sha256
           if-no-files-found: error
           retention-days: 90
