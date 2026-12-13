@@ -2280,6 +2280,19 @@ function Do-Installer ([string]$profile = "release", [bool]$skipBuild = $false) 
     Gray "  配置:   $cfg"
     Gray "  输出:   $DistDir"
 
+    # 小鹤音形定制：安装包不带扩展宿主 / 同步宿主两个可选 exe（核心在 exe 缺失时
+    # 惰性不拉起，口径与便携包一致）。wind-packer 的 add_directory 全量收 source_dir,
+    # 清单没有 exclude 参数，故打包前把这两个 exe 临时挪出 build\，打包后由 finally
+    # 原样还原 —— 不碰构建阶段（Build-Core 仍照常产出并校验它们），也不影响便携包。
+    $excludedNames = @("wind_input_ext$suffix.exe", "wind_input_sync$suffix.exe")
+    $stashDir = Join-Path $DistDir ".installer-excluded"
+    New-Item -ItemType Directory -Path $stashDir -Force | Out-Null
+    $stashed = @()
+    foreach ($n in $excludedNames) {
+        $p = Join-Path $outdir $n
+        if (Test-Path $p) { Move-Item $p (Join-Path $stashDir $n) -Force; $stashed += $n; Gray "安装包排除: $n" }
+    }
+
     # 4. 调 pack.ps1 (编译 stub + 注入卸载器 + packer build)。
     #    skip 模式且 installer 二进制已在 → 透传 -SkipBuild 跳过 stub 重编 (加速反复打包)。
     # 三件套齐全即透传 -SkipBuild。unstage 还原的中转产物正是落在这三个路径上, 所以
@@ -2325,6 +2338,13 @@ function Do-Installer ([string]$profile = "release", [bool]$skipBuild = $false) 
         & $packPs1 @buildArgs
         if ($LASTEXITCODE -ne 0) { ErrMsg "打包失败 (见上方 wind-packer 输出)"; return $false }
     } finally {
+        # 打包无论成败都把临时挪出的 exe 还原回 build\, 保持产物完整（便携包/下次构建
+        # 仍要用）, 再清掉暂存目录与卸载器。
+        foreach ($n in $stashed) {
+            $from = Join-Path $stashDir $n
+            if (Test-Path $from) { Move-Item $from (Join-Path $outdir $n) -Force }
+        }
+        Remove-Item $stashDir -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item $uninstExe -Force -ErrorAction SilentlyContinue
     }
 
