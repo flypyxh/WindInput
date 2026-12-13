@@ -1,11 +1,13 @@
+> **非官方分支声明**：本项目是[清风输入法 (WindInput)](https://github.com/huanfeng/WindInput) 的非官方分支，与原项目及其作者无关。名称与标识均已更换，以便区分实际维护者。基于原项目修改并依照 GPL-3.0 开源，完整声明见下方「许可证」一节。
+
 <p align="center">
-  <img src="pic/logo.png" alt="清风输入法" width="128">
+  <img src="pic/logo.png" alt="小鹤音形QF" width="128">
 </p>
 
-<h1 align="center">清风输入法 (WindInput)</h1>
+<h1 align="center">小鹤音形QF (flypyQF)</h1>
 
 <p align="center">
-  轻量、快速、可定制的开源中文输入法
+  轻量、快速、可定制的开源中文输入法 · 基于清风输入法 (GPL-3.0) 分支
 </p>
 
 <p align="center">
@@ -16,10 +18,10 @@
 </p>
 
 <p align="center">
-  <a href="https://windinput.com"><b>官网</b></a> ·
-  <a href="https://windinput.com/download"><b>下载</b></a> ·
-  <a href="https://windinput.com/docs"><b>使用文档</b></a> ·
-  <a href="https://windinput.com/changelog"><b>更新日志</b></a>
+  <a href="https://flypy.cc"><b>官网</b></a> ·
+  <a href="https://flypy.cc/download"><b>下载</b></a> ·
+  <a href="https://github.com/flypyxh/WindInput"><b>源码</b></a> ·
+  <a href="https://github.com/flypyxh/WindInput/releases"><b>更新日志</b></a>
 </p>
 
 <p align="center">
