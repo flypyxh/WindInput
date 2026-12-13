@@ -906,7 +906,8 @@ function Verify-DistData ([string]$outdir = $BuildDir) {
             else { Gray "  ✓ $($c.Path) ($([math]::Round($sz/1KB))KB)" }
         }
         $themeCount = @(Get-ChildItem "$data\themes\*\theme.toml" -ErrorAction SilentlyContinue).Count
-        if ($themeCount -lt 7) { ErrMsg "  ✗ 主题不足: 期望 >=7, 实得 $themeCount"; $ok = $false }
+        # 小鹤定制版以 E:\IME\小鹤清风\windows\data 为准，现为 6 个主题（上游 7 个）。
+        if ($themeCount -lt 6) { ErrMsg "  ✗ 主题不足: 期望 >=6, 实得 $themeCount"; $ok = $false }
         else { Gray "  ✓ themes/*/theme.toml ($themeCount 个)" }
         # 定制包不应混入上游生成物（逐项核对，防止旧产物/缓存残留再次进包）
         $forbidden = @(
