@@ -175,7 +175,9 @@ $PortableDataDir    = "userdata"
 # 找不到 pack.ps1。
 $InstallerDir  = Join-Path $SiblingRoot "wind-installer"
 # 在线升级元数据里的下载地址前缀 (不含结尾斜杠); 打包后生成的 latest*.json 据此拼 exeUrl。
-$CdnBase       = "https://dl.windinput.com"
+# 独立版用自有站点 flypy.cc/download, 不指向清风官方 CDN —— 否则会把用户升级成清风原版。
+# 注意: 上传顺序必须是先 exe 再 json (json 是开关)。
+$CdnBase       = "https://flypy.cc/download"
 # 可在 scripts\deploy.local.ps1 覆盖上述变量 (PowerShell 赋值语法; 该文件 gitignore)。
 $deployCfg = "$ScriptDir\deploy.local.ps1"
 if (Test-Path $deployCfg) { . $deployCfg }

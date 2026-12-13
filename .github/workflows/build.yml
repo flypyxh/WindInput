@@ -114,5 +114,6 @@ jobs:
           path: |
             WindInput/dist/flypyQF-Setup-*.exe
             WindInput/dist/flypyQF-Setup-*.exe.sha256
+            WindInput/dist/latest*.json
           if-no-files-found: error
           retention-days: 90
