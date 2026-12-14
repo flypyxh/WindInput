@@ -109,11 +109,11 @@ jobs:
       VERSION: ${{ inputs.version }}
       DEB_VERSION: ${{ needs.prep.outputs.deb_version }}
     steps:
-      # 目录布局同其他平台:wind-setting 以 path 依赖引用 ../flypyQF(windui 走 crates.io,不再检出 wind-ui-rust)。
+      # 目录布局同其他平台:wind-setting 以 path 依赖引用 ../WindInput(windui 走 crates.io,不再检出 wind-ui-rust)。
       - name: 检出 flypyQF 源码
         uses: actions/checkout@v7
         with:
-          path: flypyQF
+          path: WindInput
           ref: ${{ inputs.ref || github.sha }}
       - name: 检出 wind-setting
         uses: actions/checkout@v7
@@ -136,11 +136,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # 与 build-deb.sh 的 SERVICE_TARGET / SETTING_TARGET 对应(默认 target/ 位置),缓存才命中
           workspaces: |
-            flypyQF/wind_input
+            WindInput/wind_input
             wind-setting
 
       - name: 写入 docs/VERSION
-        working-directory: flypyQF
+        working-directory: WindInput
         run: printf '%s' "$VERSION" > docs/VERSION
 
       - uses: actions/download-artifact@v8
@@ -155,14 +155,14 @@ jobs:
       - name: 构建 .deb
         env:
           APP_VERSION: ${{ inputs.version }}
-          SRC_DIR: ${{ github.workspace }}/flypyQF
+          SRC_DIR: ${{ github.workspace }}/WindInput
           SETTING_DIR: ${{ github.workspace }}/wind-setting
           DATA_DIR: ${{ runner.temp }}/data-out/data
           WORK_DIR: ${{ runner.temp }}/deb-work
           OUT_DIR: ${{ runner.temp }}/deb-out
-          SERVICE_TARGET: ${{ github.workspace }}/flypyQF/wind_input/target
+          SERVICE_TARGET: ${{ github.workspace }}/WindInput/wind_input/target
           SETTING_TARGET: ${{ github.workspace }}/wind-setting/target
-        run: bash flypyQF/scripts/linux/build-deb.sh
+        run: bash WindInput/scripts/linux/build-deb.sh
 
       # rpm 复用这棵安装树(二进制不重编):去掉 deb 元数据后打成 tar 交给 rpm 任务。
       - name: 导出安装树(给 rpm)
@@ -179,7 +179,7 @@ jobs:
       - name: 核对 .deb(架构 / ELF / glibc / 文件齐全 / 权限)
         run: |
           shopt -s failglob
-          bash flypyQF/scripts/linux/verify-deb.sh "$RUNNER_TEMP"/deb-out/flypyqf_*.deb "${{ matrix.arch }}"
+          bash WindInput/scripts/linux/verify-deb.sh "$RUNNER_TEMP"/deb-out/flypyqf_*.deb "${{ matrix.arch }}"
 
       # 在 22.04 上真装一次:apt 解析 Depends(arm64 与 amd64 的包名可用性不同,只有真装才知道),
       # 并确认三个 ELF 没有缺的动态库——「装得上、一加载就找不到 so」是这类包最常见的静默坏法。
