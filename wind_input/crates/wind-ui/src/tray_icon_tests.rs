@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn icon_name_is_ascii_and_matches_addon_samples() {
     // 与 wind_linux/tests/host_ui_test.cpp 的「运行时图标名」用例同一组样例（那边读本文件核对
-    // 下面这些字面量）。正式版名字与改版前逐字相同：已装机用户磁盘上的运行时图标照认。
+    // 下面这些字面量）。小鹤音形QF 独立版用 flypyqf- 前缀，与原版图标隔离。
     assert_eq!(
         icon_name(false, Variant::Chinese, "拼"),
         "flypyqf-lbl-zh-e68bbc"
@@ -12,10 +12,7 @@ fn icon_name_is_ascii_and_matches_addon_samples() {
         icon_name(false, Variant::English, "英"),
         "flypyqf-lbl-en-e88bb1"
     );
-    assert_eq!(
-        icon_name(false, Variant::Caps, "A"),
-        "flypyqf-lbl-caps-41"
-    );
+    assert_eq!(icon_name(false, Variant::Caps, "A"), "flypyqf-lbl-caps-41");
     assert_eq!(
         icon_name(false, Variant::English, "En"),
         "flypyqf-lbl-en-456e"
