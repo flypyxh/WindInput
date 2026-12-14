@@ -80,13 +80,13 @@ pub fn icon_name(dev: bool, variant: Variant, label: &str) -> String {
     s
 }
 
-/// 运行时图标的前缀：正式版 `windinput-lbl-`（保持原名，已装机用户磁盘上的运行时图标照认），
-/// dev 版 `windinput-lbl-dev-`。清理时据此认领自己的文件（见 [`TrayIcons::prune`]）。
+/// 运行时图标的前缀：正式版 `flypyqf-lbl-`（小鹤音形QF 独立版，与清风原版隔离），
+/// dev 版 `flypyqf-lbl-dev-`。清理时据此认领自己的文件（见 [`TrayIcons::prune`]）。
 pub fn icon_prefix(dev: bool) -> &'static str {
     if dev {
-        "windinput-lbl-dev-"
+        "flypyqf-lbl-dev-"
     } else {
-        "windinput-lbl-"
+        "flypyqf-lbl-"
     }
 }
 
@@ -657,7 +657,7 @@ impl TrayIcons {
     fn touch_root(&self) {
         let probe = self
             .root
-            .join(format!(".windinput-touch.{}", std::process::id()));
+            .join(format!(".flypyqf-touch.{}", std::process::id()));
         if std::fs::write(&probe, b"").is_ok() {
             let _ = std::fs::remove_file(&probe);
         }

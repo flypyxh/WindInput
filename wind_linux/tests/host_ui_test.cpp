@@ -148,13 +148,13 @@ int main()
         CHECK_EQ(m.iconName(), std::string());
         CHECK_EQ(m.label(), std::string());
         CHECK(m.update(modePush(STATUS_CHINESE_MODE)));
-        CHECK_EQ(m.iconName(), std::string("windinput-zh"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh"));
         CHECK_EQ(m.label(), std::string("中"));
         CHECK_EQ(m.subModeName(), std::string("中文"));
         CHECK(!m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE, "中"))); // 没变
         CHECK(!m.update(commitFrame(0, "你好")));                                   // 不带模式
         CHECK(m.update(statusFrame(CMD_STATE_PUSH, 0, "英")));
-        CHECK_EQ(m.iconName(), std::string("windinput-en"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-en"));
         CHECK_EQ(m.label(), std::string("英"));
         CHECK_EQ(m.subModeName(), std::string("英文"));
     }
@@ -165,17 +165,17 @@ int main()
         m.setIconRoot(""); // 不看真实用户目录：只验种子回落
         m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE, "中"));
         CHECK(m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE | STATUS_CAPS_LOCK, "A")));
-        CHECK_EQ(m.iconName(), std::string("windinput-caps"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-caps"));
         CHECK_EQ(m.label(), std::string("A"));
         CHECK_EQ(m.subModeName(), std::string("大写锁定"));
         CHECK(m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE, "中")));
-        CHECK_EQ(m.iconName(), std::string("windinput-zh"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh"));
 
         m.update(statusFrame(CMD_STATUS_UPDATE, 0, "英"));
         CHECK(m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CAPS_LOCK, "A")));
-        CHECK_EQ(m.iconName(), std::string("windinput-caps"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-caps"));
         CHECK(m.update(statusFrame(CMD_STATUS_UPDATE, 0, "英")));
-        CHECK_EQ(m.iconName(), std::string("windinput-en"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-en"));
     }
 
     CASE("焦点进入的 MODE_PUSH 不带大写锁定位：沿用已知状态，不回退");
@@ -184,10 +184,10 @@ int main()
         m.setIconRoot(""); // 不看真实用户目录：只验种子回落
         m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE | STATUS_CAPS_LOCK, "A"));
         CHECK(!m.update(modePush(STATUS_CHINESE_MODE)));
-        CHECK_EQ(m.iconName(), std::string("windinput-caps"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-caps"));
         // 换到一个英文态的 IC：中英变了，但大写锁定是全局的，图标仍是「A」。
         CHECK(!m.update(modePush(0)));
-        CHECK_EQ(m.iconName(), std::string("windinput-caps"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-caps"));
         CHECK(!m.chinese());
     }
 
@@ -197,31 +197,31 @@ int main()
         u.setIconRoot(""); // 不看真实用户目录：只验种子回落
         CHECK(!u.noteCapsLock(true)); // 模式未知：不给图标，也不报变
         u.update(modePush(STATUS_CHINESE_MODE));
-        CHECK_EQ(u.iconName(), std::string("windinput-caps")); // 刚才那次判定记着
+        CHECK_EQ(u.iconName(), std::string("flypyqf-caps")); // 刚才那次判定记着
 
         ModeIndicator m;
 
         m.setIconRoot(""); // 不看真实用户目录：只验种子回落
         m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE, "拼"));
-        CHECK_EQ(m.iconName(), std::string("windinput-zh"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh"));
         CHECK(m.noteCapsLock(true));
-        CHECK_EQ(m.iconName(), std::string("windinput-caps"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-caps"));
         CHECK_EQ(m.label(), std::string("A"));
         CHECK(!m.noteCapsLock(true));
         // 大写锁定态下服务端发来的是 caps 标签，不能覆盖方案标签。
         m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE | STATUS_CAPS_LOCK, "A"));
         CHECK(m.noteCapsLock(false));
-        CHECK_EQ(m.iconName(), std::string("windinput-zh"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh"));
         CHECK_EQ(m.label(), std::string("拼"));
     }
 
     CASE("运行时图标名：状态段 + 主字 UTF-8 十六进制（与 wind_ui::tray_icon::icon_name 同一组样例）");
     {
         using V = ModeIndicator::Variant;
-        CHECK_EQ(ModeIndicator::dynamicIconName(V::Chinese, "拼"), std::string("windinput-lbl-zh-e68bbc"));
-        CHECK_EQ(ModeIndicator::dynamicIconName(V::English, "英"), std::string("windinput-lbl-en-e88bb1"));
-        CHECK_EQ(ModeIndicator::dynamicIconName(V::Caps, "A"), std::string("windinput-lbl-caps-41"));
-        CHECK_EQ(ModeIndicator::dynamicIconName(V::English, "En"), std::string("windinput-lbl-en-456e"));
+        CHECK_EQ(ModeIndicator::dynamicIconName(V::Chinese, "拼"), std::string("flypyqf-lbl-zh-e68bbc"));
+        CHECK_EQ(ModeIndicator::dynamicIconName(V::English, "英"), std::string("flypyqf-lbl-en-e88bb1"));
+        CHECK_EQ(ModeIndicator::dynamicIconName(V::Caps, "A"), std::string("flypyqf-lbl-caps-41"));
+        CHECK_EQ(ModeIndicator::dynamicIconName(V::English, "En"), std::string("flypyqf-lbl-en-456e"));
     }
 
     CASE("运行时图标名分变体、超长标签走散列；样例与 tray_icon.rs 逐字相同（读源码核对）");
@@ -234,11 +234,11 @@ int main()
             longLabel += "虎";
         }
         const std::string hashed = ModeIndicator::dynamicIconName(V::Chinese, longLabel, false);
-        CHECK_EQ(devPin, std::string("windinput-lbl-dev-zh-e68bbc"));
-        CHECK_EQ(relPin, std::string("windinput-lbl-zh-e68bbc"));
-        CHECK_EQ(hashed, std::string("windinput-lbl-zh-h8b27ed0fc2ac336d"));
+        CHECK_EQ(devPin, std::string("flypyqf-lbl-dev-zh-e68bbc"));
+        CHECK_EQ(relPin, std::string("flypyqf-lbl-zh-e68bbc"));
+        CHECK_EQ(hashed, std::string("flypyqf-lbl-zh-h8b27ed0fc2ac336d"));
         CHECK_EQ(ModeIndicator::dynamicIconName(V::Caps, std::string(32, 'a'), false),
-                 "windinput-lbl-caps-" + [] {
+                 "flypyqf-lbl-caps-" + [] {
                      std::string h;
                      for (int i = 0; i < 32; ++i) {
                          h += "61";
@@ -246,7 +246,7 @@ int main()
                      return h;
                  }());
         CHECK(ModeIndicator::dynamicIconName(V::Caps, std::string(33, 'a'), false)
-                  .rfind("windinput-lbl-caps-h", 0) == 0);
+                  .rfind("flypyqf-lbl-caps-h", 0) == 0);
         // 样例在 tray_icon.rs 的单测里，单测外移在同目录的 tray_icon_tests.rs，两份都读。
         std::stringstream ss;
         for (const char* f : {"tray_icon.rs", "tray_icon_tests.rs"}) {
@@ -280,25 +280,25 @@ int main()
         ModeIndicator m;
         m.setIconRoot(root.string());
         m.update(statusFrame(CMD_STATUS_UPDATE, STATUS_CHINESE_MODE, "虎"));
-        CHECK_EQ(m.iconName(), std::string("windinput-zh")); // 还没渲染：种子
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh")); // 还没渲染：种子
         CHECK_EQ(m.label(), std::string("虎"));
-        touch("windinput-lbl-zh-e8998e", "16x16");
-        CHECK_EQ(m.iconName(), std::string("windinput-zh")); // 只写了一部分：仍是种子
-        touch("windinput-lbl-zh-e8998e", "64x64");
-        CHECK_EQ(m.iconName(), std::string("windinput-lbl-zh-e8998e"));
+        touch("flypyqf-lbl-zh-e8998e", "16x16");
+        CHECK_EQ(m.iconName(), std::string("flypyqf-zh")); // 只写了一部分：仍是种子
+        touch("flypyqf-lbl-zh-e8998e", "64x64");
+        CHECK_EQ(m.iconName(), std::string("flypyqf-lbl-zh-e8998e"));
         // 切方案：标签变、中英不变，图标名跟着变，要报变。
-        touch("windinput-lbl-zh-e4ba94", "64x64");
+        touch("flypyqf-lbl-zh-e4ba94", "64x64");
         CHECK(m.update(statusFrame(CMD_STATE_PUSH, STATUS_CHINESE_MODE, "五")));
-        CHECK_EQ(m.iconName(), std::string("windinput-lbl-zh-e4ba94"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-lbl-zh-e4ba94"));
         // 本端判定大写锁定：caps 标签那组在就用它（服务端每次构建状态都会把 caps / 英文两组一起备好）。
-        touch("windinput-lbl-caps-41", "64x64");
+        touch("flypyqf-lbl-caps-41", "64x64");
         CHECK(m.noteCapsLock(true));
-        CHECK_EQ(m.iconName(), std::string("windinput-lbl-caps-41"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-lbl-caps-41"));
         // [ui.labels] 改过的英文标签：图标与文字都跟配置。
         m.noteCapsLock(false);
-        touch("windinput-lbl-en-456e", "64x64");
+        touch("flypyqf-lbl-en-456e", "64x64");
         m.update(statusFrame(CMD_STATUS_UPDATE, 0, "En"));
-        CHECK_EQ(m.iconName(), std::string("windinput-lbl-en-456e"));
+        CHECK_EQ(m.iconName(), std::string("flypyqf-lbl-en-456e"));
         CHECK_EQ(m.label(), std::string("En"));
         fs::remove_all(root);
     }

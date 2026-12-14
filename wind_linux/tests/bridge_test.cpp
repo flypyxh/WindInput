@@ -329,9 +329,9 @@ void TestPrivateDir()
     CASE("兜底目录名带 uid（/tmp 下各用户各一个）");
     unsetenv("WIND_VARIANT");
     setenv("WIND_VARIANT", "release", 1);
-    CHECK_EQ(fallbackRuntimeDir(), "/tmp/wind_input-" + std::to_string(me));
+    CHECK_EQ(fallbackRuntimeDir(), "/tmp/flypyqf-" + std::to_string(me));
     setenv("WIND_VARIANT", "dev", 1);
-    CHECK_EQ(fallbackRuntimeDir(), "/tmp/wind_input_dev-" + std::to_string(me));
+    CHECK_EQ(fallbackRuntimeDir(), "/tmp/flypyqf_dev-" + std::to_string(me));
     unsetenv("WIND_VARIANT");
 }
 
@@ -484,38 +484,38 @@ void TestStopWhileIdle()
 
 void TestEndpoints()
 {
-    CASE("端点：WIND_INPUT_RUNTIME_DIR 优先；XDG_RUNTIME_DIR/WindInput[Dev]；/tmp 兜底");
+    CASE("端点：WIND_INPUT_RUNTIME_DIR 优先；XDG_RUNTIME_DIR/flypyQF[Dev]；/tmp 兜底");
     setenv("WIND_INPUT_RUNTIME_DIR", "/tmp/rt1", 1);
     CHECK(requestSocketPath() == "/tmp/rt1/bridge.sock");
     CHECK(pushSocketPath() == "/tmp/rt1/bridge_push.sock");
     unsetenv("WIND_INPUT_RUNTIME_DIR");
     setenv("XDG_RUNTIME_DIR", "/run/user/1000", 1);
     setenv("WIND_VARIANT", "release", 1);
-    CHECK(runtimeDir() == "/run/user/1000/WindInput");
+    CHECK(runtimeDir() == "/run/user/1000/flypyQF");
     const std::string uid = std::to_string(getuid());
-    CHECK(shmName() == "/WindInput." + uid);
+    CHECK(shmName() == "/flypyQF." + uid);
     setenv("WIND_VARIANT", "DEV", 1);
-    CHECK(runtimeDir() == "/run/user/1000/WindInputDev");
-    CHECK(shmName() == "/WindInputDev." + uid);
-    CHECK(overlayShmName(OVERLAY_KIND_STATUS) == "/WindInputDev." + uid + "_STS");
-    CHECK(overlayShmName(OVERLAY_KIND_TOOLTIP) == "/WindInputDev." + uid + "_TIP");
-    CHECK(overlayShmName(OVERLAY_KIND_TOAST) == "/WindInputDev." + uid + "_TST");
+    CHECK(runtimeDir() == "/run/user/1000/flypyQFDev");
+    CHECK(shmName() == "/flypyQFDev." + uid);
+    CHECK(overlayShmName(OVERLAY_KIND_STATUS) == "/flypyQFDev." + uid + "_STS");
+    CHECK(overlayShmName(OVERLAY_KIND_TOOLTIP) == "/flypyQFDev." + uid + "_TIP");
+    CHECK(overlayShmName(OVERLAY_KIND_TOAST) == "/flypyQFDev." + uid + "_TST");
     CHECK(overlayShmName(0).empty());
 
     CASE("SHM 名带 uid：与 Rust endpoint.rs 钉同一组样例；最长的也不超过 31 字节");
     // 样例同时写在 endpoint.rs 的 Linux 测试里（下面读源码核对），两侧规则改一边当场红。
     const std::string longest =
         overlayShmName(OVERLAY_KIND_MENU + OVERLAY_MENU_LEVELS - 1, shmNameForUid(4294967295u));
-    CHECK_EQ(longest, std::string("/WindInputDev.4294967295_MN5"));
+    CHECK_EQ(longest, std::string("/flypyQFDev.4294967295_MN5"));
     CHECK(longest.size() <= 31);
     CHECK_EQ(overlayShmName(OVERLAY_KIND_SOFTKEYBOARD, shmNameForUid(4294967295u)),
-             std::string("/WindInputDev.4294967295_SKB"));
+             std::string("/flypyQFDev.4294967295_SKB"));
     setenv("WIND_VARIANT", "release", 1);
-    CHECK_EQ(shmNameForUid(1000), std::string("/WindInput.1000"));
+    CHECK_EQ(shmNameForUid(1000), std::string("/flypyQF.1000"));
     CHECK_EQ(overlayShmName(OVERLAY_KIND_STATUS, shmNameForUid(1000)),
-             std::string("/WindInput.1000_STS"));
+             std::string("/flypyQF.1000_STS"));
     CHECK_EQ(overlayShmName(OVERLAY_KIND_TOOLBAR, shmNameForUid(1000)),
-             std::string("/WindInput.1000_TB"));
+             std::string("/flypyQF.1000_TB"));
     setenv("WIND_VARIANT", "DEV", 1);
     {
         // 样例在 endpoint.rs 的单测里，单测外移在同目录的 endpoint_tests.rs，两份都读。
@@ -526,9 +526,9 @@ void TestEndpoints()
         }
         const std::string rs = ss.str();
         CHECK(!rs.empty());
-        for (const char* sample : {"\"/WindInputDev.4294967295_MN5\"", "\"/WindInput.1000\"",
-                                   "\"/WindInput.1000_STS\"", "\"/WindInput.1000_TB\"",
-                                   "\"/WindInputDev.4294967295_SKB\""}) {
+        for (const char* sample : {"\"/flypyQFDev.4294967295_MN5\"", "\"/flypyQF.1000\"",
+                                   "\"/flypyQF.1000_STS\"", "\"/flypyQF.1000_TB\"",
+                                   "\"/flypyQFDev.4294967295_SKB\""}) {
             if (rs.find(sample) == std::string::npos) {
                 std::printf("  endpoint.rs 里没有样例 %s\n", sample);
                 CHECK(false);
@@ -536,7 +536,7 @@ void TestEndpoints()
         }
     }
     unsetenv("XDG_RUNTIME_DIR");
-    CHECK(runtimeDir() == "/tmp/wind_input_dev-" + uid);
+    CHECK(runtimeDir() == "/tmp/flypyqf_dev-" + uid);
     unsetenv("WIND_VARIANT");
 }
 

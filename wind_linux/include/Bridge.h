@@ -23,9 +23,9 @@ namespace windlinux {
 std::string variantSuffix();
 
 /// 运行时目录，与 Rust `endpoint.rs::runtime_dir` 逐条对齐：
-/// `$WIND_INPUT_RUNTIME_DIR` → `$XDG_RUNTIME_DIR/WindInput{Dev}` → `/tmp/wind_input{_dev}-<uid>`。
+/// `$WIND_INPUT_RUNTIME_DIR` → `$XDG_RUNTIME_DIR/flypyQF{Dev}` → `/tmp/flypyqf{_dev}-<uid>`。
 std::string runtimeDir();
-/// 无 `$XDG_RUNTIME_DIR` 时的兜底目录 `/tmp/wind_input{_dev}-<uid>`。`/tmp` 人人可写：别的用户
+/// 无 `$XDG_RUNTIME_DIR` 时的兜底目录 `/tmp/flypyqf{_dev}-<uid>`。`/tmp` 人人可写：别的用户
 /// 可以抢先建这个目录、在里面监听 socket，收走全部按键（含密码框）再经推送通道注入文本 / 按键。
 /// 所以连这个目录下的 socket 之前先 `privateDirProblem` 校验（服务端建目录时同一套规则）。
 /// `$XDG_RUNTIME_DIR`（规范要求本用户 0700）与显式覆盖不校验目录；两条通道一律校验对端 uid。
@@ -37,7 +37,7 @@ std::string privateDirProblem(const std::string& dir, uint32_t uid);
 int64_t peerUid(int fd);
 std::string requestSocketPath();
 std::string pushSocketPath();
-/// POSIX SHM 名：`/WindInput{Dev}.<uid>`（与 Rust `endpoint.rs::shm_name` 的 Linux 外部宿主
+/// POSIX SHM 名：`/flypyQF{Dev}.<uid>`（与 Rust `endpoint.rs::shm_name` 的 Linux 外部宿主
 /// 分支对齐；macOS 是 `/WindInput_SHM{Dev}`，Swift 写死）。
 ///
 /// 带 uid：`/dev/shm` 全系统共用，不带则同机第二个用户建不了段，别的用户还能抢先建同名段。

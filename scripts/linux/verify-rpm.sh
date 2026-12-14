@@ -38,36 +38,40 @@ for d in 'fcitx5 >= 5.0.14' 'libFcitx5Core.so.7' 'libstdc++.so.6' 'libc.so.6' 'f
 done
 
 # 关键文件（addon 必须在 %{_libdir}/fcitx5，即 rpm 系的 lib64，不是 Debian 多架构目录）
-for f in usr/lib/windinput/wind_input usr/lib/windinput/wind_input_sync usr/lib/windinput/wind_setting \
-         usr/lib64/fcitx5/libwindinput.so \
-         usr/share/fcitx5/addon/windinput.conf usr/share/fcitx5/inputmethod/windinput.conf \
-         usr/share/applications/windinput-setting.desktop usr/share/mime/packages/windinput.xml \
-         usr/lib/windinput/data/compat.toml usr/share/licenses/windinput/LICENSE \
-         usr/share/X11/xkb/symbols/windinput; do
+for f in usr/lib/flypyqf/wind_input usr/lib/flypyqf/wind_input_sync usr/lib/flypyqf/wind_setting \
+         usr/lib64/fcitx5/libflypyqf.so \
+         usr/share/fcitx5/addon/flypyqf.conf usr/share/fcitx5/inputmethod/flypyqf.conf \
+         usr/share/applications/flypyqf-setting.desktop usr/share/mime/packages/flypyqf.xml \
+         usr/lib/flypyqf/data/compat.toml usr/share/licenses/flypyqf/LICENSE \
+         usr/share/X11/xkb/symbols/flypyqf; do
     [[ -e "$R/$f" ]] || bad "缺文件: $f"
 done
 [[ ! -e "$R/DEBIAN" ]] || bad "包里混进了 DEBIAN/"
 if [[ -d "$R/usr/lib/x86_64-linux-gnu" || -d "$R/usr/lib/aarch64-linux-gnu" ]]; then bad "残留 Debian 多架构目录"; fi
-if readelf -d "$R/usr/lib64/fcitx5/libwindinput.so" 2>/dev/null | grep -q 'libwayland-client'; then ok "addon 带 Wayland 候选窗支持"
+if readelf -d "$R/usr/lib64/fcitx5/libflypyqf.so" 2>/dev/null | grep -q 'libwayland-client'; then ok "addon 带 Wayland 候选窗支持"
 else bad "addon 没链 libwayland-client"; fi
 
 # 词库（同 verify-deb.sh 的口径）
-D="$R/usr/lib/windinput/data"
+D="$R/usr/lib/flypyqf/data"
 check_min() {
     local p="$D/$1" min="$2"
     if [[ ! -f "$p" ]]; then bad "词库缺失: $1"; return; fi
     local sz; sz=$(stat -c%s "$p")
     if (( sz < min )); then bad "词库过小(${sz}B < ${min}B): $1"; else ok "词库 $1 (${sz}B)"; fi
 }
-check_min schemas/pinyin/cn_dicts/base.dict.yaml 1000000
-check_min schemas/wubi86/wubi86_jidian.dict.yaml 1000000
-check_min schemas/wubi86/wubi86_frost.dict.yaml 100
-check_min schemas/pinyin/cn_dicts/8105.dict.yaml 10000
-check_min schemas/english/en.dict.yaml 1000
+# 小鹤音形QF 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
+# 不依赖 .cache 的外部下载——校验这些确定随包分发的代表性文件。
+check_min schemas/flypy/00_xh.wdat 1000000
+check_min schemas/flypy/83_pz.dict.yaml 500000
+check_min schemas/flypy/ix.xh.yaml 50000
+check_min schemas/flypy/11_fl.dict.yaml 10000
+check_min schemas/flypy/31_vt.dict.yaml 2000
+check_min schemas/flypy/53_qmz.dict.yaml 5000
 check_min opencc/STPhrases.octrie 100000
-check_min pinyin_map.txt 10000
-check_min schemas/stroke/stroke.dict.yaml 500000
-# 中英释义注释词库: 小鹤定制版已移除, dev.sh 跳过生成, 故不再校验。
+check_min opencc/STCharacters.octrie 10000
+check_min opencc/HKVariants.octrie 500
+check_min opencc/STVariants.octrie 2000
+# 上游 pinyin_map.txt / stroke 词库由 .cache 生成、CI 无缓存时不产出，不作为硬门禁。
 noncomment="$(grep -vE '^[[:space:]]*(#|$)' "$D/compat.toml" || true)"
 if [[ -n "$noncomment" ]]; then bad "compat.toml 含非注释内容（应为零规则）"; else ok "compat.toml 零规则"; fi
 
@@ -86,7 +90,7 @@ while IFS= read -r f; do
         ok "$rel ($desc, glibc ≤ ${top:-无})"
     fi
 done < <(find "$R" -type f \( -perm /111 -o -name '*.so*' \))
-(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libwindinput.so）"
+(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypyqf.so）"
 
 # 权限：按 rpm 记录的模式查（cpio 解出来的受 umask 影响，不可信）。FILEMODES 是含文件类型位的十进制 st_mode。
 writable=""

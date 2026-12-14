@@ -1,4 +1,4 @@
-# wind_linux：清风输入法的 Fcitx5 addon（C++17；新版 Fcitx5 头文件下自动升 C++20）。
+# wind_linux：小鹤音形QF的 Fcitx5 addon（C++17；新版 Fcitx5 头文件下自动升 C++20）。
 #
 #   eval "$(scripts/linux/bootstrap-sdk.sh env)"      # 无 root 机器上先引入用户前缀 SDK
 #   cmake -S wind_linux -B wind_linux/build -G Ninja
@@ -7,9 +7,9 @@
 #
 # 选项：
 #   WIND_BUILD_ADDON   构建 Fcitx5 addon（需 Fcitx5Core 开发包）；关掉则只编纯逻辑库与单测
-#   WIND_VARIANT_DEV   编出 dev 变体（运行时目录 WindInputDev、SHM 名 /WindInputDev.<uid>）
-#   WIND_SERVICE_PATH  wind_input 服务的默认查找路径（空 = 源码内置 /usr/lib/windinput/wind_input）
-#   WIND_SETTING_PATH  设置程序的默认查找路径（空 = 源码内置 /usr/lib/windinput/wind_setting）
+#   WIND_VARIANT_DEV   编出 dev 变体（运行时目录 flypyQFDev、SHM 名 /flypyQFDev.<uid>）
+#   WIND_SERVICE_PATH  wind_input 服务的默认查找路径（空 = 源码内置 /usr/lib/flypyqf/wind_input）
+#   WIND_SETTING_PATH  设置程序的默认查找路径（空 = 源码内置 /usr/lib/flypyqf/wind_setting）
 #   WIND_ADDON_VERSION addon 版本（空 = 工程版本；打包注入 docs/VERSION）
 cmake_minimum_required(VERSION 3.16)
 project(wind_linux VERSION 0.1.0 LANGUAGES C CXX)   # C：wayland-scanner 生成的协议接口表是 C 代码
@@ -91,12 +91,12 @@ if(WIND_BUILD_ADDON)
     # 不链接；有 Wayland 但没有 gio 时其余 addon 照常编，只是不编 src/fcitx/GnomeCaret.cpp。
     set(WIND_GNOME_CARET_EXT OFF)
 
-    add_library(windinput MODULE
+    add_library(flypyqf MODULE
         src/fcitx/DesktopMotion.cpp
         src/fcitx/WindEngine.cpp
         src/fcitx/X11Panel.cpp
     )
-    target_link_libraries(windinput PRIVATE windcore Fcitx5::Core Fcitx5::Utils PkgConfig::XCB)
+    target_link_libraries(flypyqf PRIVATE windcore Fcitx5::Core Fcitx5::Utils PkgConfig::XCB)
 
     # 新版 Fcitx5（Arch 等）的头文件用了 std::ranges / std::span / std::source_location，按当前标准编不过
     # 就把 addon 升到 C++20（GH#192）。只探 addon 用到的头文件与日志宏，纯逻辑库与单测不受影响。
@@ -111,7 +111,7 @@ if(WIND_BUILD_ADDON)
     unset(CMAKE_REQUIRED_LIBRARIES)
     if(NOT WIND_FCITX_HEADERS_OK_AT_DEFAULT_STD)
         message(STATUS "Fcitx5 头文件需要 C++20，addon 按 C++20 编译")
-        target_compile_features(windinput PRIVATE cxx_std_20)
+        target_compile_features(flypyqf PRIVATE cxx_std_20)
     endif()
 
     # Wayland 候选窗（input-method-v2 popup surface）：要 libwayland-client 与 wayland-scanner。缺任何一样就不编这一路
@@ -149,15 +149,15 @@ if(WIND_BUILD_ADDON)
             C_VISIBILITY_PRESET hidden)   # 与 Fcitx5 自己那份同名接口表互不干扰
         target_include_directories(windwlproto PUBLIC ${WL_GEN})
         target_link_libraries(windwlproto PUBLIC PkgConfig::WAYLAND_CLIENT)
-        target_sources(windinput PRIVATE src/fcitx/WaylandPanel.cpp $<TARGET_OBJECTS:windwlproto>)
-        target_include_directories(windinput PRIVATE ${WL_GEN} ${FCITX_WAYLAND_INC})
-        target_link_libraries(windinput PRIVATE PkgConfig::WAYLAND_CLIENT)
-        target_compile_definitions(windinput PRIVATE WIND_HAVE_WAYLAND=1)
+        target_sources(flypyqf PRIVATE src/fcitx/WaylandPanel.cpp $<TARGET_OBJECTS:windwlproto>)
+        target_include_directories(flypyqf PRIVATE ${WL_GEN} ${FCITX_WAYLAND_INC})
+        target_link_libraries(flypyqf PRIVATE PkgConfig::WAYLAND_CLIENT)
+        target_compile_definitions(flypyqf PRIVATE WIND_HAVE_WAYLAND=1)
         pkg_check_modules(GIO IMPORTED_TARGET gio-2.0)
         if(GIO_FOUND)
-            target_sources(windinput PRIVATE src/fcitx/GnomeCaret.cpp)
-            target_link_libraries(windinput PRIVATE PkgConfig::GIO)
-            target_compile_definitions(windinput PRIVATE WIND_HAVE_GNOME_CARET=1)
+            target_sources(flypyqf PRIVATE src/fcitx/GnomeCaret.cpp)
+            target_link_libraries(flypyqf PRIVATE PkgConfig::GIO)
+            target_compile_definitions(flypyqf PRIVATE WIND_HAVE_GNOME_CARET=1)
             set(WIND_GNOME_CARET_EXT ON)
             message(STATUS "GNOME 光标扩展客户端：启用（gio-2.0）")
         else()
@@ -168,24 +168,24 @@ if(WIND_BUILD_ADDON)
     if(NOT TARGET windwlproto)
         message(WARNING "缺 libwayland-client / wayland-scanner：不编 Wayland 候选窗")
     endif()
-    target_compile_options(windinput PRIVATE -Wall -Wextra)
+    target_compile_options(flypyqf PRIVATE -Wall -Wextra)
     # Fcitx5 按 addon conf 的 Library= 找 `lib<name>.so`；MODULE 默认就带 lib 前缀。
-    set_target_properties(windinput PROPERTIES PREFIX "lib")
+    set_target_properties(flypyqf PROPERTIES PREFIX "lib")
 
     # addon / 输入法描述文件：构建目录里也放一份，e2e 直接把构建目录当数据目录用，
     # 不必 install。
-    configure_file(data/windinput-addon.conf.in
-        ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/addon/windinput.conf @ONLY)
-    configure_file(data/windinput.conf.in
-        ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/inputmethod/windinput.conf @ONLY)
+    configure_file(data/flypyqf-addon.conf.in
+        ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/addon/flypyqf.conf @ONLY)
+    configure_file(data/flypyqf.conf.in
+        ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/inputmethod/flypyqf.conf @ONLY)
 
     include(GNUInstallDirs)
-    install(TARGETS windinput DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/addon/windinput.conf
+    install(TARGETS flypyqf DESTINATION ${CMAKE_INSTALL_LIBDIR}/fcitx5)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/addon/flypyqf.conf
         DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/addon)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/inputmethod/windinput.conf
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/share/fcitx5/inputmethod/flypyqf.conf
         DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod)
-    # 图标（输入法条目 `windinput`、托盘随模式切换的 `windinput-zh*` / `-en` / `-caps`，以及
+    # 图标（输入法条目 `flypyqf`、托盘随模式切换的 `flypyqf-zh*` / `-en` / `-caps`，以及
     # mimetypes/ 下方案包、主题包的文件类型图标）：成品入库，分别由 scripts/linux/gen-icons.py、
     # wind-ui 的 gen_tray_icons 例子与 scripts/linux/gen-mime-icons.py 一次性生成，构建与打包都
     # 不需要额外工具。
@@ -194,8 +194,8 @@ if(WIND_BUILD_ADDON)
     # 启用步骤见 gnome-shell-extension/README.md（装上文件不会自动启用）。
     if(WIND_GNOME_CARET_EXT)
         # 两份同接口：新格式（Shell 45–51）与旧格式（42–44），各自的 shell-version 只让对应 Shell 启用。
-        install(DIRECTORY gnome-shell-extension/windinput-caret@windinput
-                          gnome-shell-extension/windinput-caret-legacy@windinput
+        install(DIRECTORY gnome-shell-extension/flypyqf-caret@flypyqf
+                          gnome-shell-extension/flypyqf-caret-legacy@flypyqf
             DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions)
     endif()
 endif()

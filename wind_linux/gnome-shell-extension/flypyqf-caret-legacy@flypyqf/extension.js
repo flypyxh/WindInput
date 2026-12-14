@@ -1,12 +1,12 @@
-// GNOME Shell 42–44 版的 windinput-caret（旧扩展格式：imports + init()）。与
-// windinput-caret@windinput 导出同一个 D-Bus 接口；坐标换算用 kimpanel 在 mutter 47 之前的做法：
+// GNOME Shell 42–44 版的 flypyqf-caret（旧扩展格式：imports + init()）。与
+// flypyqf-caret@flypyqf 导出同一个 D-Bus 接口；坐标换算用 kimpanel 在 mutter 47 之前的做法：
 // 窗口 actor（= buffer）左上 + 相对坐标 × shellScale / 客户端 sf。说明见上一级的 README.md。
 /* exported init */
 const {Gio, St} = imports.gi;
 
 const IFACE = `
 <node>
-  <interface name="org.windinput.Caret">
+  <interface name="org.flypyqf.Caret">
     <method name="GetFocusFrame">
       <arg type="i" direction="out" name="x"/>
       <arg type="i" direction="out" name="y"/>
@@ -33,12 +33,12 @@ function shellScale() {
     return St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
 }
 
-class WindInputCaretLegacy {
+class flypyQFCaretLegacy {
     enable() {
         this._impl = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
-        this._impl.export(Gio.DBus.session, '/org/windinput/Caret');
+        this._impl.export(Gio.DBus.session, '/org/flypyqf/Caret');
         this._owner = Gio.DBus.session.own_name(
-            'org.windinput.Caret', Gio.BusNameOwnerFlags.NONE, null, null);
+            'org.flypyqf.Caret', Gio.BusNameOwnerFlags.NONE, null, null);
     }
 
     disable() {
@@ -79,5 +79,5 @@ class WindInputCaretLegacy {
 }
 
 function init() {
-    return new WindInputCaretLegacy();
+    return new flypyQFCaretLegacy();
 }

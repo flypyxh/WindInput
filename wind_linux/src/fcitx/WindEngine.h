@@ -1,4 +1,4 @@
-// Fcitx5 输入法引擎：清风输入法在 Linux 上的「薄壳」。
+// Fcitx5 输入法引擎：小鹤音形QF在 Linux 上的「薄壳」。
 //
 // 与 wind_tsf（Windows TSF DLL）、wind_macos（IMKit .app）对位：按键转发给 Rust 服务、
 // 把服务的上屏/预编辑写回 InputContext、把服务光栅化好的候选窗帧显示出来。引擎/词库/
@@ -47,7 +47,7 @@ class DesktopMotion;
 /// 5.1.6 起）遇到「整页只有一个 External 项」就直接启动它，不再弹一张空白配置页；更早的版本
 /// 显示一页、页上一个按钮。fcitx5-mozc 用的是同一机制（它的 addon 里没有静态 .desc）。
 FCITX_CONFIGURATION(WindConfig,
-                    fcitx::ExternalOption settings{this, "WindSetting", "清风输入法设置",
+                    fcitx::ExternalOption settings{this, "WindSetting", "小鹤音形QF 设置",
                                                    settingsPath()};);
 
 class WindEngine final : public fcitx::InputMethodEngineV2 {
@@ -143,7 +143,7 @@ private:
     // ── 自绘菜单 ──
     /// 请服务端打开菜单（`menu.open`）：target ≥ 0 候选右键菜单，-1 主菜单；(x, y) 锚点。
     void requestMenu(int32_t target, int32_t x, int32_t y);
-    /// 状态区「清风输入法菜单」：在指针处开主菜单。Wayland 会话开在屏幕坐标系（落点等指针进入
+    /// 状态区「小鹤音形QF 菜单」：在指针处开主菜单。Wayland 会话开在屏幕坐标系（落点等指针进入
     /// 底板时取），X11 按指针的根窗口坐标。
     void openMainMenuAtPointer();
 
@@ -199,9 +199,9 @@ private:
 #ifdef WIND_HAVE_WAYLAND
     std::unique_ptr<WaylandCandidatePanel> wlPanel_;
 #endif
-    /// 「清风输入法设置」：挂进 Fcitx5 状态区（托盘菜单 / kimpanel 面板），点了打开设置程序。
+    /// 「小鹤音形QF 设置」：挂进 Fcitx5 状态区（托盘菜单 / kimpanel 面板），点了打开设置程序。
     fcitx::SimpleAction settingsAction_;
-    /// 「清风输入法菜单」：同挂状态区，点了在指针处弹出主菜单（Linux 没有工具栏，不组字时
+    /// 「小鹤音形QF 菜单」：同挂状态区，点了在指针处弹出主菜单（Linux 没有工具栏，不组字时
     /// 别无入口；对位 Windows 托盘 / 工具栏的右键菜单）。
     fcitx::SimpleAction menuAction_;
     std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> shiftClaim_;

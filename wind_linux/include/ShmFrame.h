@@ -144,7 +144,7 @@ struct WaylandSkinPlan {
 };
 WaylandSkinPlan planWaylandSkin(const Rect& anchor, uint32_t canvasW, uint32_t canvasH,
                                 bool haveSubcompositor, bool forceClip);
-/// `WINDINPUT_WAYLAND_SKIN_CLIP` 的值是否要求强制裁切（排障用；只认 "1"）。
+/// `FLYPYQF_WAYLAND_SKIN_CLIP` 的值是否要求强制裁切（排障用；只认 "1"）。
 bool waylandSkinClipForced(const char* env);
 
 /// 位图像素矩形折成逻辑坐标（÷ scale）：向外取整，宽高至少 1。Wayland 输入区用。

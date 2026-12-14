@@ -6,36 +6,36 @@ fn icon_name_is_ascii_and_matches_addon_samples() {
     // 下面这些字面量）。正式版名字与改版前逐字相同：已装机用户磁盘上的运行时图标照认。
     assert_eq!(
         icon_name(false, Variant::Chinese, "拼"),
-        "windinput-lbl-zh-e68bbc"
+        "flypyqf-lbl-zh-e68bbc"
     );
     assert_eq!(
         icon_name(false, Variant::English, "英"),
-        "windinput-lbl-en-e88bb1"
+        "flypyqf-lbl-en-e88bb1"
     );
     assert_eq!(
         icon_name(false, Variant::Caps, "A"),
-        "windinput-lbl-caps-41"
+        "flypyqf-lbl-caps-41"
     );
     assert_eq!(
         icon_name(false, Variant::English, "En"),
-        "windinput-lbl-en-456e"
+        "flypyqf-lbl-en-456e"
     );
     assert_eq!(
         icon_name(true, Variant::Chinese, "拼"),
-        "windinput-lbl-dev-zh-e68bbc"
+        "flypyqf-lbl-dev-zh-e68bbc"
     );
     // 超长标签走散列：40 个「虎」（120 字节）。
     let long = "虎".repeat(40);
     assert_eq!(
         icon_name(false, Variant::Chinese, &long),
-        "windinput-lbl-zh-h8b27ed0fc2ac336d"
+        "flypyqf-lbl-zh-h8b27ed0fc2ac336d"
     );
     // 32 字节恰好还是十六进制，33 字节起散列。
     assert_eq!(
         icon_name(false, Variant::Caps, &"a".repeat(32)),
-        format!("windinput-lbl-caps-{}", "61".repeat(32))
+        format!("flypyqf-lbl-caps-{}", "61".repeat(32))
     );
-    assert!(icon_name(false, Variant::Caps, &"a".repeat(33)).starts_with("windinput-lbl-caps-h"));
+    assert!(icon_name(false, Variant::Caps, &"a".repeat(33)).starts_with("flypyqf-lbl-caps-h"));
 }
 
 /// 文件名不超过 255 字节，不论标签多长。
@@ -54,18 +54,18 @@ fn icon_file_name_fits_name_max() {
 fn owns_distinguishes_variants() {
     let rel = icon_prefix(false);
     let dev = icon_prefix(true);
-    assert!(owns(rel, "windinput-lbl-zh-e68bbc"));
-    assert!(owns(rel, "windinput-lbl-caps-h8b27ed0fc2ac336d"));
-    assert!(!owns(rel, "windinput-lbl-dev-zh-e68bbc"));
-    assert!(owns(dev, "windinput-lbl-dev-zh-e68bbc"));
-    assert!(!owns(dev, "windinput-lbl-zh-e68bbc"));
+    assert!(owns(rel, "flypyqf-lbl-zh-e68bbc"));
+    assert!(owns(rel, "flypyqf-lbl-caps-h8b27ed0fc2ac336d"));
+    assert!(!owns(rel, "flypyqf-lbl-dev-zh-e68bbc"));
+    assert!(owns(dev, "flypyqf-lbl-dev-zh-e68bbc"));
+    assert!(!owns(dev, "flypyqf-lbl-zh-e68bbc"));
     for foreign in [
-        "windinput-zh",
+        "flypyqf-zh",
         "windinput",
-        "windinput-lbl-xx-41",
-        "windinput-lbl-zh-",
-        "windinput-lbl-zh-4G",
-        "windinput-lbl-zh-h123",
+        "flypyqf-lbl-xx-41",
+        "flypyqf-lbl-zh-",
+        "flypyqf-lbl-zh-4G",
+        "flypyqf-lbl-zh-h123",
     ] {
         assert!(!owns(rel, foreign), "{foreign}");
         assert!(!owns(dev, foreign), "{foreign}");
@@ -131,9 +131,9 @@ fn ensure_writes_every_size_once_and_prune_keeps_only_wanted() {
     assert_eq!(t.ensure(Variant::Chinese, "五").unwrap().unwrap(), name);
     assert!(tmp.join(format!("64x64/apps/{name}.png")).is_file());
     // 别人的文件不碰：种子、另一个变体（dev）的运行时图标。
-    let foreign = tmp.join("16x16/apps/windinput-zh.png");
+    let foreign = tmp.join("16x16/apps/flypyqf-zh.png");
     std::fs::write(&foreign, b"x").unwrap();
-    let other_variant = tmp.join("16x16/apps/windinput-lbl-dev-zh-e4ba94.png");
+    let other_variant = tmp.join("16x16/apps/flypyqf-lbl-dev-zh-e4ba94.png");
     std::fs::write(&other_variant, b"x").unwrap();
     // 本进程备好过的（ready）不在 keep 里也留着：启动清理在后台跑，期间前台可能刚写出新标签。
     let keep: HashSet<String> = [name.clone()].into_iter().collect();

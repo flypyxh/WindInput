@@ -4,7 +4,7 @@
 # 两处调用，都不要在别的发行版上直接跑（会引入更高版本的 glibc 符号，22.04 上装不起来）：
 #   - scripts/linux/package-deb.sh：本机 docker 容器里（路径经下面的环境变量传入）；
 #   - .github/workflows/linux-build.yml：ubuntu-22.04 / ubuntu-22.04-arm 原生 runner 上。
-# 架构取 `dpkg --print-architecture`（amd64 / arm64），产物 <OUT_DIR>/windinput_<DEB_VERSION>_<arch>.deb。
+# 架构取 `dpkg --print-architecture`（amd64 / arm64），产物 <OUT_DIR>/flypyqf_<DEB_VERSION>_<arch>.deb。
 #
 # 环境变量同 stage-linux.sh，另有：
 #   DEB_VERSION    必填，deb 的 Version 字段
@@ -14,7 +14,7 @@ set -euxo pipefail
 export PATH=/opt/cargo/bin:$PATH
 : "${DEB_VERSION:?}" "${APP_VERSION:?}"
 SRC_DIR="${SRC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-WORK_DIR="${WORK_DIR:-/tmp/windinput-deb-work}"
+WORK_DIR="${WORK_DIR:-/tmp/flypyqf-deb-work}"
 OUT_DIR="${OUT_DIR:-$WORK_DIR/out}"
 ARCH="$(dpkg --print-architecture)"
 mkdir -p "$WORK_DIR" "$OUT_DIR"
@@ -30,10 +30,10 @@ S="$STAGE_DIR"
 # 字体 / procps 这类非库依赖。
 SHL="$WORK_DIR/shlibs"
 rm -rf "$SHL"; mkdir -p "$SHL/debian"
-printf 'Source: windinput\n\nPackage: windinput\nArchitecture: any\n' >"$SHL/debian/control"
+printf 'Source: flypyqf\n\nPackage: flypyqf\nArchitecture: any\n' >"$SHL/debian/control"
 SHLIBS_DEPENDS="$(cd "$SHL" && dpkg-shlibdeps -O \
-    -e"$S/usr/lib/windinput/wind_input" -e"$S/usr/lib/windinput/wind_setting" \
-    -e"$(find "$S/usr/lib" -name libwindinput.so -path '*fcitx5*')" | sed -n 's/^shlibs:Depends=//p')"
+    -e"$S/usr/lib/flypyqf/wind_input" -e"$S/usr/lib/flypyqf/wind_setting" \
+    -e"$(find "$S/usr/lib" -name libflypyqf.so -path '*fcitx5*')" | sed -n 's/^shlibs:Depends=//p')"
 [[ -n "$SHLIBS_DEPENDS" ]] || { echo "dpkg-shlibdeps 没有算出依赖" >&2; exit 1; }
 EXTRA_DEPENDS="fcitx5 (>= 5.0.14), libfontconfig1, fonts-noto-cjk | fonts-wqy-microhei | fonts-wqy-zenhei, procps"
 
@@ -42,20 +42,20 @@ mkdir -p "$S/DEBIAN"
 # zenity；设置端再兜底试 kdialog。写成「portal | zenity」的话装了门户就不装 zenity，兜底落空。
 SIZE=$(du -sk --apparent-size "$S" | cut -f1)
 cat >"$S/DEBIAN/control" <<CONTROL
-Package: windinput
+Package: flypyqf
 Version: $DEB_VERSION
 Architecture: $ARCH
-Maintainer: WindInput <noreply@windinput.com>
+Maintainer: flypyQF <noreply@flypy.cc>
 Section: utils
 Priority: optional
 Installed-Size: $SIZE
 Depends: $SHLIBS_DEPENDS, $EXTRA_DEPENDS
 Recommends: fcitx5-frontend-gtk3, fcitx5-frontend-qt5 | fcitx5-frontend-qt6, im-config, xclip | wl-clipboard, xdg-utils, xdg-desktop-portal, zenity | kdialog, libxkbcommon0, fonts-noto-color-emoji
-Homepage: https://windinput.com
-Description: 清风输入法 (WindInput) —— Fcitx5 输入法引擎
- 清风输入法的 Linux 版（测试版）：Rust 服务负责输入逻辑与候选窗渲染，
- Fcitx5 addon 负责与应用对接，另带图形设置程序（应用菜单「清风输入法设置」，
- 或在输入时按 Ctrl+Shift+]）。安装后在 Fcitx5 配置的输入法列表里添加「清风输入法」即可使用。
+Homepage: https://flypy.cc
+Description: 小鹤音形QF (flypyQF) —— Fcitx5 输入法引擎
+ 小鹤音形QF 的 Linux 版（测试版）：Rust 服务负责输入逻辑与候选窗渲染，
+ Fcitx5 addon 负责与应用对接，另带图形设置程序（应用菜单「小鹤音形QF 设置」，
+ 或在输入时按 Ctrl+Shift+]）。安装后在 Fcitx5 配置的输入法列表里添加「小鹤音形QF」即可使用。
 CONTROL
 # 结束服务只认包里那个路径：addon 用 posix_spawn 拉起时 argv 恰为这一个全路径、不带参数，
 # 菜单「重启服务」自拉起的再多一个 `--restarted`；`pkill -x -f` 要求整条命令行与模式完全
@@ -68,17 +68,17 @@ set -e
 if [ "$1" = configure ]; then
     # 升级时旧服务还在跑旧二进制：结束它，addon 在下次连不上时会自动拉起新版。
     # （已加载进 fcitx5 的旧 addon 需重启 fcitx5 或重新登录才换新。）
-    pkill -x -f '/usr/lib/windinput/wind_input( --restarted)?' 2>/dev/null || true
-    echo "清风输入法已安装。在 Fcitx5 配置的输入法列表里添加「清风输入法」即可使用（首次安装需注销并重新登录；升级只需重启 fcitx5：fcitx5 -rd）。"
+    pkill -x -f '/usr/lib/flypyqf/wind_input( --restarted)?' 2>/dev/null || true
+    echo "小鹤音形QF 已安装。在 Fcitx5 配置的输入法列表里添加「小鹤音形QF」即可使用（首次安装需注销并重新登录；升级只需重启 fcitx5：fcitx5 -rd）。"
     # GNOME 的 Wayland 会话没有输入法窗口定位接口，候选窗要靠随包的 Shell 扩展才跟得准光标，
     # 而扩展装完默认不启用（系统包碰不到用户的桌面配置）——这里只能提示。仅本机有 gnome-shell 时才说。
     if command -v gnome-shell >/dev/null 2>&1; then
         echo ""
         echo "【GNOME 用户请注意】若使用 Wayland 会话（Ubuntu 默认），候选窗需要启用随包的 GNOME 扩展才会跟随光标："
         echo "  1. 注销并重新登录（GNOME 只在登录时扫描新装的扩展）；"
-        echo "  2. 打开「清风输入法设置」，点窗口顶部黄色提示条里的「启用」；"
-        echo "     或在终端执行（GNOME 45 及以上）：gnome-extensions enable windinput-caret@windinput"
-        echo "     （GNOME 42–44：gnome-extensions enable windinput-caret-legacy@windinput）；"
+        echo "  2. 打开「小鹤音形QF 设置」，点窗口顶部黄色提示条里的「启用」；"
+        echo "     或在终端执行（GNOME 45 及以上）：gnome-extensions enable flypyqf-caret@flypyqf"
+        echo "     （GNOME 42–44：gnome-extensions enable flypyqf-caret-legacy@flypyqf）；"
         echo "  3. 再注销重登一次。"
         echo "  X11 会话（Ubuntu on Xorg）不需要这一步。"
     fi
@@ -92,10 +92,10 @@ cat >"$S/DEBIAN/postrm" <<'POSTRM'
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    pkill -x -f '/usr/lib/windinput/wind_input( --restarted)?' 2>/dev/null || true
+    pkill -x -f '/usr/lib/flypyqf/wind_input( --restarted)?' 2>/dev/null || true
 fi
 exit 0
 POSTRM
 chmod 755 "$S/DEBIAN/postrm"
 
-dpkg-deb --root-owner-group --build "$S" "$OUT_DIR/windinput_${DEB_VERSION}_${ARCH}.deb"
+dpkg-deb --root-owner-group --build "$S" "$OUT_DIR/flypyqf_${DEB_VERSION}_${ARCH}.deb"

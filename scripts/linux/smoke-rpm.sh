@@ -21,17 +21,17 @@ else
 fi
 ok "依赖解析并安装成功"
 
-ADDON="$(rpm -ql windinput | grep '/fcitx5/libwindinput\.so$')"
-for f in /usr/lib/windinput/wind_input /usr/lib/windinput/wind_input_sync /usr/lib/windinput/wind_setting "$ADDON"; do
+ADDON="$(rpm -ql flypyqf | grep '/fcitx5/libflypyqf\.so$')"
+for f in /usr/lib/flypyqf/wind_input /usr/lib/flypyqf/wind_input_sync /usr/lib/flypyqf/wind_setting "$ADDON"; do
     if ldd "$f" 2>/dev/null | grep -q 'not found'; then bad "$f 有缺失的动态库"; ldd "$f" | grep 'not found' >&2
     else ok "$f 动态库齐全"; fi
 done
 # rpm -V：文件内容 / 权限与包内记录一致（配置文件无，所以全部应通过）
-if rpm -V windinput; then ok "rpm -V 通过"; else bad "rpm -V 报告差异"; fi
+if rpm -V flypyqf; then ok "rpm -V 通过"; else bad "rpm -V 报告差异"; fi
 
 # 卸载：文件清走、私有目录不残留
-if command -v dnf >/dev/null; then dnf -y remove windinput >/tmp/remove.log 2>&1 || bad "dnf remove 失败"
-else zypper -n remove windinput >/tmp/remove.log 2>&1 || bad "zypper remove 失败"; fi
-[[ ! -e /usr/lib/windinput ]] && ok "卸载后无残留" || bad "卸载后 /usr/lib/windinput 仍在"
+if command -v dnf >/dev/null; then dnf -y remove flypyqf >/tmp/remove.log 2>&1 || bad "dnf remove 失败"
+else zypper -n remove flypyqf >/tmp/remove.log 2>&1 || bad "zypper remove 失败"; fi
+[[ ! -e /usr/lib/flypyqf ]] && ok "卸载后无残留" || bad "卸载后 /usr/lib/flypyqf 仍在"
 
 (( fail == 0 )) && echo "== smoke 通过" || { echo "== smoke 未通过" >&2; exit 1; }

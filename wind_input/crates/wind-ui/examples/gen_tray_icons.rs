@@ -1,4 +1,4 @@
-//! 开发期生成器：Linux 托盘图标的**种子**（`wind_linux/data/icons/hicolor/*/apps/windinput-{zh,en,caps}.*`）
+//! 开发期生成器：Linux 托盘图标的**种子**（`wind_linux/data/icons/hicolor/*/apps/flypyqf-{zh,en,caps}.*`）
 //! 与肉眼验收用的放大预览。
 //!
 //! ```text
@@ -40,9 +40,9 @@ mod tray {
 
     /// 种子：图标名 → 状态 + 主字。**名字是与 addon 的契约**（`HostUi.cpp` 的 `seedIconName`）。
     const SEEDS: &[(&str, Variant, &str)] = &[
-        ("windinput-zh", Variant::Chinese, "中"),
-        ("windinput-en", Variant::English, "英"),
-        ("windinput-caps", Variant::Caps, "A"),
+        ("flypyqf-zh", Variant::Chinese, "中"),
+        ("flypyqf-en", Variant::English, "英"),
+        ("flypyqf-caps", Variant::Caps, "A"),
     ];
 
     /// 只进预览、不落盘的样例：运行时才会出现的主字。
@@ -118,7 +118,7 @@ mod tray {
         Ok(())
     }
 
-    /// 给一个 hicolor 根里服务端写出的运行时图标（`windinput-lbl-*`）出同样的放大 / 面板预览：
+    /// 给一个 hicolor 根里服务端写出的运行时图标（`flypyqf-lbl-*`）出同样的放大 / 面板预览：
     /// 真机上验「用那台机器的字体渲染出来是什么样」。
     fn preview_runtime(root: &Path, dir: &Path) -> Result<(), String> {
         let apps = root.join("16x16/apps");

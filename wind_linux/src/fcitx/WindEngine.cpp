@@ -32,10 +32,10 @@
 #include <tuple>
 #include <unistd.h>
 
-FCITX_DEFINE_LOG_CATEGORY(windinput_log, "windinput");
-#define WIND_DEBUG() FCITX_LOGC(windinput_log, Debug)
-#define WIND_INFO() FCITX_LOGC(windinput_log, Info)
-#define WIND_WARN() FCITX_LOGC(windinput_log, Warn)
+FCITX_DEFINE_LOG_CATEGORY(flypyqf_log, "flypyqf");
+#define WIND_DEBUG() FCITX_LOGC(flypyqf_log, Debug)
+#define WIND_INFO() FCITX_LOGC(flypyqf_log, Info)
+#define WIND_WARN() FCITX_LOGC(flypyqf_log, Warn)
 
 namespace windlinux {
 
@@ -429,16 +429,16 @@ WindEngine::WindEngine(fcitx::Instance* instance) : instance_(instance)
     });
 #endif
 
-    settingsAction_.setShortText("清风输入法设置");
+    settingsAction_.setShortText("小鹤音形QF 设置");
     settingsAction_.setIcon("preferences-system");
     settingsAction_.connect<fcitx::SimpleAction::Activated>(
         [this](fcitx::InputContext*) { launchSettings({}); });
-    instance_->userInterfaceManager().registerAction("windinput-settings", &settingsAction_);
-    menuAction_.setShortText("清风输入法菜单");
+    instance_->userInterfaceManager().registerAction("flypyqf-settings", &settingsAction_);
+    menuAction_.setShortText("小鹤音形QF 菜单");
     menuAction_.setIcon("application-menu");
     menuAction_.connect<fcitx::SimpleAction::Activated>(
         [this](fcitx::InputContext*) { openMainMenuAtPointer(); });
-    instance_->userInterfaceManager().registerAction("windinput-menu", &menuAction_);
+    instance_->userInterfaceManager().registerAction("flypyqf-menu", &menuAction_);
 
     // Fcitx5 出厂 AltTriggerKeys=Shift_L：它在 InputMethod 阶段先于引擎处理按键，按下即把 Shift
     // 过滤掉、松开时切到组里第一个输入法——「Shift 切中英」永远到不了本引擎。用户不该为此去改
@@ -480,7 +480,7 @@ WindEngine::WindEngine(fcitx::Instance* instance) : instance_(instance)
     push_->start();
     // 引擎一加载就把服务带起来，让它趁用户还没开始打字时完成词库加载。
     ensureConnected();
-    WIND_INFO() << "WindInput 引擎已加载，服务端点 " << requestSocketPath();
+    WIND_INFO() << "flypyQF 引擎已加载，服务端点 " << requestSocketPath();
 }
 
 void WindEngine::claimShiftTap(fcitx::KeyEvent& event)
@@ -1773,7 +1773,7 @@ void WindEngine::requestMenu(int32_t target, int32_t x, int32_t y)
 void WindEngine::openMainMenuAtPointer()
 {
     if (!ensureConnected()) {
-        WIND_WARN() << "清风输入法菜单：服务不在，打不开";
+        WIND_WARN() << "小鹤音形QF 菜单：服务不在，打不开";
         return;
     }
 #ifdef WIND_HAVE_WAYLAND
@@ -1785,7 +1785,7 @@ void WindEngine::openMainMenuAtPointer()
     // X11：托盘菜单这时可能还抓着指针，抓取由 X11 菜单自己重试（见 X11CandidatePanel::grabPointer）
     const auto p = panel_->pointerPosition();
     if (!p) {
-        WIND_WARN() << "清风输入法菜单：取不到指针位置，打不开";
+        WIND_WARN() << "小鹤音形QF 菜单：取不到指针位置，打不开";
         return;
     }
     requestMenu(MENU_TARGET_MAIN, p->first, p->second);

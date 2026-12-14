@@ -1,0 +1,8 @@
+[InputMethod]
+Name=flypyQF
+Name[zh_CN]=小鹤音形QF
+Icon=flypyqf
+Label=鹤
+LangCode=zh_CN
+Addon=flypyqf
+Configurable=True

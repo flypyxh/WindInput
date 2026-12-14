@@ -15,10 +15,10 @@
 #include <xcb/randr.h>
 #include <xcb/shape.h>
 
-FCITX_DECLARE_LOG_CATEGORY(windinput_log);
-#define WIND_DEBUG() FCITX_LOGC(windinput_log, Debug)
-#define WIND_WARN() FCITX_LOGC(windinput_log, Warn)
-#define WIND_INFO() FCITX_LOGC(windinput_log, Info)
+FCITX_DECLARE_LOG_CATEGORY(flypyqf_log);
+#define WIND_DEBUG() FCITX_LOGC(flypyqf_log, Debug)
+#define WIND_WARN() FCITX_LOGC(flypyqf_log, Warn)
+#define WIND_INFO() FCITX_LOGC(flypyqf_log, Info)
 
 namespace windlinux {
 
@@ -265,10 +265,10 @@ bool X11CandidatePanel::ensureWindow(Surface& s, bool argb)
     xcb_create_window(conn_, s.depth, s.window, screen_->root, 0, 0, 1, 1, 0,
                       XCB_WINDOW_CLASS_INPUT_OUTPUT, visual, mask, values);
     // 给截图 / 调试工具认窗用（`xdotool search --classname wind-candidate`）。
-    std::string cls = std::string(s.instance) + '\0' + "WindInput" + '\0';
+    std::string cls = std::string(s.instance) + '\0' + "flypyQF" + '\0';
     xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, s.window, XCB_ATOM_WM_CLASS,
                         XCB_ATOM_STRING, 8, uint32_t(cls.size()), cls.data());
-    std::string name = std::string("WindInput ") + s.instance;
+    std::string name = std::string("flypyQF ") + s.instance;
     xcb_change_property(conn_, XCB_PROP_MODE_REPLACE, s.window, XCB_ATOM_WM_NAME,
                         XCB_ATOM_STRING, 8, uint32_t(name.size()), name.data());
     // 窗口类型提示：合成器据此不给它加阴影/动画（阴影已画在位图里）。

@@ -64,7 +64,7 @@ int main()
           prog.compare(prog.size() - tail.size(), tail.size(), tail) == 0);
 #if !WIND_SETTING_PATH_INJECTED
     // 没注入 = deb / 源码构建：默认值必须是发行布局里那一份（打包脚本按这个路径安装）。
-    CHECK_EQ(prog, std::string("/usr/lib/windinput/wind_setting"));
+    CHECK_EQ(prog, std::string("/usr/lib/flypyqf/wind_setting"));
 #endif
     CHECK_EQ(argv.size(), size_t(4));
     CHECK_EQ(argv[1], std::string("/bin/sh"));

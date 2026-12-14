@@ -45,7 +45,7 @@ fn runtime_dir_honors_env_override() {
     );
 }
 
-/// Linux 外部宿主形态：socket 在 `$XDG_RUNTIME_DIR/WindInput[Dev]`，且绝不落到 HOME 下。
+/// Linux 外部宿主形态：socket 在 `$XDG_RUNTIME_DIR/flypyQF[Dev]`，且绝不落到 HOME 下。
 #[cfg(all(target_os = "linux", ext_presenter))]
 #[test]
 fn linux_runtime_dir_uses_xdg_runtime_dir() {
@@ -56,18 +56,18 @@ fn linux_runtime_dir_uses_xdg_runtime_dir() {
     unsafe { std::env::set_var("HOME", "/home/tester") };
     assert_eq!(
         runtime_dir(""),
-        std::path::PathBuf::from("/run/user/1000/WindInput")
+        std::path::PathBuf::from("/run/user/1000/flypyQF")
     );
     assert_eq!(
         request_socket_path("_dev"),
-        std::path::PathBuf::from("/run/user/1000/WindInputDev/bridge.sock")
+        std::path::PathBuf::from("/run/user/1000/flypyQFDev/bridge.sock")
     );
     // 没有 XDG_RUNTIME_DIR 时退到 /tmp（带 uid，各用户各一个），而不是 HOME 下的 macOS 式路径。
     unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
     let uid = unsafe { libc::getuid() };
     assert_eq!(
         runtime_dir("_dev"),
-        std::path::PathBuf::from(format!("/tmp/wind_input_dev-{uid}"))
+        std::path::PathBuf::from(format!("/tmp/flypyqf_dev-{uid}"))
     );
 }
 
@@ -175,21 +175,21 @@ fn shm_name_has_leading_slash_and_suffix() {
 #[test]
 fn linux_shm_name_carries_uid() {
     use wind_ipc::protocol::overlay::*;
-    assert_eq!(shm_name_for_uid("", 1000), "/WindInput.1000");
+    assert_eq!(shm_name_for_uid("", 1000), "/flypyQF.1000");
     assert_eq!(
         format!(
             "{}{}",
             shm_name_for_uid("", 1000),
             overlay_tail(OVERLAY_KIND_STATUS).unwrap()
         ),
-        "/WindInput.1000_STS"
+        "/flypyQF.1000_STS"
     );
     let longest = format!(
         "{}{}",
         shm_name_for_uid("_dev", u32::MAX),
         overlay_tail(OVERLAY_KIND_MENU + OVERLAY_MENU_LEVELS - 1).unwrap()
     );
-    assert_eq!(longest, "/WindInputDev.4294967295_MN5");
+    assert_eq!(longest, "/flypyQFDev.4294967295_MN5");
     assert!(longest.len() <= 31);
     assert_eq!(
         format!(
@@ -197,7 +197,7 @@ fn linux_shm_name_carries_uid() {
             shm_name_for_uid("_dev", u32::MAX),
             overlay_tail(OVERLAY_KIND_SOFTKEYBOARD).unwrap()
         ),
-        "/WindInputDev.4294967295_SKB"
+        "/flypyQFDev.4294967295_SKB"
     );
     assert_eq!(
         format!(
@@ -205,13 +205,13 @@ fn linux_shm_name_carries_uid() {
             shm_name_for_uid("", 1000),
             overlay_tail(OVERLAY_KIND_TOOLBAR).unwrap()
         ),
-        "/WindInput.1000_TB"
+        "/flypyQF.1000_TB"
     );
     let uid = unsafe { libc::getuid() };
-    assert_eq!(shm_name("_dev"), format!("/WindInputDev.{uid}"));
+    assert_eq!(shm_name("_dev"), format!("/flypyQFDev.{uid}"));
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOAST).as_deref(),
-        Some(format!("/WindInput.{uid}_TST").as_str())
+        Some(format!("/flypyQF.{uid}_TST").as_str())
     );
 }
 

@@ -1,4 +1,4 @@
-// GNOME Shell 扩展 `windinput-caret@windinput` 的 D-Bus 客户端。
+// GNOME Shell 扩展 `flypyqf-caret@flypyqf` 的 D-Bus 客户端。
 // 窗口相对光标 → stage 绝对坐标，供 X11 候选窗在无 IM-v2 的会话下落位。
 #pragma once
 

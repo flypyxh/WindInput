@@ -43,14 +43,14 @@ for d in libc6 libstdc++6 libfcitx5core7 'fcitx5 (>= 5.0.14)'; do
 done
 
 # 关键文件
-for f in usr/lib/windinput/wind_input usr/lib/windinput/wind_input_sync usr/lib/windinput/wind_setting \
-         usr/share/fcitx5/addon/windinput.conf usr/share/fcitx5/inputmethod/windinput.conf \
-         usr/share/applications/windinput-setting.desktop usr/share/mime/packages/windinput.xml \
-         usr/lib/windinput/data/compat.toml usr/share/X11/xkb/symbols/windinput; do
+for f in usr/lib/flypyqf/wind_input usr/lib/flypyqf/wind_input_sync usr/lib/flypyqf/wind_setting \
+         usr/share/fcitx5/addon/flypyqf.conf usr/share/fcitx5/inputmethod/flypyqf.conf \
+         usr/share/applications/flypyqf-setting.desktop usr/share/mime/packages/flypyqf.xml \
+         usr/lib/flypyqf/data/compat.toml usr/share/X11/xkb/symbols/flypyqf; do
     [[ -e "$R/$f" ]] || bad "缺文件: $f"
 done
-addon="$(find "$R/usr/lib" -name libwindinput.so -path '*fcitx5*' | head -1)"
-[[ -n "$addon" ]] && ok "addon: ${addon#"$R"/}" || bad "缺 fcitx5 addon libwindinput.so"
+addon="$(find "$R/usr/lib" -name libflypyqf.so -path '*fcitx5*' | head -1)"
+[[ -n "$addon" ]] && ok "addon: ${addon#"$R"/}" || bad "缺 fcitx5 addon libflypyqf.so"
 # Wayland 候选窗：CMake 缺 libwayland-dev / wayland-scanner 时只告警、照常出包（没有 Wayland 候选窗），
 # 在发布门禁里把它升级成硬错——否则 Wayland 会话里候选窗静默不显示。
 if [[ -n "$addon" ]]; then
@@ -59,33 +59,33 @@ if [[ -n "$addon" ]]; then
 fi
 
 # 词库完整性（同 dev.sh verify_dist_data 的口径，只取最能说明「下载/生成失败」的几个）
-D="$R/usr/lib/windinput/data"
+D="$R/usr/lib/flypyqf/data"
 check_min() {
     local p="$D/$1" min="$2"
     if [[ ! -f "$p" ]]; then bad "词库缺失: $1"; return; fi
     local sz; sz=$(stat -c%s "$p")
     if (( sz < min )); then bad "词库过小(${sz}B < ${min}B): $1"; else ok "词库 $1 (${sz}B)"; fi
 }
-check_min schemas/pinyin/cn_dicts/base.dict.yaml 1000000
-check_min schemas/wubi86/wubi86_jidian.dict.yaml 1000000
-check_min schemas/pinyin/cn_dicts/8105.dict.yaml 10000
-check_min schemas/english/en.dict.yaml 1000
-check_min schemas/wubi86/wubi86_jidian_extra.dict.yaml 10000
-check_min schemas/wubi86/wubi86_frost.dict.yaml 100
-check_min schemas/wubi86/wubi86_jidian_emoji.dict.yaml 1000
-check_min schemas/wubi86/wubi86_jidian_extra_district.dict.yaml 10000
+# 小鹤音形QF 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
+# 不依赖 .cache 的外部下载——校验这些确定随包分发的代表性文件。
+check_min schemas/flypy/00_xh.wdat 1000000
+check_min schemas/flypy/83_pz.dict.yaml 500000
+check_min schemas/flypy/ix.xh.yaml 50000
+check_min schemas/flypy/11_fl.dict.yaml 10000
+check_min schemas/flypy/31_vt.dict.yaml 2000
+check_min schemas/flypy/53_qmz.dict.yaml 5000
 check_min opencc/STPhrases.octrie 100000
 check_min opencc/STCharacters.octrie 10000
-check_min pinyin_map.txt 10000
-check_min schemas/stroke/stroke.dict.yaml 500000
-# 中英释义注释词库: 小鹤定制版已移除, dev.sh 跳过生成, 故不再校验。
+check_min opencc/HKVariants.octrie 500
+check_min opencc/STVariants.octrie 2000
+# 上游 pinyin_map.txt / stroke 词库由 .cache 生成、CI 无缓存时不产出，不作为硬门禁。
 # 平台专属策略不得带 Windows 规则：Linux 版 compat.toml 必须是零规则（gen-compat.sh 的产物）
 # （字段说明注释里会提到 Weixin.exe 之类的例子，只看非注释行：出现任何表头 / 键值就是带了规则）
 noncomment="$(grep -vE '^[[:space:]]*(#|$)' "$D/compat.toml" || true)"
 if [[ -n "$noncomment" ]]; then bad "compat.toml 含非注释内容（应为零规则）"; else ok "compat.toml 零规则"; fi
 
 # 包里不得再带一次性配置脚本：装完 deb、在 Fcitx5 里添加输入法就必须能用
-if [[ -e "$R/usr/bin/windinput-setup" ]]; then bad "包里不应再有 usr/bin/windinput-setup"; else ok "无 windinput-setup"; fi
+if [[ -e "$R/usr/bin/flypyqf-setup" ]]; then bad "包里不应再有 usr/bin/flypyqf-setup"; else ok "无 flypyqf-setup"; fi
 
 # ELF：机器类型 + glibc 符号版本上限
 n=0
@@ -102,7 +102,7 @@ while IFS= read -r f; do
         ok "$rel ($desc, glibc ≤ ${top:-无})"
     fi
 done < <(find "$R" -type f \( -perm /111 -o -name '*.so*' \))
-(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libwindinput.so）"
+(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypyqf.so）"
 
 # 权限
 # 先取结果再判断：`find | grep -q` 在 pipefail 下，grep 一匹配就退出、find 吃 SIGPIPE(141)，

@@ -3,7 +3,7 @@
 # 再用 verify-rpm.sh + smoke-rpm.sh 核对。二进制本身仍在 Ubuntu 22.04 基线（glibc 最低）上编，
 # 所以先要跑过 package-deb.sh（同一个 WORK_DIR），这里只做 rpm 元数据与门禁，很快。
 #
-#   scripts/linux/package-deb.sh && scripts/linux/package-rpm.sh   # 产物 dist/linux/windinput-<版本>-1.<arch>.rpm
+#   scripts/linux/package-deb.sh && scripts/linux/package-rpm.sh   # 产物 dist/linux/flypyqf-<版本>-1.<arch>.rpm
 #
 # 环境变量：
 #   WORK_DIR     与 package-deb.sh 相同（默认 ~/.cache/wi-deb），从其中的 stage/pkg 取安装树
@@ -20,7 +20,7 @@ RPM_IMAGES="${RPM_IMAGES:-quay.io/fedora/fedora:41 registry.opensuse.org/opensus
 BUILD_IMAGE="${BUILD_IMAGE:-${RPM_IMAGES%% *}}"
 STAGE="$WORK_DIR/stage/pkg"
 
-[[ -d "$STAGE/usr/lib/windinput" ]] || { echo "没有安装树 $STAGE：先跑 scripts/linux/package-deb.sh（同一个 WORK_DIR）" >&2; exit 1; }
+[[ -d "$STAGE/usr/lib/flypyqf" ]] || { echo "没有安装树 $STAGE：先跑 scripts/linux/package-deb.sh（同一个 WORK_DIR）" >&2; exit 1; }
 command -v docker >/dev/null || { echo "需要 docker" >&2; exit 1; }
 mkdir -p "$OUT_DIR"
 RPM_OUT="$(mktemp -d)"; trap 'rm -rf "$RPM_OUT"' EXIT
@@ -30,7 +30,7 @@ docker run --rm -v "$REPO:/src:ro" -v "$STAGE:/stage:ro" -v "$RPM_OUT:/out" \
     -e APP_VERSION="$VERSION" -e STAGE_DIR=/stage -e SRC_DIR=/src -e OUT_DIR=/out \
     "$BUILD_IMAGE" bash -c 'command -v rpmbuild >/dev/null || { dnf -q -y install rpm-build >/dev/null 2>&1 || zypper -q -n install rpm-build >/dev/null; }; bash /src/scripts/linux/build-rpm.sh'
 
-RPM="$(ls "$RPM_OUT"/windinput-*.rpm)"
+RPM="$(ls "$RPM_OUT"/flypyqf-*.rpm)"
 ARCH="$(uname -m)"
 for img in $RPM_IMAGES; do
     echo "[rpm] 核对 + 安装冒烟：$img"
@@ -39,4 +39,4 @@ for img in $RPM_IMAGES; do
                  bash /src/scripts/linux/verify-rpm.sh /pkg.rpm '"$ARCH"' && bash /src/scripts/linux/smoke-rpm.sh /pkg.rpm'
 done
 cp "$RPM" "$OUT_DIR/"
-echo "[rpm] 完成："; ls -la "$OUT_DIR"/windinput-*.rpm
+echo "[rpm] 完成："; ls -la "$OUT_DIR"/flypyqf-*.rpm

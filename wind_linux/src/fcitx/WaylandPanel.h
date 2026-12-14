@@ -165,7 +165,7 @@ public:
     bool layerPanels() const { return layerShell_ != nullptr; }
     /// layer-shell 绑上了：引擎据此重报宿主显示（输出 / 工作区换成 Wayland 这套）并复位全屏态。
     void setOnLayerShell(std::function<void()> cb) { onLayerShell_ = std::move(cb); }
-    /// 在指针处开屏幕菜单（状态区「清风输入法菜单」用）：落点等指针进入底板时取。没有
+    /// 在指针处开屏幕菜单（状态区「小鹤音形QF 菜单」用）：落点等指针进入底板时取。没有
     /// layer-shell / 连接没就绪时返回 false，调用方退回 X11。
     bool openMenuAtPointer(int32_t target);
     /// 本端收起菜单（不报服务端）。
@@ -274,7 +274,7 @@ private:
     wl_subsurface* childSub_ = nullptr;
     wp_viewport* childViewport_ = nullptr;
     bool childMapped_ = false;
-    bool forceClip_ = false; // WINDINPUT_WAYLAND_SKIN_CLIP=1：强制裁切（排障）
+    bool forceClip_ = false; // FLYPYQF_WAYLAND_SKIN_CLIP=1：强制裁切（排障）
     // 主 surface 左上在位图里的位置（位图像素）：裁切时指针坐标要加回它。
     int32_t mainOriginX_ = 0, mainOriginY_ = 0;
     WaylandSkinMode lastMode_ = WaylandSkinMode::Whole; // 只在贴法变了时记日志

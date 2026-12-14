@@ -134,7 +134,7 @@ std::string ModeIndicator::dynamicIconName(Variant v, const std::string& label)
 std::string ModeIndicator::dynamicIconName(Variant v, const std::string& label, bool dev)
 {
     static const char* kHex = "0123456789abcdef";
-    std::string s = dev ? "windinput-lbl-dev-" : "windinput-lbl-";
+    std::string s = dev ? "flypyqf-lbl-dev-" : "flypyqf-lbl-";
     s += v == Variant::Chinese ? "zh" : v == Variant::English ? "en" : "caps";
     s += '-';
     if (label.size() > 32) { // tray_icon::MAX_HEX_LABEL_BYTES
@@ -159,11 +159,11 @@ std::string ModeIndicator::dynamicIconName(Variant v, const std::string& label, 
 std::string ModeIndicator::seedIconName(Variant v)
 {
     switch (v) {
-    case Variant::Chinese: return "windinput-zh";
-    case Variant::English: return "windinput-en";
-    case Variant::Caps: return "windinput-caps";
+    case Variant::Chinese: return "flypyqf-zh";
+    case Variant::English: return "flypyqf-en";
+    case Variant::Caps: return "flypyqf-caps";
     }
-    return "windinput-zh";
+    return "flypyqf-zh";
 }
 
 std::string ModeIndicator::iconName() const

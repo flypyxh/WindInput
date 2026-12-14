@@ -19,7 +19,7 @@ fn variant_suffix(pipe_suffix: &str) -> &str {
     }
 }
 
-/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/WindInput{变体后缀} / Linux: $XDG_RUNTIME_DIR/WindInput{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
+/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/WindInput{变体后缀} / Linux: $XDG_RUNTIME_DIR/flypyQF{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
 ///
 /// 两段刻意用不同风格的后缀：Application Support 段是面向用户的应用目录名，
 /// /tmp 兜底段沿用管道风格的 snake 命名。
@@ -36,7 +36,7 @@ pub fn runtime_dir(suffix: &str) -> PathBuf {
     if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR")
         && !rt.is_empty()
     {
-        return PathBuf::from(rt).join(format!("WindInput{}", variant_suffix(suffix)));
+        return PathBuf::from(rt).join(format!("flypyQF{}", variant_suffix(suffix)));
     }
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
     if let Some(home) = std::env::var_os("HOME")
@@ -53,13 +53,13 @@ pub fn runtime_dir(suffix: &str) -> PathBuf {
 
 /// 无会话目录时的 /tmp 兜底。macOS：`/tmp/wind_input{管道后缀}`（不变）。
 ///
-/// Linux 外部宿主：`/tmp/wind_input{管道后缀}-<uid>`，并由 [`ensure_runtime_dir`] 建成 0700、
+/// Linux 外部宿主：`/tmp/flypyqf{管道后缀}-<uid>`，并由 [`ensure_runtime_dir`] 建成 0700、
 /// 校验私有。`/tmp` 人人可写：别的用户抢先建这个目录、在里面监听 socket，addon 就会把全部按键
 /// （含密码框）发过去，对方再经推送通道注入文本 / 按键。addon 侧同一规则
 /// （`Bridge.cpp::fallbackRuntimeDir` / `privateDirProblem`），两条通道另校验对端 uid。
 pub fn tmp_fallback_dir(suffix: &str) -> PathBuf {
     #[cfg(all(target_os = "linux", ext_presenter))]
-    return PathBuf::from(format!("/tmp/wind_input{suffix}-{}", current_uid()));
+    return PathBuf::from(format!("/tmp/flypyqf{suffix}-{}", current_uid()));
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
     PathBuf::from(format!("/tmp/wind_input{suffix}"))
 }
@@ -182,17 +182,17 @@ pub fn shm_name(suffix: &str) -> String {
     }
 }
 
-/// Linux 的 SHM 名：`/WindInput{变体后缀}.<uid>`，与 addon `Bridge.cpp::shmNameForUid` 同一规则
+/// Linux 的 SHM 名：`/flypyQF{变体后缀}.<uid>`，与 addon `Bridge.cpp::shmNameForUid` 同一规则
 /// （两侧单测钉同一组样例）。
 ///
 /// 带 uid：POSIX shm 落在全系统共用的 `/dev/shm`，不带的话同机第二个用户的服务建不了段，
 /// 别的用户还能抢先建同名段喂假帧（addon 另按属主拒收）。
 ///
-/// 长度上限守 31（macOS PSHMNAMLEN）：最长形态 `/WindInputDev.<10 位 uid>_MN5` 为 28，
+/// 长度上限守 31（macOS PSHMNAMLEN）：最长形态 `/flypyQFDev.<10 位 uid>_MN5` 为 26，
 /// 测试用的 `_debug` 后缀时也恰好 31。
 #[cfg(all(target_os = "linux", ext_presenter))]
 pub fn shm_name_for_uid(suffix: &str, uid: u32) -> String {
-    let name = format!("/WindInput{}.{uid}", variant_suffix(suffix));
+    let name = format!("/flypyQF{}.{uid}", variant_suffix(suffix));
     // 同 macOS 分支只断言基名：测试专用的长后缀（`_tm<pid>_<n>`）加层后缀会过 31，但 Linux 的真实
     // 上限是 255；正式变体连层后缀的上界由单测 `linux_shm_name_carries_uid` 钉在 31 以内。
     debug_assert!(name.len() <= 31, "shm name too long: {name}");

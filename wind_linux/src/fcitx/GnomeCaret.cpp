@@ -8,9 +8,9 @@
 namespace windlinux {
 namespace {
 
-constexpr const char* kBus = "org.windinput.Caret";
-constexpr const char* kPath = "/org/windinput/Caret";
-constexpr const char* kIface = "org.windinput.Caret";
+constexpr const char* kBus = "org.flypyqf.Caret";
+constexpr const char* kPath = "/org/flypyqf/Caret";
+constexpr const char* kIface = "org.flypyqf.Caret";
 /// 扩展没装 / 名字没人持有 / 总线暂时不可用：这段时间内不再做同步往返。
 constexpr uint64_t kBackoffMs = 3000;
 
