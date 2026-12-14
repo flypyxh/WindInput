@@ -117,3 +117,102 @@ jobs:
             WindInput/dist/latest*.json
           if-no-files-found: error
           retention-days: 90
+
+  # ───────────────────────── Windows ARM64 ─────────────────────────
+  # 与 x64 同版同发, 独立的 -arm64 正式包。runner 用 windows-2022(x64) + 原生 MSVC 交叉编
+  # aarch64-pc-windows-msvc: 镜像自带 VC.Tools.ARM64 / ARM64EC(ARM64X 转发器必需), 与 x64 job
+  # 共用镜像与缓存口径; 不用 windows-11-arm(其镜像未列出 x64/x86 交叉工具, TSF 需同时产三份实现 DLL)。
+  # 产物名/升级清单由 dev.ps1 -Arch arm64 自动带 -arm64 后缀:
+  #   dist/flypyQF-Setup-<版本>-arm64.exe(+.sha256) + latest-arm64.json(片段, 待并入 x64 清单)
+  build-arm64:
+    name: Windows ARM64 安装包
+    runs-on: windows-2022
+    timeout-minutes: 120
+
+    steps:
+      - name: 检出主仓（自己的 fork）
+        uses: actions/checkout@v4
+        with:
+          path: WindInput
+
+      - name: 检出 wind-installer
+        uses: actions/checkout@v4
+        with:
+          repository: flypyxh/wind-installer
+          path: wind-installer
+
+      - name: 检出 wind-portable
+        uses: actions/checkout@v4
+        with:
+          repository: flypyxh/wind-portable
+          path: wind-portable
+
+      - name: 检出 wind-setting（自己的精简 fork）
+        uses: actions/checkout@v4
+        with:
+          repository: flypyxh/wind-setting
+          path: wind-setting
+
+      - name: 安装 Rust（含 ARM64 target）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - name: 体检工具链
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          cmake --version
+          rustup target list --installed | Select-String 'aarch64-pc-windows-msvc'
+
+      - name: 缓存词库下载
+        uses: actions/cache@v4
+        with:
+          # 与 x64 分开: 缓存的是下载的原始词库(架构无关), 但键加 arm64 避免两个 job 互相覆盖锁
+          path: WindInput/.cache
+          key: dicts-${{ runner.os }}-arm64-v1
+
+      - name: 脚本单测（PE 工具 / 升级清单合并）
+        working-directory: WindInput
+        shell: pwsh
+        run: python -m unittest discover -s scripts/tests -p "test_*.py"
+
+      # 8 = 全构建(wind_input + TSF 三实现 + ARM64X 转发器 + setting + portable + 词库数据)
+      #     + 调 wind-installer 打包 → dist\flypyQF-Setup-<版本>-arm64.exe; 内含 PE 架构硬校验。
+      # 全构建内部会自行下载/组装词库, 无需单独 gd。
+      - name: ARM64 全构建并打安装包
+        working-directory: WindInput
+        shell: pwsh
+        run: .\scripts\dev.ps1 -Arch arm64 8
+
+      - name: 打包 ARM64 便携版
+        working-directory: WindInput
+        shell: pwsh
+        run: .\scripts\dev.ps1 -Arch arm64 9s
+
+      - name: 核对 ARM64 产物
+        working-directory: WindInput
+        shell: pwsh
+        run: |
+          foreach ($f in @('flypyQF-Setup-*-arm64.exe', 'flypyQF-Portable-*-arm64.zip')) {
+            $found = Get-ChildItem "dist\$f" -ErrorAction SilentlyContinue
+            if (-not $found) { throw "缺少关键产物 dist\$f" }
+            $found | ForEach-Object { Write-Host "OK  $($_.Name)  $($_.Length) bytes" }
+          }
+          if (-not (Get-ChildItem 'dist\latest*-arm64.json' -ErrorAction SilentlyContinue)) {
+            throw '缺少 ARM64 升级清单片段 latest-arm64.json'
+          }
+
+      - name: 上传 ARM64 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: flypyQF-Setup-ARM64
+          path: |
+            WindInput/dist/flypyQF-Setup-*-arm64.exe
+            WindInput/dist/flypyQF-Setup-*-arm64.exe.sha256
+            WindInput/dist/flypyQF-Portable-*-arm64.zip
+            WindInput/dist/flypyQF-Portable-*-arm64.zip.sha256
+            WindInput/dist/latest*-arm64.json
+          if-no-files-found: error
+          retention-days: 90
