@@ -36,9 +36,9 @@ $CC("[清风]", ime.theme("清风-蓝"))	ohf
 $CC("[小鹤]", ime.theme("小鹤-蓝"))	ohf
 $CC("[重启服务]", wind.cli("restart", toast="off"))	oiq
 $CC("[重建缓存]", wind.cli("schema rebuild", ok="缓存已重建", wait="30000"))	oiq
-$CC("[熟手]", wind.cli("schema dict disable flypy qmc qmz upz", ok="「熟手词库」开启"))	ojj
-$CC("[常规]", wind.cli("schema dict enable flypy qmc"), wind.cli("schema dict disable flypy qmz upz", ok="「常规词库」开启"))	ojj
-$CC("[初学]", wind.cli("schema dict enable flypy qmc qmz upz", ok="「初学词库」开启"))	ojj
+$CC("<熟手词库>", wind.cli("schema dict disable flypy qmc qmz upz", ok="「熟手词库」开启"))	ojj
+$CC("<常规词库>", wind.cli("schema dict enable flypy qmc"), wind.cli("schema dict disable flypy qmz upz", ok="「常规词库」开启"))	ojj
+$CC("<初学词库>", wind.cli("schema dict enable flypy qmc qmz upz", ok="初学词库开启"))	ojj
 $CC("+<二简次选>", wind.cli("schema dict enable flypy ej", ok="「二简次选」开启"))	oej
 $CC("[关闭]", wind.cli("schema dict disable flypy ej", ok="「二简次选」关闭"))	oej
 $CC("[设置菜单]", setting.open("schema"))	ocd
