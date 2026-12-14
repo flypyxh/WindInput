@@ -21,6 +21,11 @@ on:
         required: false
         type: string
         default: ""
+      version:
+        description: "直接指定构建版本号(如 1.26.12.136);留空则走 tag / dev 占位逻辑。用于不经 tag 发布正式版本号的 Linux 包"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read            # 默认只读;仅 attach job 提权到 write
@@ -38,13 +43,16 @@ jobs:
       - id: v
         env:
           IN_TAG: ${{ inputs.tag }}
+          IN_VERSION: ${{ inputs.version }}
         run: |
           # 工作流文件取自触发时选的分支，构建脚本却取自 tag 的源码：早于 Linux 接入的 tag 里没有它们，
           # 与其在构建深处报「找不到文件」，不如这里说清楚。
           for f in scripts/linux/build-deb.sh scripts/linux/verify-deb.sh; do
             [ -f "$f" ] || { echo "::error::${IN_TAG:-当前提交} 的源码里没有 $f——该 tag 早于 Linux 接入，不能用本工作流补包。"; exit 1; }
           done
-          if [ -n "$IN_TAG" ]; then
+          if [ -n "$IN_VERSION" ]; then
+            V="$IN_VERSION"                                             # 手动指定正式版本号(不经 tag,不建 Release)
+          elif [ -n "$IN_TAG" ]; then
             V="${IN_TAG#v}"
           else
             V="$(tr -d '[:space:]' < docs/VERSION)-dev.${GITHUB_SHA:0:8}"   # 手动触发:开发占位版本
