@@ -652,6 +652,30 @@ public:
     // ITfEditSession
     STDMETHODIMP DoEditSession(TfEditCookie ec)
     {
+        // 双检 replace=1 这条路径上屏时，编码组合（如 of）可能仍活着：count 是按「已上屏的
+        // 前缀」算的，可此刻光标还在组合区末尾。若不先丢弃组合，下面的 ShiftStart(-count)
+        // 会落在组合区内部，SetText 把替换文本写进组合，表现为带下划线的「o齣」而非真正上屏。
+        // 智能标点 press2 时组合已结束，这里是恒为 no-op。
+        // 口径同 CEndCompositionEditSession：组合 range 清空（丢弃、不上屏）后 EndComposition，
+        // 再取 selection——此时光标已回到已上屏前缀末尾，count 才量到正确的字符。
+        // 必须在此处（持有 ec 的同一把编辑锁内）同步做，不能另发一个 EditSession，否则与下面的
+        // 回删替换之间出现竞态。_pComposition 置空是必须的：调用方 ReplacePrecedingChars 的
+        // ReplaceBackward 分支不会替我们收口，留着已释放的指针会被后续 HasActiveComposition 踩到。
+        if (_pTextService->_pComposition != nullptr)
+        {
+            ITfRange* pCompRange = nullptr;
+            if (SUCCEEDED(_pTextService->_pComposition->GetRange(&pCompRange)))
+            {
+                pCompRange->SetText(ec, 0, L"", 0);
+                pCompRange->Release();
+            }
+            _pTextService->_pComposition->EndComposition(ec);
+            _pTextService->_pComposition->Release();
+            _pTextService->_pComposition = nullptr;
+            _pTextService->_compositionJustStarted = FALSE;
+            WIND_LOG_DEBUG(L"CReplaceBackwardEditSession: dropped active composition before backward replace\n");
+        }
+
         TF_SELECTION sel = {};
         ULONG fetched = 0;
         if (FAILED(_pContext->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &fetched)) ||
