@@ -7,7 +7,7 @@
 //! 高亮项，扩容与末页放宽照常从翻页那条路触发。这里新增的只有两样东西：
 //! - **滚动位置** `State::grid_top`（可见区第一行对应的页）；
 //! - **二维导航**：↑↓ 换行保持列号、←→ 线性移动（越过行尾折到下一行，正是既有的
-//!   `move_up` / `move_down`）、翻页键逐行滚（PageUp/PageDown 可翻一整屏）、Esc 收起。
+//!   `move_up` / `move_down`）、翻页键逐行滚（PageUp/PageDown 可翻一整屏）、Esc 直接清码。
 //!
 //! # 下标
 //!
@@ -323,16 +323,25 @@ impl Coordinator {
     }
 
     /// 逐行翻页键的「跳过带序号的行」：一次下滚到第一行没带序号的行（带号的行数随
-    /// `grid_index_fill` 而定），不足时滚到最后一行；已在最后一行则同 `grid_scroll`（末页放宽）。
+    /// `grid_index_fill` 而定）。
+    ///
+    /// 整次跳过是**原子**的：这 steps 行里只要有一行跳不动（没有下一行 / 没有下一页），
+    /// 整次按键作废、高亮停在按下前的那一行——不半路停到另一条带号行上，也不触发末页放宽
+    /// （那是普通翻页键的出路，「跳过带号行」的语义里没有放宽）。想往回看用前翻页键。
+    /// 逐行走 `grid_move_row` 而不是 `grid_scroll`：后者跳不动时会放宽并重建候选，正好是
+    /// 这里要避免的「末页还能再跳一行」。
     fn grid_scroll_past_numbered(&self, state: &mut State) -> bool {
         let pp = self.page_size(state).max(1);
         let steps = self.grid_index_span(state).div_ceil(pp).max(1);
-        if !self.grid_scroll(state, true) {
-            return false;
-        }
-        for _ in 1..steps {
+        let origin = (state.current_page, state.selected_index, state.grid_top);
+        for _ in 0..steps {
             if !self.grid_move_row(state, true) {
-                break;
+                // `grid_move_row` 失败前只可能清悬停、按需扩容候选，两者都不改高亮位置；
+                // 但前面几步已经移动过，故三个位置字段一律还原。扩容出来的候选留着无妨。
+                state.current_page = origin.0;
+                state.selected_index = origin.1;
+                state.grid_top = origin.2;
+                return false;
             }
         }
         true
@@ -413,12 +422,13 @@ impl Coordinator {
         changed
     }
 
-    /// 展开态专属的按键：←→ 行内移动、Esc 收起。返回 `Some(是否有变化)` 表示键已归网格，
+    /// 展开态专属的按键：Tab 切分类、←→ 行内移动。返回 `Some(是否有变化)` 表示键已归网格，
     /// `None` 表示不是这几个键（或没展开），调用方照常分派。
     ///
     /// 挂在 `apply_session_action` 的最前面：主输入与各 overlay 都先经过它，再落到各自的
-    /// 光标移动臂与 Esc 臂——于是展开态下 ←→ 不再移动编码区光标、Esc 只收起不取消，
-    /// 而且只需接这一处。快捷输入例外：它的光标与 Esc 臂早于该函数，见 `handle_mix_key`。
+    /// 光标移动臂——于是展开态下 ←→ 不再移动编码区光标。Esc 在展开态直接清码，由
+    /// `grid_key_action` 在调用本函数之前处理，不走这里。快捷输入例外：它的光标臂早于
+    /// 该函数，见 `handle_mix_key`。
     pub(crate) fn grid_key(&self, state: &mut State, data: &KeyEventData) -> Option<bool> {
         if !Self::grid_active(state) {
             return None;
@@ -439,8 +449,6 @@ impl Coordinator {
         match data.key_code {
             keymap::VK_LEFT => Some(self.grid_move_linear(state, false)),
             keymap::VK_RIGHT => Some(self.grid_move_linear(state, true)),
-            // Esc 两段式（设计 D4）：先收起、保留组合；收起态再按一次才是取消。
-            keymap::VK_ESCAPE => Some(self.collapse_grid(state)),
             _ => None,
         }
     }

@@ -115,7 +115,7 @@ grid_top: Option<usize>,
 | 1–9 / 0、`;'`、Alt/Ctrl+数字 | 从高亮行行首起按序号选；序号按 `grid_index_fill` 顺延到下面的行（见 §5.3） |
 | 空格 | 上屏高亮项；分步上屏（拼音只吃掉前一段）时余下那段照样展开，整串上屏才结束 |
 | 回车 | 保持现有的 `enter_behavior`（上屏原码 / 清空） |
-| Esc | **先收起，保留组字**；再按一次才是现有的取消（决策 D4） |
+| Esc | **直接清码**，与绑成取消 / 清码键的 Tab 同口径；不设两段式（决策 D4 已改） |
 | 字母、退格、标点等组字键 | 照常处理，候选重建后**保持展开**（本次组合展开过，见 §5.5） |
 | 上屏编码（`CommitCode`） | 照常处理 |
 
@@ -124,9 +124,10 @@ grid_top: Option<usize>,
 - ↑↓ 必须走 `apply_session_action` 这个统一入口（根 `AGENTS.md`「候选导航键」）。展开态下
   `HighlightUp/Down` 的含义改为换行；`flip_when_above` 只在竖排时才翻转方向，对网格没有影响。
 - 展开态下 ←→ 不再移动编码区光标。Home/End 仍然移动光标。
-- ←→ 与 Esc 在 `apply_session_action` 的最前面截下（`candidate_grid::grid_key`）：主输入与
-  各 overlay 都先经过这里，才落到各自的光标移动臂与 Esc 臂，所以只需接这一处。两段式只属
-  于 Esc：用户绑了 `cancel` / `clear` 的其它键（如 Tab 清码）展开态下直接放弃输入。
+- ←→ 在 `apply_session_action` 的最前面截下（`candidate_grid::grid_key`）：主输入与各 overlay
+  都先经过这里，才落到各自的光标移动臂，所以只需接这一处。Esc 在展开态直接清码，由
+  `grid_key_action` 在调用 `grid_key` 之前处理，与用户绑了 `cancel` / `clear` 的其它键
+  （如 Tab 清码）同一口径；收起只由「首行按 ↑」等路径负责。
 
 ### 5.3 序号顺延（维护者 2026-10-19 定）
 
@@ -389,7 +390,7 @@ grid_page_skip_numbered = false # 逐行翻页键一次跳过带序号的行（�
 grid_categories     = ["all", "single", "phrase", "rare"]   # P3；可加 "symbol"
 ```
 
-- Esc 两段式（D4）是固定行为，不设开关。
+- 展开态的 Esc 与绑定的取消 / 清码键同口径：一次按键直接清码，不设「先收起再取消」的两段式。
 - 预置 `data/config.toml` 按惯例列全三个键（`data_config_toml_covers_registry` 守这条）。
 - ⚠️ 新键要同步邻仓 wind-setting 的 capability 快照（`dev.sh sg` 重生成），否则合并后
   `cargo test -p wind-rpc --test wind_setting_assets` 会红。设置页本身在 P4 做。
@@ -414,5 +415,5 @@ P1 结束时就是一个完整可用的卷轴。P2 和 P3 都可以独立发布�
 | D1 | 由什么触发展开？ | **只用翻页键**（就是 #153/#183 要的）。↓ 保持现有的逐个移动高亮，不提供 ↓ 展开的选项 |
 | D2 | 是否默认开启？ | **默认关闭**。反馈主要来自拼音用户，由用户在设置里自己打开 |
 | D3 | 第一次按翻页键时 | **只展开，高亮不动**（威注音的做法），下面几页在视野里直接可见；不然用户会跳过第 2 页；后加了 `grid_expand_advance`（默认开，设置端不提供入口）：开启时展开的同时高亮下移一行，保持列号（搜狗做法）。只作用于用户按键 / 点翻页箭头，`grid_resume` 的自动再展开不下移 |
-| D4 | Esc | **先收起，保留组字**；第二次 Esc 才取消 |
+| D4 | Esc | 原为「先收起，保留组字；第二次 Esc 才取消」，现改为**展开态直接清码**（与绑成取消 / 清码键的 Tab 同口径） |
 | D5 | 分类怎么切换 | Tab / Shift+Tab 加鼠标点击。展开态下 Tab 原本的「移动高亮」已经被方向键覆盖了 |

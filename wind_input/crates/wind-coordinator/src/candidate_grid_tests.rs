@@ -346,9 +346,9 @@ fn page_key_skips_numbered_rows_per_fill() {
     }
 }
 
-/// 不足时滚到最后一行；开关关着仍逐行。
+/// 跳不满整段就整次作废（不半路停到别的带号行）；开关关着仍逐行。
 #[test]
-fn page_key_skip_clamps_at_last_row_and_is_off_by_default() {
+fn page_key_skip_is_atomic_and_is_off_by_default() {
     let mut cfg = wind_config::Config::default();
     cfg.input.default.chinese_mode = true;
     cfg.ui.candidate.grid_expand = true;
@@ -367,10 +367,40 @@ fn page_key_skip_clamps_at_last_row_and_is_off_by_default() {
     c.debug_mark_coords_ready();
     seed(&c, 5 * 4);
     c.handle_key_event(&key(keymap::VK_EQUAL));
-    for _ in 0..3 {
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 2, "一次跳过两行（第 3 行）");
+    for _ in 0..2 {
         c.handle_key_event(&key(keymap::VK_EQUAL));
     }
-    assert_eq!(view(&c).0, 3, "共 4 行，滚到最后一行为止");
+    assert_eq!(view(&c).0, 2, "余下不足两行：整次作废，不半路停到第 4 行");
+}
+
+/// 最后一页还剩带序号的行时，后翻页键完全无作用——高亮停在原行，也不靠末页放宽变出新行；
+/// 要往回看仍可用前翻页键。
+#[test]
+fn page_key_skip_does_nothing_at_last_page_and_prev_still_works() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_index_fill = "rows".into();
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 2); // 两页两行，两行都带序号
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 展开
+    assert_eq!(view(&c).0, 0, "前置：高亮在第一行");
+
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 0, "跳不满两行：整次作废，高亮仍在第一行");
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 0, "再按仍无作用，不触发末页放宽");
+
+    c.handle_key_event(&key(keymap::VK_DOWN));
+    assert_eq!(view(&c).0, 1, "换行键仍可到最后一行");
+    c.handle_key_event(&key(keymap::VK_PRIOR));
+    assert_eq!(view(&c).0, 0, "前翻页键照常往回翻");
 }
 
 /// 只有一页时不展开，也就不下移。
@@ -484,30 +514,24 @@ fn up_on_first_row_collapses() {
     assert_eq!((texts.len(), grid), (PP, None), "收起后回到单行");
 }
 
-/// Esc 两段式（D4）：先收起、保留编码；再按才取消。
+/// 展开态 Esc 直接清码，与绑成取消 / 清码键的 Tab 同口径（不再两段式）。
 #[test]
-fn escape_collapses_first_then_cancels() {
+fn escape_clears_directly_in_grid() {
     let (c, _rx) = coord(true);
     seed(&c, PP * 3);
     c.handle_key_event(&key(keymap::VK_EQUAL));
     c.handle_key_event(&key(keymap::VK_DOWN));
-    assert!(matches!(
-        c.handle_key_event(&key(keymap::VK_ESCAPE)),
-        KeyAction::Consumed
-    ));
-    {
-        let st = c.state.lock().unwrap();
-        assert_eq!(st.grid_top, None);
-        assert_eq!(st.input_buffer, "yi", "收起不动编码");
-        assert_eq!(st.current_page, 1, "收起停在高亮所在的那一页");
-    }
+    assert!(view(&c).2.is_some(), "前置条件：已展开");
     assert!(matches!(
         c.handle_key_event(&key(keymap::VK_ESCAPE)),
         KeyAction::ClearComposition
     ));
+    let st = c.state.lock().unwrap();
+    assert_eq!(st.grid_top, None);
+    assert_eq!(st.input_buffer, "", "清码连编码一并放弃");
 }
 
-/// 绑成取消键 / 清码键的 Tab 在展开态直接放弃输入，不像 Esc 先收起。
+/// 绑成取消键 / 清码键的 Tab 在展开态直接放弃输入，与 Esc 同口径。
 #[test]
 fn bound_cancel_key_clears_directly_in_grid() {
     for verb in ["cancel", "clear"] {
@@ -924,16 +948,16 @@ fn step_commit_keeps_the_grid_expanded() {
     assert_eq!(view(&c).2, Some(0), "继续打字也保持展开");
 }
 
-/// Esc 收起之后，本次组合不再自动展开。
+/// Esc 清码之后，下一次组合从单行开始（本次展开意图已随组合一起作废）。
 #[test]
-fn escape_collapse_stops_re_expanding() {
+fn escape_clear_starts_next_composition_collapsed() {
     let Some((c, _rx)) = typed_expanded("SHI") else {
         return;
     };
     c.handle_key_event(&key(keymap::VK_ESCAPE));
     assert_eq!(view(&c).2, None);
     c.handle_key_event(&key(u32::from(b'J')));
-    assert_eq!(view(&c).2, None, "收起后再打字不再展开");
+    assert_eq!(view(&c).2, None, "清码后再打字不自动展开");
 }
 
 /// 上屏结束组合：下一次组合从单行开始。
@@ -1627,25 +1651,25 @@ fn mix_grid_tabs_filter_and_keep_the_preedit() {
     );
 }
 
-/// Esc 两段式：先收起、保留组合；再按一次退出快捷输入。
+/// 快捷输入展开态的 Esc 也直接清码，连组合一起退出（不走两段式）。
 #[test]
-fn mix_grid_escape_collapses_then_cancels() {
+fn mix_grid_escape_clears_directly() {
     let Some((c, _rx)) = mix_coord(wind_config::LayoutIntent::Horizontal, false) else {
         return;
     };
     mix_type(&c, "SHI");
     c.handle_key_event(&key(keymap::VK_NEXT));
+    assert!(view(&c).2.is_some(), "前置条件：已展开");
     assert!(matches!(
         c.handle_key_event(&key(keymap::VK_ESCAPE)),
-        KeyAction::Consumed
+        KeyAction::ClearComposition
     ));
-    {
-        let st = c.state.lock().unwrap();
-        assert_eq!((st.grid_top, st.active), (None, Some(ModeKind::Mix(0))));
-        assert_eq!(st.preedit, ";shi");
-    }
-    c.handle_key_event(&key(keymap::VK_ESCAPE));
-    assert_eq!(c.state.lock().unwrap().active, None, "第二次 Esc 退出");
+    let st = c.state.lock().unwrap();
+    assert_eq!(
+        (st.grid_top, st.active),
+        (None, None),
+        "展开态与快捷输入组合一并退出"
+    );
 }
 
 /// 续打与分步上屏后保持展开（同临拼）；打进越界字符落自由透镜即收起，退格回文本透镜

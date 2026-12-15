@@ -27,6 +27,14 @@
 
 ---
 
+## 2026-12-15 · 展开候选的 Esc 一键清码；逐行翻页跳过带序号行不再半路停下
+- 合入：待填；范围：展开态（`ui.candidate.grid_expand`），所有方案
+- 变化：①展开态 Esc：前：第一次只收起网格、保留组字，第二次才清码 → 后：一次按键直接清码，与绑成 `cancel` / `clear` 的 Tab 同口径（快捷输入同样一次退出）。②`grid_page_skip_numbered = true` 时末页继续按后翻页键：前：借末页放宽变出新行、高亮挪到下一行 → 后：跳不满整段就整次作废，高亮停在原行，不触发放宽；前翻页键照常可用。
+- 触发条件：①已展开（收起态 Esc 仍是原来的取消）；②需开 `ui.candidate.grid_page_skip_numbered`，且高亮下方不足 `grid_index_span` 行
+- 回退旧行为：无（设计变更）
+- 钉住的测试：`candidate_grid_tests::{escape_clears_directly_in_grid,mix_grid_escape_clears_directly,page_key_skip_is_atomic_and_is_off_by_default,page_key_skip_does_nothing_at_last_page_and_prev_still_works}`
+- 来源：内部反馈
+
 ## 2026-12-05 · 码表新增「空码顶功」，顶码顶出高亮项（0.137）
 - 合入：9648a0dcb；范围：码表方案（含混输里的码表侧）
 - 变化：①`blh` 再打 `a`（`blha` 无候选、`blh` 有「阵」）。前：停在空码 → 后（开 `top_on_empty`）：「阵」上屏，`a` 留下续打；`aa` 这类还能续打成更长码的串不顶。②顶码（满码 +1）顶出的不再固定是第一项：前：方向键停在第二项再续打，仍顶出第一项 → 后：顶出高亮项（没动过高亮时不变）。③顶码/顶功上屏后留下续打的码，候选窗按上屏后的插入点重新定位（前：沿用旧位置，光标移动不足 88px 被容差吞掉）
@@ -121,9 +129,9 @@
 - 来源：GH#406。
 
 ## 2026-12-01 · 绑定的取消键 / 清码键在展开态直接放弃输入（0.135）
-- 变化：候选展开后，用户绑到 `cancel` / `clear` 的键（如 Tab 清码）：前：先收起展开、再按一次才清码，与 Esc 一样两段 → 后：一键直接放弃输入。Esc 仍是两段式（先收起、再取消）。
+- 变化：候选展开后，用户绑到 `cancel` / `clear` 的键（如 Tab 清码）：前：先收起展开、再按一次才清码，与 Esc 一样两段 → 后：一键直接放弃输入。（2026-12-15 起 Esc 也改成一键清码，见上方条目。）
 - 触发条件：`ui.candidate.grid_expand` 开启且已展开；键绑在会话动作 `cancel` / `clear` 上。
-- 回退旧行为：无。想要两段式用 Esc。
+- 回退旧行为：无。当时想两段式可用 Esc；该退路已于 2026-12-15 取消。
 - 钉住的测试：`wind-coordinator/src/candidate_grid_tests.rs::bound_cancel_key_clears_directly_in_grid`。
 - 来源：AtomGit#5。
 

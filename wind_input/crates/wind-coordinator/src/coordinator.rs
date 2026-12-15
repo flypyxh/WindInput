@@ -582,7 +582,7 @@ pub(crate) struct State {
     /// 设计见 `docs/design/candidate-grid-expand.md`。在 [`Coordinator::reset_candidate_view`]
     /// 清零；本次组合展开过的话，装填后由 [`Self::grid_keep`] 展开回来。
     pub(crate) grid_top: Option<usize>,
-    /// 本次组合展开过：候选重新装填后自动再展开，直到 Esc 收起或组合结束。
+    /// 本次组合展开过：候选重新装填后自动再展开，直到 Esc 清码或组合结束。
     /// 组合结束出口太多，改在 `handle_key_event` 开头无候选时清掉。
     pub(crate) grid_keep: bool,
     /// 注释态的「仅本次候选窗」翻转：与持久态（`ui.comment.state`）异或得当前态。候选窗关闭或被新组合替换
@@ -5457,6 +5457,15 @@ impl Coordinator {
         state: &mut State,
         data: &KeyEventData,
     ) -> Option<KeyAction> {
+        // 展开态的 Esc 直接清码，不再「先收起、再取消」两段式：与绑成取消 / 清码键的 Tab
+        // 同一口径（见本文件 `apply_session_action` 的 `Cancel` 臂）。必须早于 `grid_key`
+        // 与主输入 / mix 各自的 Esc 臂——两条路都在那些臂之前调到这里。
+        if Self::grid_active(state)
+            && data.key_code == keymap::VK_ESCAPE
+            && data.modifiers & (MOD_SHIFT | MOD_SHORTCUT) == 0
+        {
+            return Some(self.cancel_session(state));
+        }
         let changed = self.grid_key(state, data)?;
         if changed && let Some(act) = self.after_nav_changed(state) {
             return Some(act);
@@ -5615,8 +5624,8 @@ impl Coordinator {
                 if !Self::has_input_session(state) {
                     return None;
                 }
-                // 绑定的取消键（Tab = "cancel" / "clear" 等）展开态下也直接放弃输入，
-                // 不像 Esc 先收起：两段式只属于 Esc（见 `grid_key`），清码键各司其职。
+                // 绑定的取消键（Tab = "cancel" / "clear" 等）展开态下直接放弃输入，
+                // 与展开态 Esc 同一口径（见 `grid_key_action`），一次按键即清码。
                 return Some(self.cancel_session(state));
             }
             // 选词 / 以词定字刻意不在这里执行，返回 None 让键落到各自的既有消费点
