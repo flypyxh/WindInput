@@ -2134,16 +2134,16 @@ impl MessageHandler for Coordinator {
                 match self.update_candidates(&mut state) {
                     InputOutcome::AutoCommit(text) => {
                         // 记账码取首候选（按来源分流，见 `freq_code`），与上一处 AutoCommit 同口径。
-                        let (source, code, freq_text) = state
+                        let (source, code, freq_text, replace_backward) = state
                             .candidates
                             .first()
                             .map(|c| {
                                 let code = self.freq_code(&state.input_buffer, c);
-                                (c.source, code, c.freq_text().to_string())
+                                (c.source, code, c.freq_text().to_string(), c.replace_backward)
                             })
                             .unwrap_or_else(|| {
                                 let buf = state.input_buffer.clone();
-                                (CandidateSource::default(), buf, text.clone())
+                                (CandidateSource::default(), buf, text.clone(), 0)
                             });
                         // `6a-draft`：满码自动上屏 / 空码顶出同样算「用过」→ 草稿转正。
                         // 与 `coordinator.rs` 那处 AutoCommit 同口径，判据见 `commit_top_text`。
@@ -2151,7 +2151,12 @@ impl MessageHandler for Coordinator {
                         let out = self
                             .commit_candidate(&mut state, &text, &freq_text, None, source, &code);
                         // 满码自动上屏同样要接联想，出口与手动选词一致。
-                        return self.auto_commit_then_assoc(&mut state, out, &text);
+                        return self.auto_commit_then_assoc(
+                            &mut state,
+                            out,
+                            &text,
+                            replace_backward,
+                        );
                     }
                     // 含副作用命令自动命中：与空格选中命令同路（清组合 + 异步执行）。
                     InputOutcome::AutoCommand(cand) => {

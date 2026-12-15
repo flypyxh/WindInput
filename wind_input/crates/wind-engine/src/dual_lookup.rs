@@ -50,6 +50,12 @@ impl DualTable {
     ///
     /// 分多次上屏的前缀（「小」「胖」两次）按旧→新拼回「小胖」，与一次上屏同键。
     pub fn hit(&self, history: &[String], code: &str) -> Option<&DualRule> {
+        self.hit_with_depth(history, code).map(|(_, r)| r)
+    }
+
+    /// 同 [`Self::hit`]，额外返回命中的历史条数（最新前 `depth` 条拼成前缀）。
+    /// `replace=1` 上屏时据此回删这段前缀。
+    pub fn hit_with_depth(&self, history: &[String], code: &str) -> Option<(usize, &DualRule)> {
         let max = self.history_depth.min(history.len());
         for depth in (1..=max).rev() {
             let mut prefix = String::new();
@@ -57,7 +63,7 @@ impl DualTable {
                 prefix.push_str(part);
             }
             if let Some(rule) = self.rules.get(&(prefix, code.to_string())) {
-                return Some(rule);
+                return Some((depth, rule));
             }
         }
         None
@@ -105,12 +111,14 @@ pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), 
             .parse::<usize>()
             .unwrap_or(default_pos);
         let replace = parts[parts.len() - 1].trim() == "1";
-        let suffix_pattern = parts[parts.len() - 4].trim();
+        // 前缀 / 后缀不 trim：半角空格可以是有效前缀（如 ` #　#ohhs#1#1` 用空格换全角空格），
+        // trim 会把它裁成空串导致永不命中。只有末三段（编码 / 位 / 替换）才 trim。
+        let suffix_pattern = parts[parts.len() - 4];
         let prefix_patterns = &parts[..parts.len() - 4];
         let suffixes = expand_pattern(suffix_pattern);
         let mut prefixes: Vec<String> = Vec::new();
         for pattern in prefix_patterns {
-            prefixes.extend(expand_pattern(pattern.trim()));
+            prefixes.extend(expand_pattern(pattern));
         }
         // 多前缀简写展开成多条独立规则；可选块允许空前缀（等价于无条件命中）。
         for prefix in &prefixes {
@@ -307,6 +315,38 @@ mod tests {
             && r.suffix == "问题"
             && r.pos == 2
             && r.replace));
+    }
+
+    #[test]
+    fn parse_space_prefix_is_preserved() {
+        // 半角空格前缀（行首空格）不能被 trim 掉；全角空格后缀照常保留。
+        let text = "---\n...\n #　#ohhs#1#1\n出#齣#of#1#1\n";
+        let rules = parse_table(text, 1);
+        assert!(rules.iter().any(|((p, c), r)| p == " "
+            && c == "ohhs"
+            && r.suffix == "　"
+            && r.replace));
+        assert!(rules.iter().any(|((p, c), r)| p == "出" && c == "of" && r.suffix == "齣"));
+    }
+
+    #[test]
+    fn hit_with_depth_returns_prefix_length() {
+        let mut rules = HashMap::new();
+        rules.insert(
+            ("出".to_string(), "of".to_string()),
+            DualRule {
+                suffix: "齣".into(),
+                pos: 1,
+                replace: true,
+                assoc: false,
+            },
+        );
+        let table = DualTable::new(rules, 3);
+        let (depth, rule) = table
+            .hit_with_depth(&["出".to_string()], "of")
+            .expect("应命中");
+        assert_eq!(depth, 1);
+        assert!(rule.replace);
     }
 
     #[test]

@@ -6178,9 +6178,20 @@ impl EngineManager {
         history: &[String],
         code: &str,
     ) -> Option<DualRule> {
+        self.dual_lookup_hit_with_depth(schema_id, history, code)
+            .map(|(rule, _)| rule)
+    }
+
+    /// 同 [`Self::dual_lookup_hit`]，额外返回命中的历史条数，供 `replace=1` 回删前缀。
+    pub fn dual_lookup_hit_with_depth(
+        &self,
+        schema_id: &str,
+        history: &[String],
+        code: &str,
+    ) -> Option<(DualRule, usize)> {
         self.dual_lookup_table(schema_id)?
-            .hit(history, code)
-            .cloned()
+            .hit_with_depth(history, code)
+            .map(|(depth, rule)| (rule.clone(), depth))
     }
 
     /// 清 `schema_def_cache` 并推进失效代次（持锁完成）。

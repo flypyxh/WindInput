@@ -135,7 +135,7 @@ fn assoc_placeholder_follows_the_focused_apps_rule() {
     c.test_focus_zwsp_app(42, "msedge.exe");
     let act = {
         let mut st = c.state.lock().unwrap();
-        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好")
+        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0)
     };
     assert!(c.state.lock().unwrap().assoc_active(), "前提：进了联想态");
     assert_eq!(
@@ -152,7 +152,7 @@ fn assoc_placeholder_follows_the_focused_apps_rule() {
     c.refresh_active_compat_lookups();
     let act = {
         let mut st = c.state.lock().unwrap();
-        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好")
+        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0)
     };
     assert_eq!(placeholder_of(act), " ", "未配规则的应用保持空格");
 }
@@ -206,7 +206,7 @@ fn non_input_commits_exit_bare_assoc() {
         c.refresh_active_compat_lookups();
         {
             let mut st = c.state.lock().unwrap();
-            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好");
+            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0);
             assert!(st.assoc_active(), "前提：进了联想态");
         }
         let st = c.state.lock().unwrap();
@@ -238,7 +238,7 @@ fn bare_assoc_exits_when_user_moves_the_caret() {
         c.refresh_active_compat_lookups();
         {
             let mut st = c.state.lock().unwrap();
-            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好");
+            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0);
             assert!(st.assoc_active(), "前提：进了联想态");
         }
         // 刚自提交：回声，联想不动。
@@ -278,7 +278,7 @@ fn bare_assoc_released_by_passthrough_realigns_the_session_cache() {
     c.refresh_active_compat_lookups();
     {
         let mut st = c.state.lock().unwrap();
-        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好");
+        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0);
         assert!(st.assoc_active(), "前提：进了联想态");
     }
     c.last_pushed_hotkey_session.store(true, Ordering::Relaxed); // 进联想时已推过 TRUE
@@ -325,7 +325,7 @@ fn assoc_none_mounts_no_placeholder_but_keeps_the_session_flag() {
     assert!(!c.hotkey_session_now(), "前提：尚未进联想");
     let act = {
         let mut st = c.state.lock().unwrap();
-        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好")
+        c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0)
     };
     assert!(c.state.lock().unwrap().assoc_active(), "前提：进了联想态");
     match act {
@@ -383,7 +383,7 @@ fn bare_assoc_ignores_far_caret_reports_for_anchoring() {
         c.refresh_active_compat_lookups();
         {
             let mut st = c.state.lock().unwrap();
-            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好");
+            c.auto_commit_then_assoc(&mut st, "你好".into(), "你好", 0);
             assert!(st.assoc_active(), "前提：进了联想态");
         }
         c.caret_cache_is_idle_report.store(false, Ordering::Relaxed);

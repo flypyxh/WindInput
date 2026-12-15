@@ -420,6 +420,12 @@ pub struct Candidate {
     /// 只由 `handle_assoc::commit_assoc_at` 消费。
     #[serde(skip)]
     pub commit_override: Option<String>,
+    /// 上屏时先回删光标前多少个 UTF-16 单元再插入本候选（0 = 不回删）。
+    ///
+    /// 双检 `replace=1` 专用：命中后要替换掉已经上屏的前缀（如「出」→「齣」、空格→全角空格），
+    /// 走与智能标点相同的 `ReplaceBackward` 通道。字段只是事实，上屏决策在协调器。
+    #[serde(skip)]
+    pub replace_backward: u32,
     pub source: CandidateSource,
     pub phrase_template: String,
     pub is_group: bool,
@@ -500,6 +506,7 @@ impl Default for Candidate {
             boundary: 0,
             s2t_override: None,
             commit_override: None,
+            replace_backward: 0,
             source: CandidateSource::None,
             phrase_template: String::new(),
             is_group: false,

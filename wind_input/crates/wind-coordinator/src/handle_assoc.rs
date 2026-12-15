@@ -940,6 +940,7 @@ impl Coordinator {
         state: &mut State,
         out: String,
         assoc_ctx: &str,
+        replace_backward: u32,
     ) -> KeyAction {
         if state.active.is_none()
             && state.committed_text.is_empty()
@@ -951,7 +952,7 @@ impl Coordinator {
             return self.commit_then_new_composition(out, self.assoc_composition().to_string());
         }
         self.notify_ui_hide();
-        Self::commit_action(out, true)
+        Self::commit_action_with_replace(out, true, replace_backward)
     }
 
     /// 上屏一条联想候选之后，还要不要再联想一轮。

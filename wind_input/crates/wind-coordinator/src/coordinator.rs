@@ -6203,16 +6203,16 @@ impl Coordinator {
             InputOutcome::AutoCommit(text) => {
                 // 自动上屏文本、记账码（按来源分流，见 `freq_code`）、记账文本（`freq_text`，模板词是
                 // 源文本）都取首候选，与 handle_candidate.rs 构造 AutoCommit 时同源；无候选时退回缓冲。
-                let (source, code, freq_text) = state
+                let (source, code, freq_text, replace_backward) = state
                     .candidates
                     .first()
                     .map(|c| {
                         let code = self.freq_code(&state.input_buffer, c);
-                        (c.source, code, c.freq_text().to_string())
+                        (c.source, code, c.freq_text().to_string(), c.replace_backward)
                     })
                     .unwrap_or_else(|| {
                         let buf = state.input_buffer.clone();
-                        (CandidateSource::default(), buf, text.clone())
+                        (CandidateSource::default(), buf, text.clone(), 0)
                     });
                 // 满码自动上屏 / 空码顶出也是词落了屏，草稿候选同样算用过（判据同 `commit_top_text`：
                 // 开着 `auto_commit_at_full` 时候选栏根本没机会让人按选择键）。
@@ -6224,7 +6224,7 @@ impl Coordinator {
                 let out =
                     self.commit_candidate(state, &text, &freq_text, over.as_deref(), source, &code);
                 // 满码自动上屏同样要接联想，出口与手动选词一致。
-                return self.auto_commit_then_assoc(state, out, &text);
+                return self.auto_commit_then_assoc(state, out, &text, replace_backward);
             }
             // 含副作用命令自动命中：与空格选中命令同路（清组合 + 异步执行）。
             InputOutcome::AutoCommand(cand) => {

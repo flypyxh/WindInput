@@ -1966,10 +1966,23 @@ impl Coordinator {
         {
             let history = self.recent_commits_snapshot();
             let schema_id = self.engine_mgr.active_schema_id();
-            if let Some(rule) =
-                self.engine_mgr
-                    .dual_lookup_hit(&schema_id, &history, &state.input_buffer)
-            {
+            if let Some((rule, depth)) = self.engine_mgr.dual_lookup_hit_with_depth(
+                &schema_id,
+                &history,
+                &state.input_buffer,
+            ) {
+                // replace=1：回删屏幕上刚上屏的前缀。长度取「实际上屏形态」（简繁转换后），
+                // 且按 UTF-16 单元计（ReplaceBackward.count 的量纲）。
+                let replace_backward = if rule.replace {
+                    let shown = self.recent_shown_snapshot();
+                    shown
+                        .iter()
+                        .take(depth)
+                        .map(|s| s.encode_utf16().count() as u32)
+                        .sum()
+                } else {
+                    0
+                };
                 candidates = vec![Candidate {
                     text: rule.suffix.clone(),
                     // 满码唯一上屏要求 `c.code == input`（见 decide_auto_commit），且来源为
@@ -1979,6 +1992,7 @@ impl Coordinator {
                     // 规则候选不参与词频学习（与短语 / 联想同口径）。
                     is_phrase: true,
                     id: format!("dual:{}", state.input_buffer),
+                    replace_backward,
                     ..Default::default()
                 }];
             }
@@ -3895,7 +3909,8 @@ impl Coordinator {
                 return self.commit_then_new_composition(out, self.assoc_composition().to_string());
             }
             self.notify_ui_hide();
-            Self::commit_action(out, true)
+            // 双检 replace=1：先回删已上屏的前缀再插入（见 Candidate::replace_backward）。
+            Self::commit_action_with_replace(out, true, cand.replace_backward)
         }
     }
 
@@ -5492,6 +5507,23 @@ impl Coordinator {
             mode_changed: false,
             chinese_mode,
             has_new_composition: false,
+        }
+    }
+
+    /// 同 [`Self::commit_action`]，`replace_backward > 0` 时改走 [`KeyAction::ReplaceBackward`]：
+    /// 先回删光标前 N 个 UTF-16 单元，再插入 `text`（双检 `replace=1` 替换已上屏前缀）。
+    pub(crate) fn commit_action_with_replace(
+        text: String,
+        chinese_mode: bool,
+        replace_backward: u32,
+    ) -> KeyAction {
+        if replace_backward > 0 {
+            KeyAction::ReplaceBackward {
+                count: replace_backward,
+                text,
+            }
+        } else {
+            Self::commit_action(text, chinese_mode)
         }
     }
 }
