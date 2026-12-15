@@ -131,7 +131,7 @@ pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), 
 fn body_after_header(content: &str) -> &str {
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {
-        let bare = line.trim_end_matches(|c| c == '\n' || c == '\r');
+        let bare = line.trim_end_matches(['\n', '\r']);
         if bare == "..." {
             return &content[offset + line.len()..];
         }
