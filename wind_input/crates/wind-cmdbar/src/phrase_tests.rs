@@ -323,3 +323,40 @@ fn on_error_stop_halts_remaining_actions() {
     assert!(failed);
     assert!(done.is_empty(), "Stop 应在首个错误处停住，后续动作不得执行");
 }
+
+#[test]
+fn parse_recode_command_reads_code_and_auto() {
+    // 缺省 = 走正常上屏判定（简码待选 / 满码唯一自动上屏）。
+    assert_eq!(
+        parse_recode_command(r#"$CC("转符号", ime.rs("ofbd"))"#),
+        Some(("ofbd".into(), None))
+    );
+    // 具名 auto=N 指定上屏第 N 候选。
+    assert_eq!(
+        parse_recode_command(r#"$CC("转符号", ime.rs("ofbd", auto=2))"#),
+        Some(("ofbd".into(), Some(2)))
+    );
+    // 历史裸写法 auto_commit 视为缺省。
+    assert_eq!(
+        parse_recode_command(r#"$CC("转符号", ime.rs("ofbd", auto_commit))"#),
+        Some(("ofbd".into(), None))
+    );
+    // auto=1 = 强制首选。
+    assert_eq!(
+        parse_recode_command(r#"$CC("x", ime.rs("bd", auto=1))"#),
+        Some(("bd".into(), Some(1)))
+    );
+}
+
+#[test]
+fn parse_recode_command_rejects_non_recode() {
+    for src in [
+        r#"$CC("x", type("y"))"#,
+        r#"$CC("x", ime.toggle("s2t"))"#,
+        r#"$CC("x", ime.rs(clip()))"#,          // 插值/非字面量 code 不认
+        r#"$CC("x", ime.rs("a"), ime.rs("b"))"#, // 多动作不认
+        r#"$CC("x", ime.rs(""))"#,              // 空 code 不认
+    ] {
+        assert_eq!(parse_recode_command(src), None, "不该识别: {src}");
+    }
+}

@@ -17,6 +17,7 @@ use wind_ipc::protocol::{MOD_SHIFT, MOD_SHORTCUT};
 use wind_keys::keymap;
 use wind_store::freq::FreqRecord;
 use wind_ui_types::CandidateOp;
+use wind_cmdbar::parse_recode_command;
 
 /// 候选刷新各段超过它才记日志（偶发慢键排查用，平时不进日志）。
 const SLOW_STAGE: std::time::Duration = std::time::Duration::from_millis(15);
@@ -4230,7 +4231,93 @@ impl Coordinator {
     ///
     /// 含副作用命令必须异步：控制器会回调 handle_menu_command 等自锁方法，而此刻本线程仍持
     /// state 锁（非可重入），同线程重入即死锁。
+    /// 转码直通的同步执行体（按键线程、持 state 锁）。
+    ///
+    /// 把输入缓冲改写成 `code`、重出候选，再按 `auto` 分流：
+    /// - `auto = Some(n)`（1 起）：取重出候选的第 n 条上屏，越界降级首选；
+    /// - `auto = None`（缺省 / `auto_commit`）：按正常上屏判定——满码唯一则自动上屏，
+    ///   简码 / 重码留候选待选（组合区显示新编码）。
+    ///
+    /// 走同步路径是刻意的：待选要重开宿主 composition，异步命令线程没有干净的落点
+    /// （见 `spawn_command`）。`cmd_recode_async` 只是 overlay 未被拦截时的兜底。
+    fn commit_recode_command(
+        &self,
+        state: &mut State,
+        code: &str,
+        auto: Option<usize>,
+    ) -> KeyAction {
+        if code.is_empty() {
+            return KeyAction::ClearComposition;
+        }
+        // 新组合不继承注释翻转 / 页码 / 高亮。
+        state.clear_comment_flips();
+        self.reset_candidate_view(state);
+        state.input_buffer = code.to_string();
+        // 与顶码回灌同口径：保留 cased 尾部投影（新编码恒小写，通常为空）。
+        preedit_cursor::keep_cased_tail(&state.input_buffer, &mut state.input_buffer_cased);
+        state.input_cursor_pos = code.len();
+        state.direct_aux_prev = None;
+        let _ = self.update_candidates(state);
+
+        // 指定候选位：取第 n 条可见候选上屏（跳过被 scope 过滤的），越界降级到第一条。
+        if let Some(n) = auto {
+            let idx = state
+                .candidates
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.is_scope_filtered)
+                .nth(n.saturating_sub(1))
+                .map(|(i, _)| i)
+                // 越界降级首选（同样跳过被过滤的）。
+                .or_else(|| {
+                    state
+                        .candidates
+                        .iter()
+                        .position(|c| !c.is_scope_filtered)
+                });
+            if let Some(idx) = idx {
+                let cand = state.candidates[idx].clone();
+                return self.commit_selected(state, &cand, idx as i32);
+            }
+            // 有编码但零候选（空码）：留空组合由宿主处理，不硬上屏。
+            self.notify_ui_update(state);
+            return KeyAction::UpdateComposition {
+                caret_pos: self.composition_caret(state),
+                text: state.preedit.clone(),
+            };
+        }
+
+        // 缺省：满码唯一自动上屏（与输入码满码同一判据），否则留候选待选。
+        let auto_text = self
+            .engine_mgr
+            .recheck_auto_commit(code, &state.candidates)
+            .filter(|_| !state.candidates.is_empty());
+        if let Some(text) = auto_text
+            && let Some(idx) = state
+                .candidates
+                .iter()
+                .position(|c| c.text == text && !c.is_scope_filtered)
+        {
+            let cand = state.candidates[idx].clone();
+            return self.commit_selected(state, &cand, idx as i32);
+        }
+        // 待选：重开组合显示新编码 + 候选窗。
+        self.reset_first_show();
+        self.notify_ui_update(state);
+        KeyAction::UpdateComposition {
+            caret_pos: self.composition_caret(state),
+            text: state.preedit.clone(),
+        }
+    }
+
     pub(crate) fn commit_command(&self, state: &mut State, cand: &Candidate) -> KeyAction {
+        // 转码直通 `ime.rs(code, auto=N)`：按键线程同步改写输入缓冲、重出候选。
+        // 简码/重码留候选待选，满码唯一或显式 auto=N 上屏——走同步路径才能在宿主里重开组合。
+        if cand.is_command
+            && let Some((code, auto)) = parse_recode_command(&cand.phrase_template)
+        {
+            return self.commit_recode_command(state, &code, auto);
+        }
         // 前缀列举选中的命令携完整码 group_code，用它作执行输入上下文；精确码命令用当前缓冲。
         let input = if cand.group_code.is_empty() {
             state.input_buffer.clone()
@@ -4626,6 +4713,35 @@ impl Coordinator {
     /// 把命令产生的文本经 push 管道提交给活动客户端（命令在独立线程执行，走 push 而非 KeyAction）。
     pub(crate) fn push_commit_text(&self, text: &str) {
         self.push_commit_text_as(text, "command");
+    }
+
+    /// 转码直通的异步兜底（overlay 命令未被 `commit_command` 拦截时，经 `ImeController::recode`）。
+    /// 命令在独立线程、会话已清，无法重开组合待选，故只做「取候选上屏」：
+    /// `auto=N` 取第 N 候选（越界降级首选）；`auto=0` 仅满码唯一时上屏，否则不动。
+    pub(crate) fn cmd_recode_async(&self, code: &str, auto: usize) {
+        if code.is_empty() {
+            return;
+        }
+        let limit = auto.max(1) + 8;
+        let result = self.engine_mgr.convert(code, limit);
+        let candidates: Vec<&Candidate> = result
+            .candidates
+            .iter()
+            .filter(|c| !c.is_scope_filtered)
+            .collect();
+        let text = if auto >= 1 {
+            candidates
+                .get(auto - 1)
+                .or_else(|| candidates.first())
+                .map(|c| c.text.clone())
+        } else if result.should_commit && !candidates.is_empty() {
+            candidates.first().map(|c| c.text.clone())
+        } else {
+            None
+        };
+        if let Some(text) = text {
+            self.push_commit_text_from(crate::session_exit::ActionOrigin::Command, &text);
+        }
     }
 
     /// 同 [`Self::push_commit_text`]，另指定给扩展事件的 `source`。
@@ -5353,6 +5469,20 @@ impl Coordinator {
                     gc
                 }
             });
+        // 转码直通命令：与键盘路径同走同步 recode（待选要重开组合），鼠标没有 KeyAction 载体，
+        // 按主输入路鼠标分支的惯例自己 push act。放在普通命令异步分支之前。
+        let recode = if state.candidates[idx].is_command {
+            parse_recode_command(&state.candidates[idx].phrase_template)
+        } else {
+            None
+        };
+        if let Some((code, auto)) = recode {
+            let chinese_mode = state.chinese_mode;
+            let act = self.commit_recode_command(&mut state, &code, auto);
+            let act = self.finish_session_action(state, origin, act);
+            self.push_no_key_ctx_action(&act, chinese_mode, true);
+            return Some(act);
+        }
         // $CC 命令候选：执行动作而非上屏 display 标签（释放锁后异步执行，避免重入死锁）。
         if state.candidates[idx].is_command && !cmd_commits_text {
             let src = state.candidates[idx].phrase_template.clone();

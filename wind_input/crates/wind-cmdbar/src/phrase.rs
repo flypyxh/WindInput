@@ -131,6 +131,74 @@ pub fn plain_type_text(src: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
+/// 源是不是「转码直通」命令：`$CC("标签", ime.rs("新编码", auto=N))`。
+///
+/// 把动作链里的 `ime.rs(code, auto=N)` 拆出 `(新编码, 候选位)`：
+/// - `code` 必须是不含插值的字符串字面量（转码目标在解析期就定死）；
+/// - `auto` 是具名整数参数，1 起；省略 / 非法 / <1 一律按「走正常上屏判定」处理（`None`）。
+///
+/// 给协调器在**按键线程**识别转码候选用：它要同步改写输入缓冲、重出候选（简码待选），
+/// 不能在命令的异步线程里重建 composition。其余形状（多动作、含插值、非 ime.rs）返回 `None`。
+/// 兼容历史写法 `ime.rs("code", auto_commit)`：裸标识符 `auto_commit` 视为 `auto` 缺省。
+pub fn parse_recode_command(src: &str) -> Option<(String, Option<usize>)> {
+    let Ok(Phrase::Command(cmd)) = parse(src) else {
+        return None;
+    };
+    // 支持恰一个 ime.rs 动作；带头部 modifiers（如 prefix）的命令体仍只看动作链。
+    let [act] = &cmd.actions[..] else {
+        return None;
+    };
+    let Expr::Call { name, args, named } = act else {
+        return None;
+    };
+    if name != "ime.rs" {
+        return None;
+    }
+    let Some(Expr::StringLit(parts)) = args.first() else {
+        return None;
+    };
+    let mut code = String::new();
+    for part in parts {
+        match part {
+            StringPart::Text(t) => code.push_str(t),
+            StringPart::Interp(_) => return None,
+        }
+    }
+    if code.is_empty() {
+        return None;
+    }
+    // 第二位置参数兼容裸 `auto_commit`（视为走正常判定），或字符串数字（视为 auto）；
+    // 具名 `auto=N` 为准。二者都给时以具名为准。
+    let mut pos = match args.get(1) {
+        Some(Expr::Ident(s)) if s.as_str() == "auto_commit" => None,
+        Some(Expr::Number { value, .. }) if *value >= 1.0 => Some(*value as usize),
+        Some(Expr::StringLit(parts)) => literal_int(parts),
+        _ => None,
+    };
+    for (k, v) in named {
+        if k.as_str() == "auto" {
+            pos = match v {
+                Expr::Number { value, .. } if *value >= 1.0 => Some(*value as usize),
+                Expr::StringLit(parts) => literal_int(parts),
+                _ => None,
+            };
+        }
+    }
+    Some((code, pos))
+}
+
+/// 纯文本字符串字面量当整数解析（1 起）；<1 / 非数字 → None。
+fn literal_int(parts: &[StringPart]) -> Option<usize> {
+    let mut s = String::new();
+    for part in parts {
+        match part {
+            StringPart::Text(t) => s.push_str(t),
+            StringPart::Interp(_) => return None,
+        }
+    }
+    s.trim().parse::<usize>().ok().filter(|n| *n >= 1)
+}
+
 #[cfg(test)]
 #[path = "phrase_tests.rs"]
 mod tests;

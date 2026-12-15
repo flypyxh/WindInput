@@ -400,6 +400,12 @@ impl ImeController for CoordIme {
         }
         Ok(())
     }
+    fn recode(&self, code: &str, auto: usize) -> anyhow::Result<()> {
+        if let Some(c) = self.0.upgrade() {
+            c.cmd_recode_async(code, auto);
+        }
+        Ok(())
+    }
 }
 
 /// 词库控制器：dict.add 接通用户词层。

@@ -186,6 +186,13 @@ pub trait ImeController: Send + Sync {
     fn undo_commit(&self) -> anyhow::Result<()> {
         anyhow::bail!("undo_commit: 宿主未支持")
     }
+    /// 转码直通兜底（`ime.rs(code, auto=N)`）：把编码改写成 `code` 并重出候选。
+    /// `auto=0` = 走正常上屏判定（简码待选 / 满码唯一自动上屏），`auto=N` = 强制上屏第 N 候选。
+    /// 主路径由宿主在按键线程同步拦截处理；这里是被异步命令执行命中时的兜底。默认未支持。
+    fn recode(&self, code: &str, auto: usize) -> anyhow::Result<()> {
+        let _ = (code, auto);
+        anyhow::bail!("recode: 宿主未支持")
+    }
     /// 上屏配对文本并激活配对状态（`ime.pair`）：插入 `left + right`、光标落在两段之间，
     /// 同时把这一层压入配对栈，使跳出键（Tab/Enter）能越过 `right`。
     ///

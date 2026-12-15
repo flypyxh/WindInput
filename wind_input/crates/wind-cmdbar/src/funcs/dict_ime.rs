@@ -19,6 +19,8 @@ pub fn specs() -> Vec<FuncSpec> {
         "ime.theme"       : Ime     (1, 1) effect => fn_ime_theme,   "切换主题并持久化 (= config.set ui.theme.name)", "ime.theme(\"msime\")";
         "ime.theme_cycle" : Ime     (0, 1) effect => fn_theme_cycle, "循环切换主题并持久化; dir 可选 next(默认)/prev", "ime.theme_cycle()";
         "ime.undo_commit" : Ime     (0, 0) effect => fn_undo_commit,"撤销最近一次上屏 (删刚上屏的字符数; 焦点变化或又输入其它内容后退化删 1 个)", "ime.undo_commit()";
+        "ime.rs"          : Ime     (1, 2) effect => fn_ime_rs,     "转码直通: 把当前输入改写成新编码并重出候选 (简码待选/满码唯一自动上屏); auto=N 强制上屏第 N 候选 (1 起)", "ime.rs(\"ofbd\", auto=2)"
+            named(fn_ime_rs_named, "auto" = "强制上屏第 N 个候选 (1 起); 省略则按正常上屏判定: 满码唯一自动上屏、重码待选");
         "ime.reload"      : Ime     (0, 0) effect => fn_ime_reload,"重新读取用户配置并应用 (等同设置端保存后的热重载; 手改 config.toml 后用)", "ime.reload()";
         "sync.now"        : Ime     (0, 0) effect => fn_sync_now,   "立即同步数据（需已启用数据同步）", "sync.now()";
         "ime.pair"        : Ime     (2, 2) effect => fn_ime_pair,   "上屏配对文本并激活配对状态, 光标落两段之间, 可用跳出键 (Tab/Enter) 越过右段", "ime.pair(\"《\", \"》\")"
@@ -231,6 +233,35 @@ fn fn_undo_commit(ctx: &dyn EvalContext, _args: &[String]) -> Result<String> {
     let ime = ime(ctx, "ime.undo_commit")?;
     ime.undo_commit()
         .map_err(|e| runtime_err("ime.undo_commit", e))?;
+    Ok(String::new())
+}
+
+/// 转码直通兜底路径（主路径由协调器在按键线程同步拦截，见 `commit_command`）。
+/// 走到这里说明是纯异步命令执行（如 overlay 特殊分支未被拦截），仍尽力经服务回调完成。
+fn fn_ime_rs(ctx: &dyn EvalContext, args: &[String]) -> Result<String> {
+    fn_ime_rs_named(ctx, args, &[])
+}
+
+fn fn_ime_rs_named(
+    ctx: &dyn EvalContext,
+    args: &[String],
+    named: &[(String, String)],
+) -> Result<String> {
+    let code = &args[0];
+    // auto=N 指定候选位；裸 `auto_commit` 或缺省视为 0（走正常上屏判定）。
+    let mut pos = match args.get(1).map(String::as_str) {
+        Some("auto_commit") => 0,
+        Some(s) => s.trim().parse::<usize>().unwrap_or(0),
+        None => 0,
+    };
+    for (k, v) in named {
+        if k.as_str() == "auto" {
+            pos = v.trim().parse::<usize>().unwrap_or(0);
+        }
+    }
+    let ime = ime(ctx, "ime.rs")?;
+    ime.recode(code, pos)
+        .map_err(|e| runtime_err("ime.rs", e))?;
     Ok(String::new())
 }
 
