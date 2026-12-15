@@ -144,15 +144,19 @@ fn body_after_header(content: &str) -> &str {
 #[derive(Debug, Clone)]
 enum Part {
     Lit(String),
-    Group {
-        options: Vec<Vec<Part>>,
-        optional: bool,
-    },
+    Group(Vec<Vec<Part>>),
 }
 
 /// 展开一段文本里的方括号简写，返回所有可能的字符串（含空串）。
+///
+/// 末尾的 `_` 是必选标记（小胖语法「这几个必须取其一」），本身不进文本：
+/// `[千|百|万]分_` 只产「千分/百分/万分」，不产「分_」也不产空前缀。
 pub fn expand_pattern(pattern: &str) -> Vec<String> {
-    cartesian(&parse_parts(pattern))
+    let (body, required) = match pattern.strip_suffix('_') {
+        Some(body) => (body, true),
+        None => (pattern, false),
+    };
+    cartesian(&parse_parts(body), required)
 }
 
 fn parse_parts(s: &str) -> Vec<Part> {
@@ -167,17 +171,11 @@ fn parse_parts(s: &str) -> Vec<Part> {
             }
             let (inner, next) = read_group(&chars, i);
             i = next;
-            let optional = if i < chars.len() && chars[i] == '_' {
-                i += 1;
-                false
-            } else {
-                true
-            };
             let options = split_top(&inner)
                 .iter()
                 .map(|opt| parse_parts(opt))
                 .collect();
-            parts.push(Part::Group { options, optional });
+            parts.push(Part::Group(options));
         } else {
             lit.push(chars[i]);
             i += 1;
@@ -237,18 +235,18 @@ fn split_top(s: &str) -> Vec<String> {
     out
 }
 
-fn cartesian(parts: &[Part]) -> Vec<String> {
+fn cartesian(parts: &[Part], required: bool) -> Vec<String> {
     let mut out = vec![String::new()];
     for part in parts {
         let choices: Vec<String> = match part {
             Part::Lit(s) => vec![s.clone()],
-            Part::Group { options, optional } => {
+            Part::Group(options) => {
                 let mut choices = Vec::new();
-                if *optional {
+                if !required {
                     choices.push(String::new());
                 }
                 for option in options {
-                    choices.extend(cartesian(option));
+                    choices.extend(cartesian(option, false));
                 }
                 choices
             }
