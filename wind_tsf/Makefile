@@ -54,14 +54,19 @@ endif
 # 命名顺序对齐 Go 版：base + _x86 + _dev（如 wind_tsf_x86_dev.dll）
 TARGET := wind_tsf$(ARCHSUFFIX)$(DBGSUFFIX)
 
-# 版本号拆分（X.Y.Z[-suffix] → MAJOR/MINOR/PATCH）
+# 版本号拆分（X.Y.Z[letter].build → MAJOR/MINOR/PATCH/BUILD）
+# VERSIONINFO 四个数值字段只接受数字：每段取开头连续数字，展示串仍用原 VERSION。
 VER_CLEAN := $(firstword $(subst -, ,$(VERSION)))
-VER_MAJOR := $(word 1,$(subst ., ,$(VER_CLEAN)))
-VER_MINOR := $(word 2,$(subst ., ,$(VER_CLEAN)))
-VER_PATCH := $(word 3,$(subst ., ,$(VER_CLEAN)))
-VER_MAJOR := $(or $(VER_MAJOR),0)
-VER_MINOR := $(or $(VER_MINOR),0)
-VER_PATCH := $(or $(VER_PATCH),0)
+VER_PARTS := $(subst ., ,$(VER_CLEAN))
+VER_MAJOR_RAW := $(word 1,$(VER_PARTS))
+VER_MINOR_RAW := $(word 2,$(VER_PARTS))
+VER_PATCH_RAW := $(word 3,$(VER_PARTS))
+VER_BUILD_RAW := $(word 4,$(VER_PARTS))
+VER_NUM = $(shell printf '%s' '$(1)' | sed -nE 's/^([0-9]+).*/\1/p')
+VER_MAJOR := $(or $(call VER_NUM,$(VER_MAJOR_RAW)),0)
+VER_MINOR := $(or $(call VER_NUM,$(VER_MINOR_RAW)),0)
+VER_PATCH := $(or $(call VER_NUM,$(VER_PATCH_RAW)),0)
+VER_BUILD := $(or $(call VER_NUM,$(VER_BUILD_RAW)),0)
 
 # 中间产物目录（按 arch+variant 隔离）；可被 dev.sh 重定向到 .cache 以保持 OUTDIR 干净
 OBJDIR ?= $(OUTDIR)/obj/$(ARCH)$(DBGSUFFIX)
@@ -135,7 +140,7 @@ $(VERRC): res/version.rc.in | $(OBJDIR)
 	sed -e 's/@APP_VERSION_MAJOR@/$(VER_MAJOR)/g' \
 	    -e 's/@APP_VERSION_MINOR@/$(VER_MINOR)/g' \
 	    -e 's/@APP_VERSION_PATCH@/$(VER_PATCH)/g' \
-	    -e 's/@APP_VERSION_BUILD@/0/g' \
+	    -e 's/@APP_VERSION_BUILD@/$(VER_BUILD)/g' \
 	    -e 's/@APP_VERSION_STR@/$(VERSION)/g' $< > $@
 
 # 资源编译（llvm-rc → .res）
