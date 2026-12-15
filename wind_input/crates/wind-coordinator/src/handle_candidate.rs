@@ -1955,10 +1955,11 @@ impl Coordinator {
         // ── Emoji 扩展：钉在所有加工之后 ────────────────────────────────
         // 理由见 `apply_emoji_suggestions`：放进过滤链里它会被静默滤光。
         self.apply_emoji_suggestions(&mut candidates);
-        // ── 双检：上屏历史 + 当前编码命中规则，覆盖指定候选位 ──────────────
+        // ── 双检：上屏历史 + 当前编码命中规则 → 清空常规候选，只出双检词条 ──────
         // 总开关在全局 `[input.dual_lookup]`，表与参数在方案 `[[dual_lookup]]`。
-        // 放在所有加工之后：这里的位次就是用户所见的位次；紧随其后的自动上屏复评
-        // 仍走主规则（原码表唯一满码时上屏，取覆盖后的首选）。
+        // 命中后常规候选（含上方追加的 emoji 扩展）全部让位，候选列只剩双检词条一条。
+        // 候选带 `code == input` 且来源为码表，使下方 `recheck_auto_commit` 按主规则的
+        // 「满码唯一」判据自动上屏；未满码或关着满码上屏时只显示双检词条，等用户选择。
         if self.rt().config.input.dual_lookup.enable
             && wildcard_pattern.is_none()
             && !state.input_buffer.is_empty()
@@ -1969,20 +1970,17 @@ impl Coordinator {
                 self.engine_mgr
                     .dual_lookup_hit(&schema_id, &history, &state.input_buffer)
             {
-                let position = rule.pos.saturating_sub(1);
-                let cand = Candidate {
+                candidates = vec![Candidate {
                     text: rule.suffix.clone(),
+                    // 满码唯一上屏要求 `c.code == input`（见 decide_auto_commit），且来源为
+                    // 码表才会走 outcome 的 AutoCommit 分支。
+                    code: state.input_buffer.clone(),
+                    source: CandidateSource::CodeTable,
                     // 规则候选不参与词频学习（与短语 / 联想同口径）。
                     is_phrase: true,
-                    source: CandidateSource::Phrase,
                     id: format!("dual:{}", state.input_buffer),
                     ..Default::default()
-                };
-                if position < candidates.len() {
-                    candidates[position] = cand;
-                } else {
-                    candidates.push(cand);
-                }
+                }];
             }
         }
         state.candidates = candidates;
