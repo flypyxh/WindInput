@@ -57,12 +57,12 @@ rustPlatform.buildRustPackage {
   # 四处编译期读取仓库根，源码树只带 wind_input/ 时补到构建根：
   #   - apps/service/build.rs：../../..//docs/VERSION（产品版本）
   #   - crates/wind-coordinator/build.rs：同一份 docs/VERSION（「关于」菜单）
-  #   - wind-theme：include_str!("../../../../data/themes/_base/theme.toml")
+  #   - wind-theme：crate 自带 assets/themes/_base/theme.toml（data/ 下没有该副本）
   #   - wind-config/comment_lib.rs：include_str!("../../../../data/system.comments.toml")
   postPatch = ''
     mkdir -p "$NIX_BUILD_TOP/docs" "$NIX_BUILD_TOP/data/themes/_base"
     printf '%s\n' '${version}' > "$NIX_BUILD_TOP/docs/VERSION"
-    cp ${../../data/themes/_base/theme.toml} "$NIX_BUILD_TOP/data/themes/_base/theme.toml"
+    cp ${../../wind_input/crates/wind-theme/assets/themes/_base/theme.toml} "$NIX_BUILD_TOP/data/themes/_base/theme.toml"
     cp ${../../data/system.comments.toml} "$NIX_BUILD_TOP/data/system.comments.toml"
   '';
 
