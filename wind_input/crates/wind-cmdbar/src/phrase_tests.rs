@@ -353,9 +353,9 @@ fn parse_recode_command_rejects_non_recode() {
     for src in [
         r#"$CC("x", type("y"))"#,
         r#"$CC("x", ime.toggle("s2t"))"#,
-        r#"$CC("x", ime.rs(clip()))"#,          // 插值/非字面量 code 不认
+        r#"$CC("x", ime.rs(clip()))"#, // 插值/非字面量 code 不认
         r#"$CC("x", ime.rs("a"), ime.rs("b"))"#, // 多动作不认
-        r#"$CC("x", ime.rs(""))"#,              // 空 code 不认
+        r#"$CC("x", ime.rs(""))"#,     // 空 code 不认
     ] {
         assert_eq!(parse_recode_command(src), None, "不该识别: {src}");
     }

@@ -6208,7 +6208,12 @@ impl Coordinator {
                     .first()
                     .map(|c| {
                         let code = self.freq_code(&state.input_buffer, c);
-                        (c.source, code, c.freq_text().to_string(), c.replace_backward)
+                        (
+                            c.source,
+                            code,
+                            c.freq_text().to_string(),
+                            c.replace_backward,
+                        )
                     })
                     .unwrap_or_else(|| {
                         let buf = state.input_buffer.clone();

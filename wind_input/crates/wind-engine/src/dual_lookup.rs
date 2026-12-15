@@ -322,11 +322,16 @@ mod tests {
         // 半角空格前缀（行首空格）不能被 trim 掉；全角空格后缀照常保留。
         let text = "---\n...\n #　#ohhs#1#1\n出#齣#of#1#1\n";
         let rules = parse_table(text, 1);
-        assert!(rules.iter().any(|((p, c), r)| p == " "
-            && c == "ohhs"
-            && r.suffix == "　"
-            && r.replace));
-        assert!(rules.iter().any(|((p, c), r)| p == "出" && c == "of" && r.suffix == "齣"));
+        assert!(
+            rules
+                .iter()
+                .any(|((p, c), r)| p == " " && c == "ohhs" && r.suffix == "　" && r.replace)
+        );
+        assert!(
+            rules
+                .iter()
+                .any(|((p, c), r)| p == "出" && c == "of" && r.suffix == "齣")
+        );
     }
 
     #[test]

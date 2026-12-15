@@ -12,12 +12,12 @@ use crate::short_code_yield;
 use tracing::{debug, warn};
 use wind_bridge::handler::{KeyAction, KeyEventData};
 use wind_candidate::{Candidate, CandidateMeta, CandidateSource};
+use wind_cmdbar::parse_recode_command;
 use wind_engine::manager::ENGLISH_SCHEMA;
 use wind_ipc::protocol::{MOD_SHIFT, MOD_SHORTCUT};
 use wind_keys::keymap;
 use wind_store::freq::FreqRecord;
 use wind_ui_types::CandidateOp;
-use wind_cmdbar::parse_recode_command;
 
 /// 候选刷新各段超过它才记日志（偶发慢键排查用，平时不进日志）。
 const SLOW_STAGE: std::time::Duration = std::time::Duration::from_millis(15);
@@ -4269,12 +4269,7 @@ impl Coordinator {
                 .nth(n.saturating_sub(1))
                 .map(|(i, _)| i)
                 // 越界降级首选（同样跳过被过滤的）。
-                .or_else(|| {
-                    state
-                        .candidates
-                        .iter()
-                        .position(|c| !c.is_scope_filtered)
-                });
+                .or_else(|| state.candidates.iter().position(|c| !c.is_scope_filtered));
             if let Some(idx) = idx {
                 let cand = state.candidates[idx].clone();
                 return self.commit_selected(state, &cand, idx as i32);
