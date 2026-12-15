@@ -90,11 +90,11 @@ fn freq_section_uses_spaced_code_and_imports_flat() {
         .export_dict_sections_wdict("pinyin", &[DictSection::Freq], "t", "pinyin")
         .unwrap();
     assert!(
-        text.contains("ni hao\t你好"),
+        text.contains("你好\tni hao"),
         "freq 段的 code 应带音节空格，实际:\n{text}"
     );
     assert!(
-        text.contains("wubian\t无边"),
+        text.contains("无边\twubian"),
         "查不到边界的记录保持扁平，实际:\n{text}"
     );
 

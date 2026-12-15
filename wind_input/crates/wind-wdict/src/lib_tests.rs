@@ -261,6 +261,52 @@ fn dict_wdict_roundtrip_words_and_shadow() {
 }
 
 #[test]
+fn export_dict_sections_uses_text_first_columns() {
+    // 与 data/schemas/flypy/user.wdict.yaml 及用户外词库一致：词条在前、编码在后。
+    let d = DictWdict {
+        words: Some(vec![WordIo {
+            code: "nihao".into(),
+            text: "你好".into(),
+            weight: 1,
+            count: 2,
+            boundary: None,
+        }]),
+        temp_words: None,
+        freq: Some(vec![FreqIo {
+            code: "nihao".into(),
+            text: "你好".into(),
+            count: 3,
+            last_used: 4,
+        }]),
+        shadow: Some(vec![ShadowActionIo {
+            action: "del".into(),
+            code: "j".into(),
+            word: "见".into(),
+            position: 0,
+            cand_id: None,
+        }]),
+    };
+    let s = export_dict_sections(&d, "2026-12-15", "flypy", "codetable");
+    assert!(s.contains("columns: [text, code, weight, count]"));
+    assert!(s.contains("columns: [text, code, count, last_used]"));
+    assert!(s.contains("columns: [word, code, action, position, cand_id]"));
+    assert!(s.contains("你好\tnihao\t1\t2\n"), "实际:\n{s}");
+    assert!(s.contains("你好\tnihao\t3\t4\n"), "实际:\n{s}");
+    assert!(s.contains("见\tj\tdel\t\t\n"), "实际:\n{s}");
+
+    // 新格式导出后仍能原样读回（导入按头部 columns 声明解析）。
+    let (pw, sk1) = parse_words_wdict(&s).unwrap();
+    assert_eq!(sk1, 0);
+    assert_eq!(pw, d.words.clone().unwrap());
+    let (pf, sk2) = parse_freq_wdict(&s).unwrap();
+    assert_eq!(sk2, 0);
+    assert_eq!(pf, d.freq.clone().unwrap());
+    let (ps, sk3) = parse_shadow_wdict(&s).unwrap();
+    assert_eq!(sk3, 0);
+    assert_eq!(ps, d.shadow.clone().unwrap());
+}
+
+#[test]
 fn parse_shadow_skips_unknown_action() {
     let s = "wind_dict:\n  version: 1\n  sections:\n    shadow:\n      columns: [action, code, word, position, cand_id]\n\n--- !shadow\npin\txhwp\t网盘\t0\t\nbogus\tj\t见\t\t\ndel\tj\t见\t\t\n";
     let (rows, skipped) = parse_shadow_wdict(s).unwrap();

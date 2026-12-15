@@ -234,12 +234,12 @@ pub struct WordIo {
     pub boundary: Option<u64>,
 }
 
-const WORD_COLUMNS: &[&str] = &["code", "text", "weight", "count"];
+const WORD_COLUMNS: &[&str] = &["text", "code", "weight", "count"];
 
 // ─────────────────── 音节码：空格表示 ↔ 存储表示（flat + boundary）───────────────────
 //
 // wdict 文本里拼音方案的 code 列写成带空格的音节码（`ni hao`），与 rime 源词库同形；
-// 落库时拆成 `flat + mask`。列结构不变（仍是 code/text/weight/count），只是 code 列
+// 落库时拆成 `flat + mask`。列结构不变（仍是 text/code/weight/count），只是 code 列
 // 的内容多了空格，故老文件天然兼容。
 //
 // key 必须保持扁平：`ni hao` 作存储键会让 `niha` 无法前缀匹配，而前缀查询是逐键出候选
@@ -311,8 +311,8 @@ pub fn export_words_wdict(rows: &[WordIo], exported_at: &str) -> String {
     for r in rows {
         s.push_str(&format!(
             "{}\t{}\t{}\t{}\n",
-            escape_field(&r.code),
             escape_text_field(&r.text),
+            escape_field(&r.code),
             r.weight,
             r.count,
         ));
@@ -342,7 +342,7 @@ pub fn parse_words_wdict(text: &str) -> Result<(Vec<WordIo>, usize), String> {
     parse_word_rows(text, "words")
 }
 
-/// 解析 wdict 文本的 temp_words 段（临时词库；列与 words 相同 code/text/weight/count）。
+/// 解析 wdict 文本的 temp_words 段（临时词库；列与 words 相同 text/code/weight/count）。
 pub fn parse_temp_words_wdict(text: &str) -> Result<(Vec<WordIo>, usize), String> {
     let normalized = normalize_input(text);
     let text = normalized.as_ref();
@@ -386,9 +386,9 @@ fn parse_word_rows(text: &str, tag: &str) -> Result<(Vec<WordIo>, usize), String
     Ok((rows, skipped))
 }
 
-// ───────────────────────── freq 段（词频，code/text/count/last_used）─────────────────────────
+// ───────────────────────── freq 段（词频，text/code/count/last_used）─────────────────────────
 
-const FREQ_COLUMNS: &[&str] = &["code", "text", "count", "last_used"];
+const FREQ_COLUMNS: &[&str] = &["text", "code", "count", "last_used"];
 
 /// wdict freq 段的一行（词频：真实使用数据）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -439,12 +439,12 @@ pub fn parse_freq_wdict(text: &str) -> Result<(Vec<FreqIo>, usize), String> {
 // ───────────────────────── shadow 段（候选调序/删除，动作式）─────────────────────────
 //
 // 对齐旧 Go wind_dict 的 `--- !shadow` 段：每行一个动作（del/pin）。
-// 列 = action, code, word, position, cand_id。
+// 列 = word, code, action, position, cand_id。
 //   - pin：把 word 固定到 position（页内下标）；cand_id 非空 = 动态短语按 id 精准匹配（Rust 扩展列，Go 无）。
 //   - del：屏蔽 word（position/cand_id 列留空）。
 // 展平/重放的语义（LIFO 存储序、pin/delete 互斥）由 store 层负责，本层只做纯文本编解码。
 
-const SHADOW_COLUMNS: &[&str] = &["action", "code", "word", "position", "cand_id"];
+const SHADOW_COLUMNS: &[&str] = &["word", "code", "action", "position", "cand_id"];
 
 /// wdict shadow 段的一行（动作式）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -461,7 +461,7 @@ pub struct ShadowActionIo {
 
 /// 导出「用户词 + shadow」为单个 wdict 文本（`--- !words` + `--- !shadow` 两段）。
 ///
-/// words 段列 = [code, text, weight, count]；shadow 段列 = [action, code, word, position, cand_id]。
+/// words 段列 = [text, code, weight, count]；shadow 段列 = [word, code, action, position, cand_id]。
 /// 老版本只认 words 段、忽略未知 shadow 段与多余列，故向后兼容。
 pub fn export_dict_wdict(words: &[WordIo], shadow: &[ShadowActionIo], exported_at: &str) -> String {
     let mut s = String::new();
@@ -479,8 +479,8 @@ pub fn export_dict_wdict(words: &[WordIo], shadow: &[ShadowActionIo], exported_a
     for r in words {
         s.push_str(&format!(
             "{}\t{}\t{}\t{}\n",
-            escape_field(&r.code),
             escape_text_field(&r.text),
+            escape_field(&r.code),
             r.weight,
             r.count,
         ));
@@ -498,9 +498,9 @@ pub fn export_dict_wdict(words: &[WordIo], shadow: &[ShadowActionIo], exported_a
         };
         s.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\n",
-            escape_field(&r.action),
-            escape_field(&r.code),
             escape_text_field(&r.word),
+            escape_field(&r.code),
+            escape_field(&r.action),
             pos,
             escape_field(&cid),
         ));
@@ -627,8 +627,8 @@ pub struct DictWdict {
 fn push_word_row(s: &mut String, r: &WordIo) {
     s.push_str(&format!(
         "{}\t{}\t{}\t{}\n",
-        escape_field(&r.code),
         escape_text_field(&r.text),
+        escape_field(&r.code),
         r.weight,
         r.count,
     ));
@@ -645,9 +645,9 @@ fn push_shadow_row(s: &mut String, r: &ShadowActionIo) {
     };
     s.push_str(&format!(
         "{}\t{}\t{}\t{}\t{}\n",
-        escape_field(&r.action),
-        escape_field(&r.code),
         escape_text_field(&r.word),
+        escape_field(&r.code),
+        escape_field(&r.action),
         pos,
         escape_field(&cid),
     ));
@@ -708,8 +708,8 @@ pub fn export_dict_sections(
         for r in rows {
             s.push_str(&format!(
                 "{}\t{}\t{}\t{}\n",
-                escape_field(&r.code),
                 escape_text_field(&r.text),
+                escape_field(&r.code),
                 r.count,
                 r.last_used,
             ));
