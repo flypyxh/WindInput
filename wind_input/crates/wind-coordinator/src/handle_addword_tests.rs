@@ -762,10 +762,10 @@ fn overlong_clipboard_is_truncated_not_rejected() {
     assert_eq!(st.add_word_len, ADD_WORD_MAX_LEN, "截断后仍是全选");
     drop(st);
 
-    // Ctrl+Shift+= 直开：没有最近上屏时回退剪贴板，同样截断取前 N 字
+    // Ctrl+Shift+= 直开：不读剪贴板，没有最近上屏就留空（剪贴板走界面「粘贴」按钮）
     let c2 = coord_with_clip("cliptrunc_hist", &long);
     let (word, _) = c2.add_word_prefill_from_history();
-    assert_eq!(word, head, "无最近上屏时超长剪贴板须截断取用");
+    assert_eq!(word, "", "直开路径不得自动取剪贴板");
 }
 
 /// 有最近上屏时进入加词模式一次剪贴板都不读。
@@ -927,23 +927,18 @@ fn from_history_prefers_recent() {
     assert_eq!(word, "你好", "最近上屏可用时必须优先于剪贴板");
 }
 
-/// 最近上屏不可用则回退剪贴板整段；剪贴板本身不合规（空/多行）则留空。
+/// 最近上屏不可用则留空——Ctrl+Shift+= 不自动读剪贴板，剪贴板走界面「粘贴」按钮。
 #[test]
-fn from_history_falls_back_to_clipboard() {
-    // 没有最近上屏 → 剪贴板整段作词
+fn from_history_never_reads_clipboard() {
+    // 剪贴板有内容、但没有最近上屏 → 预填为空
     let c = coord_with_clip("histfallback", "量子纠缠");
     let (word, _) = c.add_word_prefill_from_history();
-    assert_eq!(word, "量子纠缠", "无最近上屏须回退剪贴板整段");
+    assert_eq!(word, "", "直开路径不得自动取剪贴板");
 
-    // 剪贴板含换行不合规，当空处理
-    for (tag, clip) in [
-        ("histempty", ""),
-        ("histmulti", "一行\n二行"),
-    ] {
-        let c = coord_with_clip(tag, clip);
-        let (word, _) = c.add_word_prefill_from_history();
-        assert_eq!(word, "", "{tag}: 剪贴板不合规且无最近上屏，须留空");
-    }
+    // 剪贴板含换行同样留空
+    let c = coord_with_clip("histmulti", "一行\n二行");
+    let (word, _) = c.add_word_prefill_from_history();
+    assert_eq!(word, "", "直开路径不得自动取剪贴板");
 }
 
 /// 两个来源都没内容时预填为空（设置端加词界面开着但不填）。

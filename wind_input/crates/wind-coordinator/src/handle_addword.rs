@@ -1031,8 +1031,8 @@ impl Coordinator {
     /// Ctrl+Shift+=：不进加词模式，直接预填并拉起加词界面
     /// （对齐 Go openAddWordDialogFromHistory）。
     ///
-    /// 来源优先级与 Ctrl+= 一致：**最近上屏优先**，不可用才回退剪贴板。按这个热键多半是
-    /// 「刚打了一个词，收进词库」；剪贴板仍可用界面上的「粘贴」按钮手动取用。
+    /// 来源只有**最近上屏**，按这个热键就是「刚打了一个词，收进词库」。最近上屏为空则
+    /// 词条留空；剪贴板内容由界面上的「粘贴」按钮手动取，不在这里自动预填。
     pub(crate) fn open_add_word_from_history(&self, state: &mut State) -> KeyAction {
         // 清理未上屏输入/候选/独占残留，避免残留 composition
         self.reset_exclusive_modes(state);
@@ -1047,20 +1047,14 @@ impl Coordinator {
     /// [`Self::open_add_word_from_history`] 的选词 / 取码部分，单独成函数为可测（原函数要拉起
     /// 设置端进程）。返回 `(word, 展示形态的 code)`，两者皆空即无可预填内容。
     fn add_word_prefill_from_history(&self) -> (String, String) {
-        // 最近上屏优先：刚打过的词才是这个热键的主场景，按默认长度取末尾几字。
-        // 没有最近上屏才回退剪贴板整段（已受 ADD_WORD_MAX_LEN 约束，见
-        // clipboard_add_word_chars）；剪贴板惰性读取，有最近输入时一次都不读。
+        // 只取最近上屏：刚打过的词才是这个热键的主场景，按默认长度取末尾几字。
+        // 没有就留空；剪贴板不在这里读，界面上的「粘贴」按钮负责手动取用。
         let chars = self.add_word_recent_chars(ADD_WORD_MAX_LEN);
         let word: String = if chars.len() >= ADD_WORD_MIN_LEN {
             let len = ADD_WORD_DEFAULT_LEN.min(chars.len());
             chars[chars.len() - len..].iter().collect()
         } else {
-            let clip = self.clipboard_add_word_chars();
-            if clip.len() >= ADD_WORD_MIN_LEN {
-                clip.iter().collect()
-            } else {
-                String::new()
-            }
+            String::new()
         };
         if word.is_empty() {
             return (String::new(), String::new());
