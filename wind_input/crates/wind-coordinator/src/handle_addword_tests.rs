@@ -599,7 +599,7 @@ fn prefill_args_quote_spaced_code() {
     );
 }
 
-// ── 剪贴板加词来源（Ctrl+= 的 Tab 切换 / Ctrl+Shift+= 的默认来源） ──────────
+// ── 剪贴板加词来源（Ctrl+= 的 Tab 切换 / Ctrl+Shift+= 的兜底来源） ──────────
 
 /// Ctrl+= 默认仍是最近输入；Tab 切到剪贴板后整段全选（而非沿用默认 2 字）。
 #[test]
@@ -762,9 +762,10 @@ fn overlong_clipboard_is_truncated_not_rejected() {
     assert_eq!(st.add_word_len, ADD_WORD_MAX_LEN, "截断后仍是全选");
     drop(st);
 
-    // Ctrl+Shift+= 直开：同样截断，而不是回退最近上屏
-    let (word, _) = c.add_word_prefill_from_history();
-    assert_eq!(word, head, "超长剪贴板须截断取用，不得回退最近输入");
+    // Ctrl+Shift+= 直开：没有最近上屏时回退剪贴板，同样截断取前 N 字
+    let c2 = coord_with_clip("cliptrunc_hist", &long);
+    let (word, _) = c2.add_word_prefill_from_history();
+    assert_eq!(word, head, "无最近上屏时超长剪贴板须截断取用");
 }
 
 /// 有最近上屏时进入加词模式一次剪贴板都不读。
@@ -917,28 +918,31 @@ fn panel_looks_the_same_on_both_sources() {
     );
 }
 
-/// Ctrl+Shift+= 的来源优先级与 Ctrl+= 相反：剪贴板优先、整段作词。
+/// Ctrl+Shift+= 的来源优先级与 Ctrl+= 一致：最近上屏优先、取末尾默认字数。
 #[test]
-fn from_history_prefers_clipboard() {
+fn from_history_prefers_recent() {
     let c = coord_with_clip("histclip", "量子纠缠");
     push_commits(&c, &["你", "好"]);
     let (word, _) = c.add_word_prefill_from_history();
-    assert_eq!(word, "量子纠缠", "剪贴板可用时必须优先于最近输入");
+    assert_eq!(word, "你好", "最近上屏可用时必须优先于剪贴板");
 }
 
-/// 剪贴板不可用则回退最近输入（默认 2 字）——「如果剪贴板为空，则以最新输入的数据」。
+/// 最近上屏不可用则回退剪贴板整段；剪贴板本身不合规（空/多行）则留空。
 #[test]
-fn from_history_falls_back_to_recent() {
-    // 超长不在此列：它已改为截断取用，不再回退（见
-    // `overlong_clipboard_is_truncated_not_rejected`）。
+fn from_history_falls_back_to_clipboard() {
+    // 没有最近上屏 → 剪贴板整段作词
+    let c = coord_with_clip("histfallback", "量子纠缠");
+    let (word, _) = c.add_word_prefill_from_history();
+    assert_eq!(word, "量子纠缠", "无最近上屏须回退剪贴板整段");
+
+    // 剪贴板含换行不合规，当空处理
     for (tag, clip) in [
-        ("histempty", "".to_string()),
-        ("histmulti", "一行\n二行".to_string()),
+        ("histempty", ""),
+        ("histmulti", "一行\n二行"),
     ] {
-        let c = coord_with_clip(tag, &clip);
-        push_commits(&c, &["世", "界", "和", "平"]);
+        let c = coord_with_clip(tag, clip);
         let (word, _) = c.add_word_prefill_from_history();
-        assert_eq!(word, "和平", "{tag}: 剪贴板不可用须回退最近输入末尾 2 字");
+        assert_eq!(word, "", "{tag}: 剪贴板不合规且无最近上屏，须留空");
     }
 }
 

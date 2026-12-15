@@ -825,8 +825,8 @@ impl Coordinator {
         state.add_word_chars = self.add_word_recent_chars(ADD_WORD_MAX_LEN);
         // 剪贴板池不在这里预读（见 add_word_clip_pool）。
         state.add_word_clip = None;
-        // 默认来源是最近输入（与 Ctrl+Shift+= 刻意相反）；最近输入为空而剪贴板有内容时直接落在
-        // 剪贴板一侧。短路求值保证有最近输入时不读剪贴板。
+        // 默认来源是最近输入（Ctrl+Shift+= 直开路径同样是最近优先）；最近输入为空而剪贴板有内容
+        // 时直接落在剪贴板一侧。短路求值保证有最近输入时不读剪贴板。
         state.add_word_from_clip = state.add_word_chars.len() < ADD_WORD_MIN_LEN
             && self.add_word_clip_pool(state).len() >= ADD_WORD_MIN_LEN;
         state.add_word_active = true;
@@ -1031,8 +1031,8 @@ impl Coordinator {
     /// Ctrl+Shift+=：不进加词模式，直接预填并拉起加词界面
     /// （对齐 Go openAddWordDialogFromHistory）。
     ///
-    /// 来源优先级与 Ctrl+= 刻意相反：剪贴板优先，不可用才回退最近输入。这条路不给调长度的
-    /// 机会，按它多半是「刚复制了一个词，收进词库」。
+    /// 来源优先级与 Ctrl+= 一致：**最近上屏优先**，不可用才回退剪贴板。按这个热键多半是
+    /// 「刚打了一个词，收进词库」；剪贴板仍可用界面上的「粘贴」按钮手动取用。
     pub(crate) fn open_add_word_from_history(&self, state: &mut State) -> KeyAction {
         // 清理未上屏输入/候选/独占残留，避免残留 composition
         self.reset_exclusive_modes(state);
@@ -1047,16 +1047,17 @@ impl Coordinator {
     /// [`Self::open_add_word_from_history`] 的选词 / 取码部分，单独成函数为可测（原函数要拉起
     /// 设置端进程）。返回 `(word, 展示形态的 code)`，两者皆空即无可预填内容。
     fn add_word_prefill_from_history(&self) -> (String, String) {
-        // 剪贴板整段就是词（已受 ADD_WORD_MAX_LEN 约束，不合规的一律当空，见
-        // clipboard_add_word_chars）；回退到最近上屏时才按默认长度取末尾几字。
-        let clip = self.clipboard_add_word_chars();
-        let word: String = if clip.len() >= ADD_WORD_MIN_LEN {
-            clip.iter().collect()
+        // 最近上屏优先：刚打过的词才是这个热键的主场景，按默认长度取末尾几字。
+        // 没有最近上屏才回退剪贴板整段（已受 ADD_WORD_MAX_LEN 约束，见
+        // clipboard_add_word_chars）；剪贴板惰性读取，有最近输入时一次都不读。
+        let chars = self.add_word_recent_chars(ADD_WORD_MAX_LEN);
+        let word: String = if chars.len() >= ADD_WORD_MIN_LEN {
+            let len = ADD_WORD_DEFAULT_LEN.min(chars.len());
+            chars[chars.len() - len..].iter().collect()
         } else {
-            let chars = self.add_word_recent_chars(ADD_WORD_MAX_LEN);
-            if chars.len() >= ADD_WORD_MIN_LEN {
-                let len = ADD_WORD_DEFAULT_LEN.min(chars.len());
-                chars[chars.len() - len..].iter().collect()
+            let clip = self.clipboard_add_word_chars();
+            if clip.len() >= ADD_WORD_MIN_LEN {
+                clip.iter().collect()
             } else {
                 String::new()
             }
