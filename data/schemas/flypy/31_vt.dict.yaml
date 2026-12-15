@@ -20,8 +20,7 @@ $CC("替换", type("$2\\t$1$3"))	ojh
 $CC("[小鹤入门]", open("https://flypy.cc/help"))	xhrm
 $CC("[小鹤官网]", open("https://flypy.cc"))	xhgw
 $CC("[小鹤网盘]", open("http://flypy.ysepan.com"))	xhwp
-$CC("[清风入门]", open("https://windinput.com/docs"))	orm
-$CC("[软件问题提交]", open("https://atomgit.com/huanfengf/WindInput/issues"))	orm
+$CC("[清风入门]", open("https://flypy.cc/help/#/pc"))	orm
 $CC("[字典]：{last(1)}", open("https://www.zdic.net/hans/{url(last(1))}"))	ozd
 $CC("[查]：{last(1)}", open("https://flypy.cc/ix/?q={url(last(1))}"))	oix
 $CC("[拆分练习]", open("https://flypy.cc/if"))	oif
@@ -60,8 +59,6 @@ $CC("[四码空码清]", config.set("schema.codetable.clear_on_empty_max", "true
 $CC("[不清]", config.set("schema.codetable.clear_on_empty_max", "false"))	oqm
 $CC("[浮标]", config.set("ui.status.enabled", "true"))	ofb
 $CC("[不显]", config.set("ui.status.enabled", "false"))	ofb
-$CC("[开启扩展程序]", config.set("extensions.enabled", "true"))	okv
-$CC("[关闭]", config.set("extensions.enabled", "false"))	okv
 $CC("[shift+space全半角]", config.set("keys.toggle_full_width", "shift+space"))	oqbj
 $CC("[关闭]", config.set("keys.toggle_full_width", "none"))	oqbj
 $CC("[数字标点]", config.set("input.punct.smart_after_digit", "true"))	osz
@@ -77,7 +74,5 @@ $CC("[候选字号]", config.set("ui.candidate.font_size", "0.0"))	ohz
 $CC("[20]", config.set("ui.candidate.font_size", "20.0"))	ohz
 $CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
 $CC("「静夜思」", type("　　静夜思·李白\r\n床前明月光，疑是地上霜。\r\n举头望明月，低头思故乡。\r\n"))	jysi
-$CC("[同步数据]", sync.now())	otbu
-$CC("[同步状态]", wind.cli("sync status"))	otbu
 $CC("[启用暗库]", config.set("input.dual_lookup.enable", "true"))	oak
 $CC("[关闭]", config.set("input.dual_lookup.enable", "false"))	oak
