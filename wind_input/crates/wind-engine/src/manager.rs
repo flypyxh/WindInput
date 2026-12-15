@@ -6133,7 +6133,11 @@ impl EngineManager {
             .load(std::sync::atomic::Ordering::Acquire);
         let table = self.build_dual_lookup_table(schema_id);
         let mut cache = self.dual_cache.lock().unwrap_or_else(|e| e.into_inner());
-        if self.schema_def_gen.load(std::sync::atomic::Ordering::Acquire) == generation {
+        if self
+            .schema_def_gen
+            .load(std::sync::atomic::Ordering::Acquire)
+            == generation
+        {
             cache.insert(schema_id.to_string(), table.clone());
         }
         table
@@ -6151,7 +6155,11 @@ impl EngineManager {
         let mut history_depth = 0usize;
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
-            let default_pos = if spec.default_pos == 0 { 1 } else { spec.default_pos };
+            let default_pos = if spec.default_pos == 0 {
+                1
+            } else {
+                spec.default_pos
+            };
             for (key, rule) in crate::dual_lookup::parse_table_file(&path, default_pos) {
                 rules.insert(key, rule);
             }

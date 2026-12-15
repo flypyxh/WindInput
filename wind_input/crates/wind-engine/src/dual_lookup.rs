@@ -143,7 +143,10 @@ fn body_after_header(content: &str) -> &str {
 #[derive(Debug, Clone)]
 enum Part {
     Lit(String),
-    Group { options: Vec<Vec<Part>>, optional: bool },
+    Group {
+        options: Vec<Vec<Part>>,
+        optional: bool,
+    },
 }
 
 /// 展开一段文本里的方括号简写，返回所有可能的字符串（含空串）。
@@ -290,21 +293,40 @@ mod tests {
 
     #[test]
     fn parse_plain_and_multi_prefix_rules() {
-        let text = "---\nname: dual\n...\n# 注释\n无可#厚非#hzfw#1#0\n我有个#我有一个#问题#wt#2#1\n";
+        let text =
+            "---\nname: dual\n...\n# 注释\n无可#厚非#hzfw#1#0\n我有个#我有一个#问题#wt#2#1\n";
         let rules = parse_table(text, 1);
-        assert!(rules.iter().any(|((p, c), r)| p == "无可" && c == "hzfw" && r.suffix == "厚非" && r.pos == 1 && !r.replace));
+        assert!(rules.iter().any(|((p, c), r)| p == "无可"
+            && c == "hzfw"
+            && r.suffix == "厚非"
+            && r.pos == 1
+            && !r.replace));
         assert!(rules.iter().any(|((p, c), _)| p == "我有个" && c == "wt"));
         assert!(rules.iter().any(|((p, c), _)| p == "我有一个" && c == "wt"));
-        assert!(rules.iter().any(|((p, c), r)| p == "我有个" && c == "wt" && r.suffix == "问题" && r.pos == 2 && r.replace));
+        assert!(rules.iter().any(|((p, c), r)| p == "我有个"
+            && c == "wt"
+            && r.suffix == "问题"
+            && r.pos == 2
+            && r.replace));
     }
 
     #[test]
     fn parse_amp_separator_and_bracket_prefix() {
         let text = "---\n...\n[四方|威风]#八面#bamm#1#0\n天理循环[，]&[，]报应不爽&bybu&1&0\n";
         let rules = parse_table(text, 1);
-        assert!(rules.iter().any(|((p, c), r)| p == "威风" && c == "bamm" && r.suffix == "八面" && !r.assoc));
-        assert!(rules.iter().any(|((p, c), r)| p == "天理循环" && c == "bybu" && r.suffix == "报应不爽" && r.assoc));
-        assert!(rules.iter().any(|((p, c), r)| p == "天理循环，" && c == "bybu" && r.suffix == "，报应不爽" && r.assoc));
+        assert!(
+            rules
+                .iter()
+                .any(|((p, c), r)| p == "威风" && c == "bamm" && r.suffix == "八面" && !r.assoc)
+        );
+        assert!(rules.iter().any(|((p, c), r)| p == "天理循环"
+            && c == "bybu"
+            && r.suffix == "报应不爽"
+            && r.assoc));
+        assert!(rules.iter().any(|((p, c), r)| p == "天理循环，"
+            && c == "bybu"
+            && r.suffix == "，报应不爽"
+            && r.assoc));
     }
 
     #[test]
@@ -312,16 +334,34 @@ mod tests {
         let mut rules = HashMap::new();
         rules.insert(
             ("小胖".to_string(), "sr".to_string()),
-            DualRule { suffix: "输入法".into(), pos: 1, replace: false, assoc: false },
+            DualRule {
+                suffix: "输入法".into(),
+                pos: 1,
+                replace: false,
+                assoc: false,
+            },
         );
         rules.insert(
             ("胖".to_string(), "sr".to_string()),
-            DualRule { suffix: "胖输入法".into(), pos: 1, replace: false, assoc: false },
+            DualRule {
+                suffix: "胖输入法".into(),
+                pos: 1,
+                replace: false,
+                assoc: false,
+            },
         );
         let table = DualTable::new(rules, 3);
         let history = vec!["胖".to_string(), "小".to_string()];
-        assert_eq!(table.hit(&history, "sr").map(|r| r.suffix.as_str()), Some("输入法"));
-        assert_eq!(table.hit(&["胖".to_string()], "sr").map(|r| r.suffix.as_str()), Some("胖输入法"));
+        assert_eq!(
+            table.hit(&history, "sr").map(|r| r.suffix.as_str()),
+            Some("输入法")
+        );
+        assert_eq!(
+            table
+                .hit(&["胖".to_string()], "sr")
+                .map(|r| r.suffix.as_str()),
+            Some("胖输入法")
+        );
         assert!(table.hit(&history, "zz").is_none());
     }
 
@@ -329,6 +369,10 @@ mod tests {
     fn no_comment_directive_allows_empty_prefix() {
         let text = "---\n...\n# 前缀不能以 # 开头时，注释可以正常写\n# no comment\n#后缀#abc#1#0\n";
         let rules = parse_table(text, 1);
-        assert!(rules.iter().any(|((p, c), r)| p.is_empty() && c == "abc" && r.suffix == "后缀"));
+        assert!(
+            rules
+                .iter()
+                .any(|((p, c), r)| p.is_empty() && c == "abc" && r.suffix == "后缀")
+        );
     }
 }
