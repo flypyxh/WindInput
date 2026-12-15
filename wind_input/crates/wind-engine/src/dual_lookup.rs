@@ -77,7 +77,8 @@ pub fn parse_table_file(path: &Path, default_pos: usize) -> Vec<((String, String
 
 /// 解析双检表文本，供测试与文件解析共用。
 pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), DualRule)> {
-    let body = body_after_header(content);
+    let normalized = wind_utils::text::normalize_input(content);
+    let body = body_after_header(&normalized);
     let mut comments_on = true;
     let mut out: Vec<((String, String), DualRule)> = Vec::new();
     for raw in body.lines() {
@@ -275,7 +276,7 @@ mod tests {
         let set: std::collections::HashSet<String> = got.into_iter().collect();
         assert_eq!(set.len(), 4);
         assert!(set.contains("我有个"));
-        assert!(set.contains("我还个一"));
+        assert!(set.contains("我还有一个"));
         let required = expand_pattern("[千|百|万]分_");
         assert!(required.contains(&"千分".to_string()));
         assert!(required.contains(&"万分".to_string()));

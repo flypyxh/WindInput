@@ -565,6 +565,8 @@ static REGISTRY: &[ConfigField] = &[
     f("input.password_force_english", Bool),
     // 忽略软件写 compartment 引起的中英切换（按应用覆盖见 compat.toml 同名字段）
     f("input.ignore_host_ime_switch", Bool),
+    // 双检总开关。默认关；词库表与匹配参数在方案的 [[dual_lookup]] 段
+    f("input.dual_lookup.enable", Bool),
     // 联想。kind 兼任开关与类型（"off" 即关）。本段是**桌面基线**，移动端的差异走
     // [mobile.association]——值域里不留平台哨兵。
     f("input.association.kind", Enum(&["off", "word", "smart"])),
