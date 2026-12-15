@@ -562,3 +562,8 @@ backspace_cancels_only = false   # 129增
 enabled = true
 weight = 0.5
 model = "wanxiang-mini.gram"
+
+# 双检
+[input.dual_lookup]
+enable = false        # 默认关
+

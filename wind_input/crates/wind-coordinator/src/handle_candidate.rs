@@ -1955,6 +1955,36 @@ impl Coordinator {
         // ── Emoji 扩展：钉在所有加工之后 ────────────────────────────────
         // 理由见 `apply_emoji_suggestions`：放进过滤链里它会被静默滤光。
         self.apply_emoji_suggestions(&mut candidates);
+        // ── 双检：上屏历史 + 当前编码命中规则，覆盖指定候选位 ──────────────
+        // 总开关在全局 `[input.dual_lookup]`，表与参数在方案 `[[dual_lookup]]`。
+        // 放在所有加工之后：这里的位次就是用户所见的位次；紧随其后的自动上屏复评
+        // 仍走主规则（原码表唯一满码时上屏，取覆盖后的首选）。
+        if self.rt().config.input.dual_lookup.enable
+            && wildcard_pattern.is_none()
+            && !state.input_buffer.is_empty()
+        {
+            let history = self.recent_commits_snapshot();
+            let schema_id = self.engine_mgr.active_schema_id();
+            if let Some(rule) =
+                self.engine_mgr
+                    .dual_lookup_hit(&schema_id, &history, &state.input_buffer)
+            {
+                let position = rule.pos.saturating_sub(1);
+                let cand = Candidate {
+                    text: rule.suffix.clone(),
+                    // 规则候选不参与词频学习（与短语 / 联想同口径）。
+                    is_phrase: true,
+                    source: CandidateSource::Phrase,
+                    id: format!("dual:{}", state.input_buffer),
+                    ..Default::default()
+                };
+                if position < candidates.len() {
+                    candidates[position] = cand;
+                } else {
+                    candidates.push(cand);
+                }
+            }
+        }
         state.candidates = candidates;
         // 满码自动上屏「显示态」复评：引擎按未过滤候选判唯一，智能过滤后可能只剩唯一精确全码
         // 码表候选，据显示候选复评放行。惰性：仅在引擎未给意向时复评。通配结果不自动上屏（spec §3.2）。

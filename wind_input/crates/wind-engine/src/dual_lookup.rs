@@ -1,0 +1,334 @@
+//! 双检规则表：解析、简写展开、索引与匹配（纯逻辑，可原生测试）。
+//!
+//! 规则行以 `#` 或 `&` 分段：`前缀[&分隔符]后缀[&分隔符]编码[&分隔符]候选位[&分隔符]替换`。
+//! 一条行可以有多个前缀段（小胖简写：最后一个前缀之后才是后缀），末尾三段恒为
+//! `编码 / 候选位 / 替换`。`&` 分隔的行额外带联想兼容语义，第一版与 `#` 同样参与双检注入。
+//!
+//! 方括号语法（对齐小胖文档「简写」）：
+//! - `[词1|词2]`：任选其一，**或都不选**；
+//! - `[词1|词2]_`：必须取其一（`_` 紧跟右括号，本身不进文本）；
+//! - 方括号可嵌套，展开按顶层 `|` 切分。
+//!
+//! 规则按 `(前缀, 编码)` 建索引；同键由调用方按表 `priority` 覆盖（高者胜、败者完全隐藏）。
+
+use std::collections::HashMap;
+use std::path::Path;
+
+/// 一条已展开的双检规则。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DualRule {
+    /// 命中后放到候选位的文本。
+    pub suffix: String,
+    /// 候选位（从 1 起，覆盖同名次）。
+    pub pos: usize,
+    /// 上屏时是否删掉已匹配的前缀。
+    pub replace: bool,
+    /// 原行用 `&` 分隔（兼容联想语义）。
+    pub assoc: bool,
+}
+
+/// 一张双检表的运行时索引。
+#[derive(Debug, Clone, Default)]
+pub struct DualTable {
+    rules: HashMap<(String, String), DualRule>,
+    history_depth: usize,
+}
+
+impl DualTable {
+    pub fn new(rules: HashMap<(String, String), DualRule>, history_depth: usize) -> Self {
+        Self {
+            rules,
+            history_depth,
+        }
+    }
+
+    pub fn rule_count(&self) -> usize {
+        self.rules.len()
+    }
+
+    /// 按上屏历史查规则。`history` 最新在前；从最长拼接开始试，最长命中优先。
+    ///
+    /// 分多次上屏的前缀（「小」「胖」两次）按旧→新拼回「小胖」，与一次上屏同键。
+    pub fn hit(&self, history: &[String], code: &str) -> Option<&DualRule> {
+        let max = self.history_depth.min(history.len());
+        for depth in (1..=max).rev() {
+            let mut prefix = String::new();
+            for part in history[..depth].iter().rev() {
+                prefix.push_str(part);
+            }
+            if let Some(rule) = self.rules.get(&(prefix, code.to_string())) {
+                return Some(rule);
+            }
+        }
+        None
+    }
+}
+
+/// 解析一张双检表文件，产出可合并的 `(键, 规则)` 列表。
+///
+/// YAML 头 `...` 之后才是正文；行首 `#` 是注释，遇到独占一行的 `# no comment` 后
+/// 行首 `#` 转为数据（空前缀规则）。表内重复键后进覆盖前进。
+pub fn parse_table_file(path: &Path, default_pos: usize) -> Vec<((String, String), DualRule)> {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    parse_table(&content, default_pos)
+}
+
+/// 解析双检表文本，供测试与文件解析共用。
+pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), DualRule)> {
+    let body = body_after_header(content);
+    let mut comments_on = true;
+    let mut out: Vec<((String, String), DualRule)> = Vec::new();
+    for raw in body.lines() {
+        let line = raw.trim_end_matches('\r');
+        if line.trim_end() == "# no comment" {
+            comments_on = false;
+            continue;
+        }
+        if line.trim().is_empty() || (comments_on && line.starts_with('#')) {
+            continue;
+        }
+        // 一条规则内的分隔符统一：本行出现 & 即按 & 拆（小胖「& 兼容联想」写法）。
+        let sep = if line.contains('&') { '&' } else { '#' };
+        let parts: Vec<&str> = line.split(sep).collect();
+        if parts.len() < 5 {
+            continue;
+        }
+        let code = parts[parts.len() - 3].trim();
+        if code.is_empty() {
+            continue;
+        }
+        let pos = parts[parts.len() - 2]
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(default_pos);
+        let replace = parts[parts.len() - 1].trim() == "1";
+        let suffix_pattern = parts[parts.len() - 4].trim();
+        let prefix_patterns = &parts[..parts.len() - 4];
+        let suffixes = expand_pattern(suffix_pattern);
+        let mut prefixes: Vec<String> = Vec::new();
+        for pattern in prefix_patterns {
+            prefixes.extend(expand_pattern(pattern.trim()));
+        }
+        // 多前缀简写展开成多条独立规则；可选块允许空前缀（等价于无条件命中）。
+        for prefix in &prefixes {
+            for suffix in &suffixes {
+                let rule = DualRule {
+                    suffix: suffix.clone(),
+                    pos,
+                    replace,
+                    assoc: sep == '&',
+                };
+                out.push(((prefix.clone(), code.to_string()), rule));
+            }
+        }
+    }
+    out
+}
+
+/// 取 YAML 头 `...` 之后的正文；没有 `...` 时整篇都当正文。
+fn body_after_header(content: &str) -> &str {
+    let mut offset = 0usize;
+    for line in content.split_inclusive('\n') {
+        let bare = line.trim_end_matches(|c| c == '\n' || c == '\r');
+        if bare == "..." {
+            return &content[offset + line.len()..];
+        }
+        offset += line.len();
+    }
+    content
+}
+
+#[derive(Debug, Clone)]
+enum Part {
+    Lit(String),
+    Group { options: Vec<Vec<Part>>, optional: bool },
+}
+
+/// 展开一段文本里的方括号简写，返回所有可能的字符串（含空串）。
+pub fn expand_pattern(pattern: &str) -> Vec<String> {
+    cartesian(&parse_parts(pattern))
+}
+
+fn parse_parts(s: &str) -> Vec<Part> {
+    let chars: Vec<char> = s.chars().collect();
+    let mut parts = Vec::new();
+    let mut lit = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            if !lit.is_empty() {
+                parts.push(Part::Lit(std::mem::take(&mut lit)));
+            }
+            let (inner, next) = read_group(&chars, i);
+            i = next;
+            let optional = if i < chars.len() && chars[i] == '_' {
+                i += 1;
+                false
+            } else {
+                true
+            };
+            let options = split_top(&inner)
+                .iter()
+                .map(|opt| parse_parts(opt))
+                .collect();
+            parts.push(Part::Group { options, optional });
+        } else {
+            lit.push(chars[i]);
+            i += 1;
+        }
+    }
+    if !lit.is_empty() {
+        parts.push(Part::Lit(lit));
+    }
+    parts
+}
+
+/// 从 `start` 处的 `[` 读到配对 `]`，返回内部文本与右括号之后的下标。
+fn read_group(chars: &[char], start: usize) -> (String, usize) {
+    let mut depth = 1usize;
+    let mut inner = String::new();
+    let mut i = start + 1;
+    while i < chars.len() {
+        match chars[i] {
+            '[' => {
+                depth += 1;
+                inner.push('[');
+            }
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return (inner, i + 1);
+                }
+                inner.push(']');
+            }
+            c => inner.push(c),
+        }
+        i += 1;
+    }
+    (inner, chars.len())
+}
+
+/// 按顶层 `|` 切分，嵌套方括号内的 `|` 不切。
+fn split_top(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for c in s.chars() {
+        match c {
+            '[' => {
+                depth += 1;
+                cur.push(c);
+            }
+            ']' => {
+                depth -= 1;
+                cur.push(c);
+            }
+            '|' if depth == 0 => out.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur);
+    out
+}
+
+fn cartesian(parts: &[Part]) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for part in parts {
+        let choices: Vec<String> = match part {
+            Part::Lit(s) => vec![s.clone()],
+            Part::Group { options, optional } => {
+                let mut choices = Vec::new();
+                if *optional {
+                    choices.push(String::new());
+                }
+                for option in options {
+                    choices.extend(cartesian(option));
+                }
+                choices
+            }
+        };
+        let mut next = Vec::with_capacity(out.len() * choices.len());
+        for base in &out {
+            for choice in &choices {
+                let mut text = base.clone();
+                text.push_str(choice);
+                next.push(text);
+            }
+        }
+        out = next;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expand_optional_and_required_groups() {
+        let got = expand_pattern("我[还]有[一]个");
+        let set: std::collections::HashSet<String> = got.into_iter().collect();
+        assert_eq!(set.len(), 4);
+        assert!(set.contains("我有个"));
+        assert!(set.contains("我还个一"));
+        let required = expand_pattern("[千|百|万]分_");
+        assert!(required.contains(&"千分".to_string()));
+        assert!(required.contains(&"万分".to_string()));
+        assert!(!required.contains(&"_".to_string()));
+    }
+
+    #[test]
+    fn expand_nested_group() {
+        let got = expand_pattern("[学[习]|小鹤]");
+        assert!(got.contains(&"学习".to_string()));
+        assert!(got.contains(&"学".to_string()));
+        assert!(got.contains(&"小鹤".to_string()));
+        assert!(got.contains(&"".to_string()));
+    }
+
+    #[test]
+    fn parse_plain_and_multi_prefix_rules() {
+        let text = "---\nname: dual\n...\n# 注释\n无可#厚非#hzfw#1#0\n我有个#我有一个#问题#wt#2#1\n";
+        let rules = parse_table(text, 1);
+        assert!(rules.iter().any(|((p, c), r)| p == "无可" && c == "hzfw" && r.suffix == "厚非" && r.pos == 1 && !r.replace));
+        assert!(rules.iter().any(|((p, c), _)| p == "我有个" && c == "wt"));
+        assert!(rules.iter().any(|((p, c), _)| p == "我有一个" && c == "wt"));
+        assert!(rules.iter().any(|((p, c), r)| p == "我有个" && c == "wt" && r.suffix == "问题" && r.pos == 2 && r.replace));
+    }
+
+    #[test]
+    fn parse_amp_separator_and_bracket_prefix() {
+        let text = "---\n...\n[四方|威风]#八面#bamm#1#0\n天理循环[，]&[，]报应不爽&bybu&1&0\n";
+        let rules = parse_table(text, 1);
+        assert!(rules.iter().any(|((p, c), r)| p == "威风" && c == "bamm" && r.suffix == "八面" && !r.assoc));
+        assert!(rules.iter().any(|((p, c), r)| p == "天理循环" && c == "bybu" && r.suffix == "报应不爽" && r.assoc));
+        assert!(rules.iter().any(|((p, c), r)| p == "天理循环，" && c == "bybu" && r.suffix == "，报应不爽" && r.assoc));
+    }
+
+    #[test]
+    fn longest_history_hit_wins() {
+        let mut rules = HashMap::new();
+        rules.insert(
+            ("小胖".to_string(), "sr".to_string()),
+            DualRule { suffix: "输入法".into(), pos: 1, replace: false, assoc: false },
+        );
+        rules.insert(
+            ("胖".to_string(), "sr".to_string()),
+            DualRule { suffix: "胖输入法".into(), pos: 1, replace: false, assoc: false },
+        );
+        let table = DualTable::new(rules, 3);
+        let history = vec!["胖".to_string(), "小".to_string()];
+        assert_eq!(table.hit(&history, "sr").map(|r| r.suffix.as_str()), Some("输入法"));
+        assert_eq!(table.hit(&["胖".to_string()], "sr").map(|r| r.suffix.as_str()), Some("胖输入法"));
+        assert!(table.hit(&history, "zz").is_none());
+    }
+
+    #[test]
+    fn no_comment_directive_allows_empty_prefix() {
+        let text = "---\n...\n# 前缀不能以 # 开头时，注释可以正常写\n# no comment\n#后缀#abc#1#0\n";
+        let rules = parse_table(text, 1);
+        assert!(rules.iter().any(|((p, c), r)| p.is_empty() && c == "abc" && r.suffix == "后缀"));
+    }
+}

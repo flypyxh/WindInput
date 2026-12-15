@@ -5,6 +5,7 @@
 pub mod active_hook;
 pub mod charset_assembly;
 pub mod codetable;
+pub mod dual_lookup;
 pub mod encoder;
 pub mod engine;
 pub mod english;

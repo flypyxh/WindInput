@@ -17,6 +17,10 @@ pub struct Schema {
     pub engine: EngineSpec,
     #[serde(default)]
     pub dictionaries: Vec<DictSpec>,
+    /// 双检规则表（`[[dual_lookup]]`）：方案自带的规则数据，与词库平等、按 priority 覆盖。
+    /// 全局总开关在 `[input.dual_lookup] enable`，这里只声明表与匹配参数。
+    #[serde(default, rename = "dual_lookup")]
+    pub dual_lookups: Vec<DualLookupSpec>,
     /// 扩展词库的**发现目录**（`[[dictionary_dirs]]`）：目录里的词库文件在读方案时自动登记为
     /// 扩展库（默认关，由用户在「方案设置 → 扩展词库」里开），不必改方案文件。
     /// 注入发生在 `EngineManager::read_schema`，见 docs/design/schema-dict-discovery.md。
@@ -422,6 +426,49 @@ pub struct DictSpec {
     /// 主库合并、按权重排序时让其条目落在设计者选定的权重档，而非 weight=0 全部沉底。默认 None=用自身权重。
     #[serde(default)]
     pub default_weight: Option<i32>,
+}
+
+/// 双检规则表规格（`[[dual_lookup]]`）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DualLookupSpec {
+    #[serde(default)]
+    pub id: String,
+    /// 相对 `schemas/` 的路径，与 `[[dictionaries]].path` 同写法。
+    #[serde(default)]
+    pub path: String,
+    /// 同键冲突时的优先级，数值大者胜并完全覆盖败者。
+    #[serde(default)]
+    pub priority: i32,
+    /// 最多把最近几次上屏拼成前缀来匹配；0 = 不回溯。
+    #[serde(default = "default_dual_history_depth")]
+    pub history_depth: usize,
+    /// 双检自动上屏码长；0 = 继承主规则。
+    #[serde(default)]
+    pub dualcodelength: usize,
+    /// 规则未写候选位时的默认落点（从 1 起）。
+    #[serde(default = "default_dual_pos")]
+    pub default_pos: usize,
+}
+
+fn default_dual_history_depth() -> usize {
+    3
+}
+
+fn default_dual_pos() -> usize {
+    1
+}
+
+impl Default for DualLookupSpec {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            path: String::new(),
+            priority: 0,
+            history_depth: default_dual_history_depth(),
+            dualcodelength: 0,
+            default_pos: default_dual_pos(),
+        }
+    }
 }
 
 /// 扩展词库发现目录（[[dictionary_dirs]]）

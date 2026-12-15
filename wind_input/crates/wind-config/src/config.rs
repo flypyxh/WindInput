@@ -3245,6 +3245,16 @@ fn default_scope_relax_prefix() -> String {
     "·".to_string()
 }
 
+/// 双检总开关（`[input.dual_lookup]`）：默认关闭。
+///
+/// 词库表与匹配参数属方案数据，在 `flypy.schema.toml` 的 `[[dual_lookup]]` 段；
+/// 这里只决定「用户要不要这个功能」，关掉时方案里的表不必装载。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DualLookupConfig {
+    #[serde(default)]
+    pub enable: bool,
+}
+
 /// 联想（`[input.association]`）：上屏之后按上文推荐下一个词或标点。
 ///
 /// 与普通候选的根本差别在输入源——普通候选的输入是编码缓冲，联想的输入是刚上屏的文本。
@@ -3788,6 +3798,9 @@ pub struct InputConfig {
     /// 联想（上屏后按上文推荐下一个词/标点）。默认关。
     #[serde(default)]
     pub association: AssociationConfig,
+    /// 双检总开关。默认关；表与参数在方案的 `[[dual_lookup]]` 段。
+    #[serde(default)]
+    pub dual_lookup: DualLookupConfig,
     /// 候选窗定位方式（内部配置，见 [`CaretPlacementConfig`]）。
     /// `serde(default)`：旧配置文件无此段时取 [`CaretPlacementConfig::default`]。
     #[serde(default)]
@@ -3853,6 +3866,7 @@ impl Default for InputConfig {
             password_force_english: true,
             ignore_host_ime_switch: false,
             association: AssociationConfig::default(),
+            dual_lookup: DualLookupConfig::default(),
             caret: CaretPlacementConfig::default(),
         }
     }

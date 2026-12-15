@@ -6,6 +6,7 @@
 //! - 将 `convert` 请求分发到当前引擎
 
 use crate::codetable::CodeTableEngine;
+use crate::dual_lookup::{DualRule, DualTable};
 use crate::encoder;
 use crate::engine::{BoundaryResolution, ConvertOptions, ConvertResult, Engine, EngineType};
 use crate::freq_rerank::ProtectPolicy;
@@ -507,6 +508,9 @@ pub struct EngineManager {
     /// 词库清单这类随词库目录变化的字段不要从这里取：缓存只随方案失效与配置重载清，
     /// 不随词库目录变化清。失效同 `aux_settings_cache`（整表清 + 代次）。
     schema_def_cache: Mutex<HashMap<String, Option<Arc<Schema>>>>,
+    /// 双检规则表缓存（`schema_id` → 合并后的表；`None` = 该方案没配表）。
+    /// 与 `schema_def_cache` 同生同灭：`invalidate_schema_def_cache` 一并清空。
+    dual_cache: Mutex<HashMap<String, Option<Arc<DualTable>>>>,
     /// 各拼音方案的生效设置（内置默认 ⊕ 方案 `[engine.pinyin]`），与 `schema_def_cache` 同生同灭。
     pinyin_settings_cache: Mutex<HashMap<String, Arc<wind_config::config::PinyinGlobalConfig>>>,
     /// 同上，混输方案的融合设置（`[engine.mixed]`）。
@@ -933,6 +937,7 @@ impl EngineManager {
             codetable_settings_gen: std::sync::atomic::AtomicU64::new(0),
             schema_type_cache: Mutex::new(HashMap::new()),
             schema_def_cache: Mutex::new(HashMap::new()),
+            dual_cache: Mutex::new(HashMap::new()),
             pinyin_settings_cache: Mutex::new(HashMap::new()),
             mix_settings_cache: Mutex::new(HashMap::new()),
             english_settings_cache: Mutex::new(HashMap::new()),
@@ -6110,6 +6115,66 @@ impl EngineManager {
         def
     }
 
+    /// 双检规则表：按方案加载并把所有 `[[dual_lookup]]` 合并成一张索引。
+    ///
+    /// 按 `priority` 升序插入，同键高优先级覆盖低优先级（败者完全隐藏）；
+    /// 路径与词库同写法，走 `resolve_dict_file` 的层序解析。
+    pub fn dual_lookup_table(&self, schema_id: &str) -> Option<Arc<DualTable>> {
+        if let Some(cached) = self
+            .dual_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(schema_id)
+        {
+            return cached.clone();
+        }
+        let generation = self
+            .schema_def_gen
+            .load(std::sync::atomic::Ordering::Acquire);
+        let table = self.build_dual_lookup_table(schema_id);
+        let mut cache = self.dual_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if self.schema_def_gen.load(std::sync::atomic::Ordering::Acquire) == generation {
+            cache.insert(schema_id.to_string(), table.clone());
+        }
+        table
+    }
+
+    fn build_dual_lookup_table(&self, schema_id: &str) -> Option<Arc<DualTable>> {
+        let def = self.schema_def_cached(schema_id)?;
+        if def.dual_lookups.is_empty() {
+            return None;
+        }
+        let schemas_dir = self.data_dir.as_ref()?.join("schemas");
+        let mut specs: Vec<_> = def.dual_lookups.iter().collect();
+        specs.sort_by_key(|spec| spec.priority);
+        let mut rules = HashMap::new();
+        let mut history_depth = 0usize;
+        for spec in specs {
+            let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
+            let default_pos = if spec.default_pos == 0 { 1 } else { spec.default_pos };
+            for (key, rule) in crate::dual_lookup::parse_table_file(&path, default_pos) {
+                rules.insert(key, rule);
+            }
+            history_depth = history_depth.max(spec.history_depth);
+        }
+        if rules.is_empty() {
+            return None;
+        }
+        Some(Arc::new(DualTable::new(rules, history_depth)))
+    }
+
+    /// 双检命中查询；方案没配表或没命中都返回 `None`。
+    pub fn dual_lookup_hit(
+        &self,
+        schema_id: &str,
+        history: &[String],
+        code: &str,
+    ) -> Option<DualRule> {
+        self.dual_lookup_table(schema_id)?
+            .hit(history, code)
+            .cloned()
+    }
+
     /// 清 `schema_def_cache` 并推进失效代次（持锁完成）。
     fn invalidate_schema_def_cache(&self) {
         let mut cache = self
@@ -6117,6 +6182,10 @@ impl EngineManager {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         cache.clear();
+        self.dual_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.pinyin_settings_cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
