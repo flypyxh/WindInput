@@ -314,6 +314,14 @@ function Test-PeArch ([string]$path, [string]$platform) {
     finally { $fs.Dispose() }
 }
 
+# 版本字符串允许出现字母（如 1.26.12c.136）；Windows VERSIONINFO 的四个数值字段
+# 只接受数字，这里取每段首个连续数字，展示串仍用原始 $Version。
+function Get-VersionNumericPart ([string]$s) {
+    $m = [regex]::Match($s, '\d+')
+    if ($m.Success) { return $m.Value }
+    return "0"
+}
+
 # ---------- 构建: C++ TSF DLL (x64 + x86; CMake/MSVC) ----------
 # CMakeLists 把 DLL 写死输出到 ..\build[_dev], x86/x64 同名 wind_tsf.dll。
 # 故先编 x86 → 改名 _x86, 再编 x64 (保留无后缀名), 避免互相覆盖。
@@ -329,11 +337,12 @@ function Build-TsfAll ([string]$profile = "release", [string]$outdir = $null) {
     }
     $suffix = ""; $dvFlag = "OFF"
     if ($profile -eq "dev") { $suffix = "_dev"; $dvFlag = "ON" }
-    # 解析版本号 (写入版本资源)
+    # 解析版本号 (写入版本资源): 数值字段剥掉字母后缀, 展示串保持原样
     $vp = ($Version -split '[.\-]')
-    $vMaj = if ($vp.Count -ge 1) { $vp[0] } else { "0" }
-    $vMin = if ($vp.Count -ge 2) { $vp[1] } else { "0" }
-    $vPat = if ($vp.Count -ge 3) { $vp[2] } else { "0" }
+    $vMaj = if ($vp.Count -ge 1) { Get-VersionNumericPart $vp[0] } else { "0" }
+    $vMin = if ($vp.Count -ge 2) { Get-VersionNumericPart $vp[1] } else { "0" }
+    $vPat = if ($vp.Count -ge 3) { Get-VersionNumericPart $vp[2] } else { "0" }
+    $vBld = if ($vp.Count -ge 4) { Get-VersionNumericPart $vp[3] } else { "0" }
     $arm = ($Arch -eq "arm64")
     $archDesc = if ($arm) { "ARM64 + ARM64X 转发器 + x64 + x86" } else { "x64 + x86" }
     Say "`n[tsf] CMake 构建 $archDesc ($profile, VS2022/MSVC)..."
@@ -357,6 +366,7 @@ function Build-TsfAll ([string]$profile = "release", [string]$outdir = $null) {
             "-DWIND_DEV_VARIANT=$dvFlag" `
             "-DAPP_VERSION_STR=$Version" `
             "-DAPP_VERSION_MAJOR=$vMaj" "-DAPP_VERSION_MINOR=$vMin" "-DAPP_VERSION_PATCH=$vPat" `
+            "-DAPP_VERSION_BUILD=$vBld" `
             @outArgs @extraArgs `
             | Out-Null
         if ($LASTEXITCODE -ne 0) { ErrMsg "TSF $($a.A) CMake 配置失败!"; return $false }
