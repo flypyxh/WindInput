@@ -4382,12 +4382,19 @@ impl Coordinator {
         if !cand.is_command {
             return None;
         }
+        exit(self, state);
+        // 转码直通 `ime.rs(code, auto=N)`：与键盘 / 鼠标主路径同走同步 recode。
+        // 异步兜底 `cmd_recode_async` 在命令线程、会话已清，读不到上屏历史前缀，双检
+        // `replace=1`（如「女子 → 好」）不会命中，只会出常规候选。同步路径重出候选时
+        // 才能注入双检并按 auto 上屏——这也是引导码表转码要与常规编码转码表现一致的关键。
+        if let Some((recode_code, auto)) = parse_recode_command(&cand.phrase_template) {
+            return Some(self.commit_recode_command(state, &recode_code, auto));
+        }
         let input = if cand.group_code.is_empty() {
             code.to_string()
         } else {
             cand.group_code.clone()
         };
-        exit(self, state);
         Some(self.spawn_command_action(cand, input))
     }
 
