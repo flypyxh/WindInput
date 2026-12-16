@@ -6154,6 +6154,7 @@ impl EngineManager {
         // 同键多候选（pos=1/2/…）必须整组保留：Vec 交给 DualTable 聚合，不能用
         // HashMap::insert 覆盖，否则 `发#髮#of#1#1` 会被后面的 `发#發#of#2#1` 顶掉。
         let mut rules = Vec::new();
+        let mut assoc = Vec::new();
         let mut history_depth = 0usize;
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
@@ -6162,13 +6163,19 @@ impl EngineManager {
             } else {
                 spec.default_pos
             };
-            rules.extend(crate::dual_lookup::parse_table_file(&path, default_pos));
+            let parsed = crate::dual_lookup::parse_table_file_ex(&path, default_pos);
+            rules.extend(parsed.rules);
+            assoc.extend(parsed.assoc);
             history_depth = history_depth.max(spec.history_depth);
         }
-        if rules.is_empty() {
+        if rules.is_empty() && assoc.is_empty() {
             return None;
         }
-        Some(Arc::new(DualTable::new(rules, history_depth)))
+        Some(Arc::new(DualTable::new_with_assoc(
+            rules,
+            assoc,
+            history_depth,
+        )))
     }
 
     /// 双检命中查询；方案没配表或没命中都返回 `None`。
@@ -6204,6 +6211,13 @@ impl EngineManager {
         self.dual_lookup_table(schema_id)?
             .hit_all_with_depth(history, code)
             .map(|(depth, rules)| (rules.to_vec(), depth))
+    }
+
+    /// 双检联想：按上屏历史查下一段候选。历史最新在前，从最长拼接开始匹配。
+    pub fn dual_lookup_assoc_hit(&self, schema_id: &str, history: &[String]) -> Vec<String> {
+        self.dual_lookup_table(schema_id)
+            .and_then(|t| t.assoc_hit(history).map(|s| s.to_vec()))
+            .unwrap_or_default()
     }
 
     /// 清 `schema_def_cache` 并推进失效代次（持锁完成）。

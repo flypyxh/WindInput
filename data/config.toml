@@ -566,4 +566,4 @@ model = "wanxiang-mini.gram"
 # 双检
 [input.dual_lookup]
 enable = true
-
+assoc_pos = 0   # 0=不联想；1=占第一候选；2=占第二候选（第一留给空格）

@@ -633,6 +633,67 @@ impl Coordinator {
         !self.engine_mgr.is_pinyin()
     }
 
+    /// 双检 `&` 行联想链：按上屏历史查下一段，填入候选栏进入联想态。
+    ///
+    /// 与 [`Self::maybe_enter_assoc`] 的区别：数据源是方案的双检联想链而非全局联想词库，
+    /// 开关是 `[input.dual_lookup] assoc_pos`（0 = 不启用），与 `[input.association] kind` 解耦。
+    /// `assoc_pos = 1` 时联想段占候选首位（空格直接上屏）；`= 2` 时首位放一条**空白空格项**，
+    /// 联想段从第二位起——想打空格按空格，选联想按 2 / 方向键。
+    ///
+    /// 调用契约同 [`Self::maybe_enter_assoc`]：`reset_pinyin_composition` 之后、缓冲与候选已清空。
+    pub(crate) fn maybe_enter_dual_assoc(&self, state: &mut State) -> bool {
+        let pos = {
+            let d = &self.rt().config.input.dual_lookup;
+            if !d.enable {
+                return false;
+            }
+            d.assoc_pos
+        };
+        if pos == 0 {
+            return false;
+        }
+        let history = self.recent_commits_snapshot();
+        let schema_id = self.engine_mgr.active_schema_id();
+        let segments = self.engine_mgr.dual_lookup_assoc_hit(&schema_id, &history);
+        if segments.is_empty() {
+            return false;
+        }
+        let cfg = self.assoc_config();
+        state.clear_comment_flips();
+        let mut candidates: Vec<Candidate> = Vec::new();
+        if pos >= 2 {
+            // 首位留白：text 是单个空格，上屏即为空格；显示文本也为空（候选窗里是空白项）。
+            // source 用 Assoc 以复用「无编码、不记词频」语义；不记上屏历史——按空格就是打空格，
+            // 不该推进联想链（联想链只由 dual_assoc 候选推进）。
+            candidates.push(Candidate {
+                text: " ".to_string(),
+                display_text: " ".to_string(),
+                source: CandidateSource::Assoc,
+                dual_assoc_blank: true,
+                ..Default::default()
+            });
+        }
+        candidates.extend(segments.into_iter().enumerate().map(|(i, seg)| Candidate {
+            text: seg,
+            source: CandidateSource::Assoc,
+            // 联想段本身带标点，上屏后要写历史才能推进下一段。
+            dual_assoc: true,
+            id: format!("dual_assoc:{}", i),
+            ..Default::default()
+        }));
+        state.candidates = candidates;
+        self.reset_candidate_view(state);
+        let inline = self.preedit_in_app_effective();
+        state.preedit = if inline {
+            String::new()
+        } else {
+            self.rt().config.input.association.hint.clone()
+        };
+        self.unpin_composition_anchor_if_shown();
+        self.arm_assoc_hide(cfg.hide_after_ms);
+        true
+    }
+
     /// 按刚上屏的文本生成联想候选并进入联想态。返回是否真的进入了。
     ///
     /// # 调用契约
@@ -945,11 +1006,15 @@ impl Coordinator {
         if state.active.is_none()
             && state.committed_text.is_empty()
             && state.input_buffer.is_empty()
-            && self.maybe_enter_assoc(state, assoc_ctx, "")
         {
-            self.notify_ui_update(state);
-            // 与 `commit_selected` 同：上屏后重开占位组合，联想态才收得到后续按键。
-            return self.commit_then_new_composition(out, self.assoc_composition().to_string());
+            // 双检 & 联想优先：前缀可能由编码满码自动上屏，这条路径同样要起联想链。
+            if self.maybe_enter_dual_assoc(state)
+                || self.maybe_enter_assoc(state, assoc_ctx, "")
+            {
+                self.notify_ui_update(state);
+                // 与 `commit_selected` 同：上屏后重开占位组合，联想态才收得到后续按键。
+                return self.commit_then_new_composition(out, self.assoc_composition().to_string());
+            }
         }
         self.notify_ui_hide();
         Self::commit_action_with_replace(out, true, replace_backward)

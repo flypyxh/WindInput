@@ -1,15 +1,21 @@
 //! 双检规则表：解析、简写展开、索引与匹配（纯逻辑，可原生测试）。
 //!
-//! 规则行以 `#` 或 `&` 分段：`前缀[&分隔符]后缀[&分隔符]编码[&分隔符]候选位[&分隔符]替换`。
-//! 一条行可以有多个前缀段（小胖简写：最后一个前缀之后才是后缀），末尾三段恒为
-//! `编码 / 候选位 / 替换`。`&` 分隔的行额外带联想兼容语义，第一版与 `#` 同样参与双检注入。
+//! 规则行以 `#` 或 `&` 分段，末尾三段恒为 `编码 / 候选位 / 替换`：
+//! - `#` 行：`前缀[#后缀#编码#位#替换]`。前面可有多个前缀段（小胖简写：最后一个前缀
+//!   之后才是后缀），只参与**编码双检**。
+//! - `&` 行：`前缀&段1&段2&…&段N&编码&位&替换`。段数 N≥1（N=1 即旧写法）。除编码双检外，
+//!   还建**联想链**索引：前缀上屏后依次联想段1、段2……；编码非空时一次补全所有段拼接的
+//!   文本。编码空缺（`&&`）时只保留联想链、不进编码索引。
 //!
 //! 方括号语法（对齐小胖文档「简写」）：
 //! - `[词1|词2]`：任选其一，**或都不选**；
 //! - `[词1|词2]_`：必须取其一（`_` 紧跟右括号，本身不进文本）；
-//! - 方括号可嵌套，展开按顶层 `|` 切分。
+//! - 方括号可嵌套，展开按顶层 `|` 切分；
+//! - 段首单字符可选标点（如 `[。]`）按**与前一段末尾互补**：前一段已以此标点结尾则不补，
+//!   否则补上（同 `[，]` 前后缀互补）。
 //!
-//! 规则按 `(前缀, 编码)` 建索引；同键由调用方按表 `priority` 覆盖（高者胜、败者完全隐藏）。
+//! 规则按 `(前缀, 编码)` 建索引；联想链按累积前缀建索引；同键由调用方按表 `priority`
+//! 覆盖（高者胜、败者完全隐藏）。
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -34,7 +40,10 @@ pub struct DualRule {
 /// 早先的 `HashMap<key, DualRule>` 会让后写的覆盖前写的，只留最后一个候选。
 #[derive(Debug, Clone, Default)]
 pub struct DualTable {
+    /// 编码双检索引：`(前缀, 编码)` → 候选规则。
     rules: HashMap<(String, String), Vec<DualRule>>,
+    /// 联想链索引：`累积前缀` → 下一段候选（来自 `&` 行）。上屏一段后用它联下一段。
+    assoc: HashMap<String, Vec<String>>,
     history_depth: usize,
 }
 
@@ -42,6 +51,15 @@ impl DualTable {
     /// 从 `(键, 规则)` 列表建表：同键聚合、内容完全相同的行去重（词库里有大量整行重复，
     /// 如 `无可#厚非#hzfw#1#0` 出现两次），再按 `pos` 升序稳定排序（`pos` 相同保持表内顺序）。
     pub fn new(rules: Vec<((String, String), DualRule)>, history_depth: usize) -> Self {
+        Self::new_with_assoc(rules, Vec::new(), history_depth)
+    }
+
+    /// 同 [`Self::new`]，额外接收联想链 `(累积前缀, 下一段)` 列表。
+    pub fn new_with_assoc(
+        rules: Vec<((String, String), DualRule)>,
+        assoc: Vec<(String, String)>,
+        history_depth: usize,
+    ) -> Self {
         let mut grouped: HashMap<(String, String), Vec<DualRule>> = HashMap::new();
         for (key, rule) in rules {
             let group = grouped.entry(key).or_default();
@@ -53,14 +71,42 @@ impl DualTable {
         for group in grouped.values_mut() {
             group.sort_by_key(|r| r.pos);
         }
+        let mut assoc_grouped: HashMap<String, Vec<String>> = HashMap::new();
+        for (prefix, segment) in assoc {
+            let group = assoc_grouped.entry(prefix).or_default();
+            if !group.contains(&segment) {
+                group.push(segment);
+            }
+        }
         Self {
             rules: grouped,
+            assoc: assoc_grouped,
             history_depth,
         }
     }
 
     pub fn rule_count(&self) -> usize {
         self.rules.values().map(|v| v.len()).sum()
+    }
+
+    pub fn assoc_count(&self) -> usize {
+        self.assoc.values().map(|v| v.len()).sum()
+    }
+
+    /// 按上屏历史查联想下一段。`history` 最新在前，从最长拼接开始试（同 [`Self::hit`] 口径）。
+    /// 命中返回该前缀对应的全部下一段候选（多条全列），无命中返回 `None`。
+    pub fn assoc_hit(&self, history: &[String]) -> Option<&[String]> {
+        let max = self.history_depth.max(32).min(history.len());
+        for depth in (1..=max).rev() {
+            let mut prefix = String::new();
+            for part in history[..depth].iter().rev() {
+                prefix.push_str(part);
+            }
+            if let Some(segments) = self.assoc.get(&prefix) {
+                return Some(segments.as_slice());
+            }
+        }
+        None
     }
 
     /// 按上屏历史查规则。`history` 最新在前；从最长拼接开始试，最长命中优先。
@@ -99,23 +145,42 @@ impl DualTable {
     }
 }
 
-/// 解析一张双检表文件，产出可合并的 `(键, 规则)` 列表。
-///
-/// YAML 头 `...` 之后才是正文；行首 `#` 是注释，遇到独占一行的 `# no comment` 后
-/// 行首 `#` 转为数据（空前缀规则）。表内重复键后进覆盖前进。
-pub fn parse_table_file(path: &Path, default_pos: usize) -> Vec<((String, String), DualRule)> {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    parse_table(&content, default_pos)
+/// 一张表的解析结果，同时含编码双检规则与联想链边。
+pub struct ParsedTable {
+    pub rules: Vec<((String, String), DualRule)>,
+    /// `&` 行产出的联想链边：`(累积前缀, 下一段)`。
+    pub assoc: Vec<(String, String)>,
 }
 
-/// 解析双检表文本，供测试与文件解析共用。
+/// 解析一张双检表文件。YAML 头 `...` 之后才是正文；行首 `#` 是注释，遇到独占一行的
+/// `# no comment` 后行首 `#` 转为数据（空前缀规则）。
+pub fn parse_table_file_ex(path: &Path, default_pos: usize) -> ParsedTable {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return ParsedTable {
+            rules: Vec::new(),
+            assoc: Vec::new(),
+        };
+    };
+    parse_table_ex(&content, default_pos)
+}
+
+/// 只取编码规则的便捷入口（现有测试与调用方兼容）。
+pub fn parse_table_file(path: &Path, default_pos: usize) -> Vec<((String, String), DualRule)> {
+    parse_table_file_ex(path, default_pos).rules
+}
+
+/// 解析双检表文本。
 pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), DualRule)> {
+    parse_table_ex(content, default_pos).rules
+}
+
+/// 完整解析：产出编码规则 + 联想链。供引擎建索引用。
+pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
     let normalized = wind_utils::text::normalize_input(content);
     let body = body_after_header(&normalized);
     let mut comments_on = true;
-    let mut out: Vec<((String, String), DualRule)> = Vec::new();
+    let mut rules: Vec<((String, String), DualRule)> = Vec::new();
+    let mut assoc: Vec<(String, String)> = Vec::new();
     for raw in body.lines() {
         let line = raw.trim_end_matches('\r');
         if line.trim_end() == "# no comment" {
@@ -132,42 +197,117 @@ pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), 
             continue;
         }
         let code = parts[parts.len() - 3].trim();
-        if code.is_empty() {
-            continue;
-        }
         let pos = parts[parts.len() - 2]
             .trim()
             .parse::<usize>()
             .unwrap_or(default_pos);
         let replace = parts[parts.len() - 1].trim() == "1";
-        // 前缀 / 后缀不 trim：半角空格可以是有效前缀（如 ` #　#ohhs#1#1` 用空格换全角空格），
-        // trim 会把它裁成空串导致永不命中。只有末三段（编码 / 位 / 替换）才 trim。
-        let suffix_pattern = parts[parts.len() - 4];
-        let prefix_patterns = &parts[..parts.len() - 4];
-        let suffixes = expand_annotated(suffix_pattern);
-        let mut prefixes: Vec<Expanded> = Vec::new();
-        for pattern in prefix_patterns {
-            prefixes.extend(expand_annotated(pattern));
-        }
-        // 多前缀简写展开成多条独立规则；可选块允许空前缀（等价于无条件命中）。
-        // 前后缀同名可选块必须互补：如 `A[，]&[，]B` 只产 `A`→`，B` 与 `A，`→`B`，
-        // 不产「双逗号」或「零逗号」组合。
-        for (prefix, pre_marks) in &prefixes {
-            for (suffix, suf_marks) in &suffixes {
-                if !blocks_complementary(pre_marks, suf_marks) {
-                    continue;
+        // 前缀 / 段不 trim：半角空格可以是有效前缀（如 ` #　#ohhs#1#1`），trim 会裁成空串
+        // 导致永不命中。只有末三段（编码 / 位 / 替换）才 trim。
+        if sep == '&' {
+            // & 行：第一个 & 前是前缀，其后到倒数第三段全是后缀段（N≥1）。
+            let prefix_pattern = parts[0];
+            let segment_patterns = &parts[1..parts.len() - 3];
+            for (prefix, segments) in expand_amp_paths(prefix_pattern, segment_patterns) {
+                // 联想链：前缀 → 段1 → 段2 …，每一步的累积前缀是之前所有文本的拼接。
+                let mut cumulative = prefix.clone();
+                for seg in &segments {
+                    assoc.push((cumulative.clone(), seg.clone()));
+                    cumulative.push_str(seg);
                 }
-                let rule = DualRule {
-                    suffix: suffix.clone(),
-                    pos,
-                    replace,
-                    assoc: sep == '&',
-                };
-                out.push(((prefix.clone(), code.to_string()), rule));
+                // 编码补全：编码非空时一次补全全部后缀拼接；编码空缺则只留联想链。
+                if !code.is_empty() {
+                    let suffix = segments.concat();
+                    rules.push((
+                        (prefix.clone(), code.to_string()),
+                        DualRule {
+                            suffix,
+                            pos,
+                            replace,
+                            assoc: true,
+                        },
+                    ));
+                }
+            }
+        } else {
+            // # 行：多前缀简写 × 单后缀，同名可选块前后互补。
+            if code.is_empty() {
+                continue;
+            }
+            let suffix_pattern = parts[parts.len() - 4];
+            let prefix_patterns = &parts[..parts.len() - 4];
+            let suffixes = expand_annotated(suffix_pattern);
+            let mut prefixes: Vec<Expanded> = Vec::new();
+            for pattern in prefix_patterns {
+                prefixes.extend(expand_annotated(pattern));
+            }
+            for (prefix, pre_marks) in &prefixes {
+                for (suffix, suf_marks) in &suffixes {
+                    if !blocks_complementary(pre_marks, suf_marks) {
+                        continue;
+                    }
+                    rules.push((
+                        (prefix.clone(), code.to_string()),
+                        DualRule {
+                            suffix: suffix.clone(),
+                            pos,
+                            replace,
+                            assoc: false,
+                        },
+                    ));
+                }
             }
         }
     }
-    out
+    ParsedTable { rules, assoc }
+}
+
+/// 展开一条 `&` 行的前缀 + 后缀段序列，返回多条 `(前缀, 段序列)` 路径。
+///
+/// 段间标点互补：后段开头的单字符标点可选块（如 `[。]`）与前一段末尾字符互补——
+/// 前段已以此标点结尾则不补，否则补上。`[，]` 前后缀同名块也由同一规则覆盖。
+fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(String, Vec<String>)> {
+    let mut paths: Vec<(String, Vec<String>)> = expand_annotated(prefix_pattern)
+        .into_iter()
+        .map(|(text, _)| (text, Vec::new()))
+        .collect();
+    for seg_pattern in segment_patterns {
+        let variants = expand_annotated(seg_pattern);
+        let mut next = Vec::new();
+        for (prefix, segments) in &paths {
+            let prev = segments
+                .last()
+                .map(|s| s.as_str())
+                .unwrap_or(prefix.as_str());
+            for (text, marks) in &variants {
+                if !tail_punct_complementary(prev, marks) {
+                    continue;
+                }
+                let mut segs = segments.clone();
+                segs.push(text.clone());
+                next.push((prefix.clone(), segs));
+            }
+        }
+        paths = next;
+    }
+    paths
+}
+
+/// 后段开头的单字符标点可选块与前段末尾互补。非标点块（如 `[四方|威风]`）不约束。
+fn tail_punct_complementary(prev: &str, marks: &BTreeMap<String, bool>) -> bool {
+    let last = prev.chars().last();
+    for (name, chosen) in marks {
+        let mut it = name.chars();
+        let Some(ch) = it.next() else { continue };
+        if it.next().is_some() || ch.is_alphanumeric() {
+            continue;
+        }
+        let prev_ends = last == Some(ch);
+        if *chosen == prev_ends {
+            return false;
+        }
+    }
+    true
 }
 
 /// 取 YAML 头 `...` 之后的正文；没有 `...` 时整篇都当正文。
@@ -561,5 +701,71 @@ mod tests {
                 .iter()
                 .any(|((p, c), r)| p.is_empty() && c == "abc" && r.suffix == "后缀")
         );
+    }
+
+    #[test]
+    fn amp_chain_full_suffix_and_assoc_edges() {
+        // 多段 & 行：第一段是前缀，其后全是后缀段；编码一次补全全部拼接，
+        // 同时逐段建联想链。`[。]` 与前段末尾互补（前段无句号 → 补一个）。
+        let text = "---\n...\n滚滚长江东逝水&，浪花淘尽英雄&[。]是非成败转头空。&青山依旧在，&都付笑谈中。&ohhc&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let full = format!("，浪花淘尽英雄。是非成败转头空。青山依旧在，都付笑谈中。");
+        assert!(
+            parsed
+                .rules
+                .iter()
+                .any(|((p, c), r)| p == "滚滚长江东逝水" && c == "ohhc" && r.suffix == full),
+            "编码一次补全全部后缀"
+        );
+        let edges = |prefix: &str| -> Vec<String> {
+            parsed
+                .assoc
+                .iter()
+                .filter(|(p, _)| p == prefix)
+                .map(|(_, s)| s.clone())
+                .collect()
+        };
+        assert_eq!(edges("滚滚长江东逝水"), vec!["，浪花淘尽英雄"]);
+        assert_eq!(edges("滚滚长江东逝水，浪花淘尽英雄"), vec!["。是非成败转头空。"]);
+        assert_eq!(
+            edges("滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。"),
+            vec!["青山依旧在，"]
+        );
+        assert!(!edges("滚滚长江东逝水，浪花淘尽英雄，").contains(&"是非成败转头空。".to_string()));
+    }
+
+    #[test]
+    fn empty_code_amp_only_assoc_no_code_rule() {
+        // 编码空缺：只在联想时出后缀，不进编码索引。
+        let text = "---\n...\n八仙过海[，]&[，]各显神通&&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        assert!(parsed.rules.is_empty(), "空编码不产编码规则");
+        assert!(
+            parsed
+                .assoc
+                .iter()
+                .any(|(p, s)| p == "八仙过海" && s == "，各显神通")
+        );
+        assert!(
+            parsed
+                .assoc
+                .iter()
+                .any(|(p, s)| p == "八仙过海，" && s == "各显神通")
+        );
+    }
+
+    #[test]
+    fn assoc_hit_prefers_longest_history_and_lists_all() {
+        let text = "---\n...\nA&B&C&x&1&0\nAB&D&y&1&0\nA&E&z&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table = DualTable::new_with_assoc(parsed.rules, parsed.assoc, 5);
+        // 历史最新在前：["B","A"] 拼成 "AB" → 命中「AB→C/D」而非更短的「A→B/E」。
+        let hit = table
+            .assoc_hit(&["B".to_string(), "A".to_string()])
+            .expect("应命中");
+        assert!(hit.contains(&"C".to_string()) && hit.contains(&"D".to_string()));
+        let hit = table.assoc_hit(&["A".to_string()]).expect("应命中");
+        assert_eq!(hit.len(), 2, "A 下一段有 B、E 两条，全部列出");
+        assert!(hit.contains(&"B".to_string()) && hit.contains(&"E".to_string()));
     }
 }

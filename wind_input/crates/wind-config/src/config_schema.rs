@@ -567,6 +567,8 @@ static REGISTRY: &[ConfigField] = &[
     f("input.ignore_host_ime_switch", Bool),
     // 双检总开关。默认关；词库表与匹配参数在方案的 [[dual_lookup]] 段
     f("input.dual_lookup.enable", Bool),
+    // & 类词条联想的候选位次：0 不联想 / 1 占候选首位 / 2 占次位（首位留空白空格项）
+    f("input.dual_lookup.assoc_pos", Int),
     // 联想。kind 兼任开关与类型（"off" 即关）。本段是**桌面基线**，移动端的差异走
     // [mobile.association]——值域里不留平台哨兵。
     f("input.association.kind", Enum(&["off", "word", "smart"])),

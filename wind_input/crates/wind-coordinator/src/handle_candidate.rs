@@ -3892,7 +3892,23 @@ impl Coordinator {
             } else {
                 final_simplified.clone()
             };
+            let from_dual_assoc = cand.dual_assoc;
+            let dual_blank = cand.dual_assoc_blank;
             self.reset_pinyin_composition(state);
+            // 双检 `&` 联想链：上屏的这一段要写进历史，下一段才能按累积前缀命中。
+            // 联想候选走 from_assoc 分支跳过了 record_selection_cand（那里才 push 历史），
+            // 故这里补记；普通候选（前缀）已由 record_selection_cand 记过，不重复。
+            // 首位空白空格项不记历史：它就是用户想打的空格，不该污染联想链前缀。
+            if from_dual_assoc && !dual_blank {
+                self.push_commit_history(&cand.text);
+            }
+            // 双检联想优先于全局联想：开关在 `[input.dual_lookup] assoc_pos`，与全局
+            // `association.kind` 解耦。选中首位空白项 = 用户要打空格，此处不再续链。
+            // 命中即进联想态返回；未命中再走下面的全局联想。
+            if !dual_blank && self.maybe_enter_dual_assoc(state) {
+                self.notify_ui_update(state);
+                return self.commit_then_new_composition(out, self.assoc_composition().to_string());
+            }
             // 联想入口。位置即契约：`reset_pinyin_composition` 刚把缓冲与候选清空，正是
             // `maybe_enter_assoc` 要的状态；六类选词触发全汇于本分支，一处接线即覆盖。
             // `assoc_may_chain`：一次性档下选中联想候选后不再续。`on_screen` 是选前缀延伸联想时整词里

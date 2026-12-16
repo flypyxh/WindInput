@@ -3245,14 +3245,30 @@ fn default_scope_relax_prefix() -> String {
     "·".to_string()
 }
 
-/// 双检总开关（`[input.dual_lookup]`）：默认关闭。
+/// 双检开关与 `&` 类词条联想（`[input.dual_lookup]`）：默认关闭。
 ///
 /// 词库表与匹配参数属方案数据，在 `flypy.schema.toml` 的 `[[dual_lookup]]` 段；
 /// 这里只决定「用户要不要这个功能」，关掉时方案里的表不必装载。
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+///
+/// `assoc_pos` 只作用于 `&` 行的联想链，与全局 `[input.association]` 解耦：
+/// - 0（默认）：不联想，只保留编码双检；
+/// - 1：联想下一段占候选第一位（空格直接上屏联想）；
+/// - 2：候选第一位留给空白空格项，联想从第二位起（想打空格按空格，选联想按 2 / 方向键）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DualLookupConfig {
     #[serde(default)]
     pub enable: bool,
+    #[serde(default)]
+    pub assoc_pos: usize,
+}
+
+impl Default for DualLookupConfig {
+    fn default() -> Self {
+        Self {
+            enable: false,
+            assoc_pos: 0,
+        }
+    }
 }
 
 /// 联想（`[input.association]`）：上屏之后按上文推荐下一个词或标点。

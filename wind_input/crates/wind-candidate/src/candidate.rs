@@ -462,6 +462,14 @@ pub struct Candidate {
     /// 与 `commit_override` 方向相反、别互相顶替。不推送 UI。
     #[serde(skip)]
     pub display_text: String,
+    /// 本候选来自双检 `&` 行的联想链（`[input.dual_lookup] assoc_pos`）。来源仍是 `Assoc`，
+    /// 故词频/联想态语义照旧；此位只用于上屏后把这一段写进上屏历史、推进联想链下一段。
+    #[serde(skip)]
+    pub dual_assoc: bool,
+    /// 双检联想 `assoc_pos=2` 时占候选首位的空白空格项：上屏后应结束联想链，
+    /// 不再查下一段（用户选它是「就想打个空格」，不是接联想）。
+    #[serde(skip)]
+    pub dual_assoc_blank: bool,
     pub actions: Vec<Action>,
 }
 
@@ -522,6 +530,8 @@ impl Default for Candidate {
             template_source: None,
             id: String::new(),
             display_text: String::new(),
+            dual_assoc: false,
+            dual_assoc_blank: false,
             actions: Vec::new(),
         }
     }
