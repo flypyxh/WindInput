@@ -364,10 +364,10 @@ fn expand_annotated(pattern: &str) -> Vec<Expanded> {
 /// 只在一边的块不约束（如 `[四方|威风]#八面` 的前缀任选块）。
 fn blocks_complementary(prefix: &BTreeMap<String, bool>, suffix: &BTreeMap<String, bool>) -> bool {
     for (name, pre_chosen) in prefix {
-        if let Some(suf_chosen) = suffix.get(name) {
-            if pre_chosen == suf_chosen {
-                return false;
-            }
+        if let Some(suf_chosen) = suffix.get(name)
+            && pre_chosen == suf_chosen
+        {
+            return false;
         }
     }
     true
@@ -709,7 +709,7 @@ mod tests {
         // 同时逐段建联想链。`[。]` 与前段末尾互补（前段无句号 → 补一个）。
         let text = "---\n...\n滚滚长江东逝水&，浪花淘尽英雄&[。]是非成败转头空。&青山依旧在，&都付笑谈中。&ohhc&1&0\n";
         let parsed = parse_table_ex(text, 1);
-        let full = format!("，浪花淘尽英雄。是非成败转头空。青山依旧在，都付笑谈中。");
+        let full = "，浪花淘尽英雄。是非成败转头空。青山依旧在，都付笑谈中。".to_string();
         assert!(
             parsed
                 .rules
