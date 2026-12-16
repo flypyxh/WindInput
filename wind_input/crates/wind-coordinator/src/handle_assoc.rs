@@ -1008,9 +1008,7 @@ impl Coordinator {
             && state.input_buffer.is_empty()
         {
             // 双检 & 联想优先：前缀可能由编码满码自动上屏，这条路径同样要起联想链。
-            if self.maybe_enter_dual_assoc(state)
-                || self.maybe_enter_assoc(state, assoc_ctx, "")
-            {
+            if self.maybe_enter_dual_assoc(state) || self.maybe_enter_assoc(state, assoc_ctx, "") {
                 self.notify_ui_update(state);
                 // 与 `commit_selected` 同：上屏后重开占位组合，联想态才收得到后续按键。
                 return self.commit_then_new_composition(out, self.assoc_composition().to_string());

@@ -726,7 +726,10 @@ mod tests {
                 .collect()
         };
         assert_eq!(edges("滚滚长江东逝水"), vec!["，浪花淘尽英雄"]);
-        assert_eq!(edges("滚滚长江东逝水，浪花淘尽英雄"), vec!["。是非成败转头空。"]);
+        assert_eq!(
+            edges("滚滚长江东逝水，浪花淘尽英雄"),
+            vec!["。是非成败转头空。"]
+        );
         assert_eq!(
             edges("滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。"),
             vec!["青山依旧在，"]
