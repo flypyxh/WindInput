@@ -565,5 +565,5 @@ model = "wanxiang-mini.gram"
 
 # 双检
 [input.dual_lookup]
-enable = false        # 默认关
+enable = true
 
