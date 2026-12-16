@@ -28,27 +28,45 @@ pub struct DualRule {
 }
 
 /// 一张双检表的运行时索引。
+///
+/// 同一个 `(前缀, 编码)` 可以有多条规则——词库用 `pos=1/2/…` 表达同前缀同编码下的
+/// 多个候选（如 `发#髮#of#1#1` 与 `发#發#of#2#1`）。键必须映射到**规则列表**，
+/// 早先的 `HashMap<key, DualRule>` 会让后写的覆盖前写的，只留最后一个候选。
 #[derive(Debug, Clone, Default)]
 pub struct DualTable {
-    rules: HashMap<(String, String), DualRule>,
+    rules: HashMap<(String, String), Vec<DualRule>>,
     history_depth: usize,
 }
 
 impl DualTable {
-    pub fn new(rules: HashMap<(String, String), DualRule>, history_depth: usize) -> Self {
+    /// 从 `(键, 规则)` 列表建表：同键聚合、内容完全相同的行去重（词库里有大量整行重复，
+    /// 如 `无可#厚非#hzfw#1#0` 出现两次），再按 `pos` 升序稳定排序（`pos` 相同保持表内顺序）。
+    pub fn new(rules: Vec<((String, String), DualRule)>, history_depth: usize) -> Self {
+        let mut grouped: HashMap<(String, String), Vec<DualRule>> = HashMap::new();
+        for (key, rule) in rules {
+            let group = grouped.entry(key).or_default();
+            // 同键且 suffix/pos/replace/assoc 全同 ⇒ 同一条规则，只留一条（兼容旧 HashMap 的去重效果）。
+            if !group.contains(&rule) {
+                group.push(rule);
+            }
+        }
+        for group in grouped.values_mut() {
+            group.sort_by_key(|r| r.pos);
+        }
         Self {
-            rules,
+            rules: grouped,
             history_depth,
         }
     }
 
     pub fn rule_count(&self) -> usize {
-        self.rules.len()
+        self.rules.values().map(|v| v.len()).sum()
     }
 
     /// 按上屏历史查规则。`history` 最新在前；从最长拼接开始试，最长命中优先。
     ///
     /// 分多次上屏的前缀（「小」「胖」两次）按旧→新拼回「小胖」，与一次上屏同键。
+    /// 同键多条时返回 `pos` 最小的首选（= 候选第一位）。
     pub fn hit(&self, history: &[String], code: &str) -> Option<&DualRule> {
         self.hit_with_depth(history, code).map(|(_, r)| r)
     }
@@ -56,14 +74,25 @@ impl DualTable {
     /// 同 [`Self::hit`]，额外返回命中的历史条数（最新前 `depth` 条拼成前缀）。
     /// `replace=1` 上屏时据此回删这段前缀。
     pub fn hit_with_depth(&self, history: &[String], code: &str) -> Option<(usize, &DualRule)> {
+        self.hit_all_with_depth(history, code)
+            .map(|(depth, rules)| (depth, &rules[0]))
+    }
+
+    /// 同 [`Self::hit_with_depth`]，但返回同键的**全部候选规则**（已按 `pos` 升序），
+    /// 供注入端按 pos 生成多条候选。前缀命中长度仍按最长优先。
+    pub fn hit_all_with_depth(
+        &self,
+        history: &[String],
+        code: &str,
+    ) -> Option<(usize, &[DualRule])> {
         let max = self.history_depth.min(history.len());
         for depth in (1..=max).rev() {
             let mut prefix = String::new();
             for part in history[..depth].iter().rev() {
                 prefix.push_str(part);
             }
-            if let Some(rule) = self.rules.get(&(prefix, code.to_string())) {
-                return Some((depth, rule));
+            if let Some(rules) = self.rules.get(&(prefix, code.to_string())) {
+                return Some((depth, rules.as_slice()));
             }
         }
         None
@@ -336,8 +365,7 @@ mod tests {
 
     #[test]
     fn hit_with_depth_returns_prefix_length() {
-        let mut rules = HashMap::new();
-        rules.insert(
+        let rules = vec![(
             ("出".to_string(), "of".to_string()),
             DualRule {
                 suffix: "齣".into(),
@@ -345,7 +373,7 @@ mod tests {
                 replace: true,
                 assoc: false,
             },
-        );
+        )];
         let table = DualTable::new(rules, 3);
         let (depth, rule) = table
             .hit_with_depth(&["出".to_string()], "of")
@@ -375,25 +403,26 @@ mod tests {
 
     #[test]
     fn longest_history_hit_wins() {
-        let mut rules = HashMap::new();
-        rules.insert(
-            ("小胖".to_string(), "sr".to_string()),
-            DualRule {
-                suffix: "输入法".into(),
-                pos: 1,
-                replace: false,
-                assoc: false,
-            },
-        );
-        rules.insert(
-            ("胖".to_string(), "sr".to_string()),
-            DualRule {
-                suffix: "胖输入法".into(),
-                pos: 1,
-                replace: false,
-                assoc: false,
-            },
-        );
+        let rules = vec![
+            (
+                ("小胖".to_string(), "sr".to_string()),
+                DualRule {
+                    suffix: "输入法".into(),
+                    pos: 1,
+                    replace: false,
+                    assoc: false,
+                },
+            ),
+            (
+                ("胖".to_string(), "sr".to_string()),
+                DualRule {
+                    suffix: "胖输入法".into(),
+                    pos: 1,
+                    replace: false,
+                    assoc: false,
+                },
+            ),
+        ];
         let table = DualTable::new(rules, 3);
         let history = vec!["胖".to_string(), "小".to_string()];
         assert_eq!(
@@ -407,6 +436,39 @@ mod tests {
             Some("胖输入法")
         );
         assert!(table.hit(&history, "zz").is_none());
+    }
+
+    #[test]
+    fn same_key_rules_survive_and_sort_by_pos() {
+        // 真机数据：`发#髮#of#1#1` 与 `发#發#of#2#1` 同键，旧实现后写覆盖前写只剩「發」。
+        let text = "---\n...\n发#髮#of#1#1\n发#發#of#2#1\n";
+        let rules = parse_table(text, 1);
+        assert_eq!(rules.len(), 2, "同键两条都要保留");
+        let table = DualTable::new(rules, 1);
+        let (depth, all) = table
+            .hit_all_with_depth(&["发".to_string()], "of")
+            .expect("应命中");
+        assert_eq!(depth, 1);
+        assert_eq!(
+            all.iter().map(|r| r.suffix.as_str()).collect::<Vec<_>>(),
+            vec!["髮", "發"],
+            "按 pos 升序：1 髮、2 發"
+        );
+        assert_eq!(table.rule_count(), 2);
+    }
+
+    #[test]
+    fn identical_duplicate_rows_collapse_to_one_candidate() {
+        // 词库里整行重复很常见（如 `无可#厚非#hzfw#1#0` 出现两次），去重后仍只出一条。
+        let text = "---\n...\n无可#厚非#hzfw#1#0\n无可#厚非#hzfw#1#0\n";
+        let rules = parse_table(text, 1);
+        assert_eq!(rules.len(), 2);
+        let table = DualTable::new(rules, 1);
+        assert_eq!(table.rule_count(), 1, "整行重复折叠成一条");
+        let (_, all) = table
+            .hit_all_with_depth(&["无可".to_string()], "hzfw")
+            .expect("应命中");
+        assert_eq!(all.len(), 1);
     }
 
     #[test]

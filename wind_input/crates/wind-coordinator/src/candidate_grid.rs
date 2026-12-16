@@ -328,21 +328,26 @@ impl Coordinator {
     /// 整次跳过是**原子**的：这 steps 行里只要有一行跳不动（没有下一行 / 没有下一页），
     /// 整次按键作废、高亮停在按下前的那一行——不半路停到另一条带号行上，也不触发末页放宽
     /// （那是普通翻页键的出路，「跳过带号行」的语义里没有放宽）。想往回看用前翻页键。
-    /// 逐行走 `grid_move_row` 而不是 `grid_scroll`：后者跳不动时会放宽并重建候选，正好是
-    /// 这里要避免的「末页还能再跳一行」。
+    /// 逐行走「不扩容」的原地换行，而不是 `grid_move_row`：后者在接近末页时会
+    /// `grid_ensure_loaded` 扩容重建候选，把末页又推出新的一行——正是这里要避免的
+    /// 「末页还能再跳到下一行带号行」（`grid_page_skip_numbered` 的语义里没有放宽）。
     fn grid_scroll_past_numbered(&self, state: &mut State) -> bool {
         let pp = self.page_size(state).max(1);
         let steps = self.grid_index_span(state).div_ceil(pp).max(1);
         let origin = (state.current_page, state.selected_index, state.grid_top);
         for _ in 0..steps {
-            if !self.grid_move_row(state, true) {
-                // `grid_move_row` 失败前只可能清悬停、按需扩容候选，两者都不改高亮位置；
-                // 但前面几步已经移动过，故三个位置字段一律还原。扩容出来的候选留着无妨。
+            // 已到当前已加载候选的末页就跳不动：整次作废、位置全部还原。
+            if state.current_page + 1 >= self.total_pages(state) {
                 state.current_page = origin.0;
                 state.selected_index = origin.1;
                 state.grid_top = origin.2;
                 return false;
             }
+            self.clear_hover();
+            let col = state.selected_index;
+            Self::turn_page(state, state.current_page + 1);
+            self.grid_land_column(state, col);
+            self.grid_follow(state);
         }
         true
     }

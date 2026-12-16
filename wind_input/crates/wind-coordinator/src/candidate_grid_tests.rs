@@ -403,6 +403,37 @@ fn page_key_skip_does_nothing_at_last_page_and_prev_still_works() {
     assert_eq!(view(&c).0, 0, "前翻页键照常往回翻");
 }
 
+/// 真机 bug：`has_more=true`（还能扩容）时，末页按「跳过带号行」的翻页键，旧实现逐行走
+/// `grid_move_row`，后者 `grid_ensure_loaded` 扩容重建候选、把末页又推出一行，于是高亮
+/// 反而落到下一行带序号的行（录屏里末页停不住）。修后该路径不扩容，末页必须停住。
+#[test]
+fn page_key_skip_stays_put_at_last_page_even_when_more_candidates() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_index_fill = "rows".into();
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 2); // 两页两行，两行都带序号
+    // 标记「引擎还有候选」：`grid_ensure_loaded` 一旦被调用就会触发扩容把末页顶出去。
+    c.state.lock().unwrap().has_more = true;
+
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 展开
+    assert_eq!(view(&c).0, 0, "前置：高亮在第一行");
+
+    let limit_before = c.state.lock().unwrap().candidate_limit;
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 0, "末页停住，不跳到下一行带号行");
+    assert_eq!(
+        c.state.lock().unwrap().candidate_limit,
+        limit_before,
+        "跳过带号行不触发扩容重建"
+    );
+}
+
 /// 只有一页时不展开，也就不下移。
 #[test]
 fn advance_does_nothing_when_single_page() {

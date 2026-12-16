@@ -6151,7 +6151,9 @@ impl EngineManager {
         let schemas_dir = self.data_dir.as_ref()?.join("schemas");
         let mut specs: Vec<_> = def.dual_lookups.iter().collect();
         specs.sort_by_key(|spec| spec.priority);
-        let mut rules = HashMap::new();
+        // 同键多候选（pos=1/2/…）必须整组保留：Vec 交给 DualTable 聚合，不能用
+        // HashMap::insert 覆盖，否则 `发#髮#of#1#1` 会被后面的 `发#發#of#2#1` 顶掉。
+        let mut rules = Vec::new();
         let mut history_depth = 0usize;
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
@@ -6160,9 +6162,7 @@ impl EngineManager {
             } else {
                 spec.default_pos
             };
-            for (key, rule) in crate::dual_lookup::parse_table_file(&path, default_pos) {
-                rules.insert(key, rule);
-            }
+            rules.extend(crate::dual_lookup::parse_table_file(&path, default_pos));
             history_depth = history_depth.max(spec.history_depth);
         }
         if rules.is_empty() {
@@ -6192,6 +6192,18 @@ impl EngineManager {
         self.dual_lookup_table(schema_id)?
             .hit_with_depth(history, code)
             .map(|(depth, rule)| (rule.clone(), depth))
+    }
+
+    /// 同键全部候选规则（按 pos 升序）+ 命中历史条数，供注入端生成 `1. 髮 / 2. 發` 多条候选。
+    pub fn dual_lookup_hit_all_with_depth(
+        &self,
+        schema_id: &str,
+        history: &[String],
+        code: &str,
+    ) -> Option<(Vec<DualRule>, usize)> {
+        self.dual_lookup_table(schema_id)?
+            .hit_all_with_depth(history, code)
+            .map(|(depth, rules)| (rules.to_vec(), depth))
     }
 
     /// 清 `schema_def_cache` 并推进失效代次（持锁完成）。

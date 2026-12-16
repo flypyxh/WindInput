@@ -1967,35 +1967,37 @@ impl Coordinator {
         {
             let history = self.recent_commits_snapshot();
             let schema_id = self.engine_mgr.active_schema_id();
-            if let Some((rule, depth)) = self.engine_mgr.dual_lookup_hit_with_depth(
+            if let Some((rules, depth)) = self.engine_mgr.dual_lookup_hit_all_with_depth(
                 &schema_id,
                 &history,
                 &state.input_buffer,
             ) {
-                // replace=1：回删屏幕上刚上屏的前缀。长度取「实际上屏形态」（简繁转换后），
-                // 且按 UTF-16 单元计（ReplaceBackward.count 的量纲）。
-                let replace_backward = if rule.replace {
-                    let shown = self.recent_shown_snapshot();
-                    shown
-                        .iter()
-                        .take(depth)
-                        .map(|s| s.encode_utf16().count() as u32)
-                        .sum()
-                } else {
-                    0
-                };
-                candidates = vec![Candidate {
-                    text: rule.suffix.clone(),
-                    // 满码唯一上屏要求 `c.code == input`（见 decide_auto_commit），且来源为
-                    // 码表才会走 outcome 的 AutoCommit 分支。
-                    code: state.input_buffer.clone(),
-                    source: CandidateSource::CodeTable,
-                    // 规则候选不参与词频学习（与短语 / 联想同口径）。
-                    is_phrase: true,
-                    id: format!("dual:{}", state.input_buffer),
-                    replace_backward,
-                    ..Default::default()
-                }];
+                // 同键多条（pos=1/2/…）全部注入，按 pos 升序即候选 1、2…（表已排好序）。
+                // replace=1 的回删长度取「实际上屏形态」（简繁转换后），按 UTF-16 单元计
+                // （ReplaceBackward.count 的量纲）；每条规则按自己的 replace 独立决定。
+                let shown = self.recent_shown_snapshot();
+                let backward_len: u32 = shown
+                    .iter()
+                    .take(depth)
+                    .map(|s| s.encode_utf16().count() as u32)
+                    .sum();
+                candidates = rules
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, rule)| Candidate {
+                        text: rule.suffix.clone(),
+                        // 满码唯一上屏要求 `c.code == input`（见 decide_auto_commit），且来源为
+                        // 码表才会走 outcome 的 AutoCommit 分支。多条时 recheck 按候选数否决，
+                        // 自然待选（如 `发/of` → 1.髮 2.發）。
+                        code: state.input_buffer.clone(),
+                        source: CandidateSource::CodeTable,
+                        // 规则候选不参与词频学习（与短语 / 联想同口径）。
+                        is_phrase: true,
+                        id: format!("dual:{}:{}", state.input_buffer, idx),
+                        replace_backward: if rule.replace { backward_len } else { 0 },
+                        ..Default::default()
+                    })
+                    .collect();
             }
         }
         state.candidates = candidates;
