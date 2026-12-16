@@ -11,7 +11,7 @@
 //!
 //! 规则按 `(前缀, 编码)` 建索引；同键由调用方按表 `priority` 覆盖（高者胜、败者完全隐藏）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// 一条已展开的双检规则。
@@ -144,14 +144,19 @@ pub fn parse_table(content: &str, default_pos: usize) -> Vec<((String, String), 
         // trim 会把它裁成空串导致永不命中。只有末三段（编码 / 位 / 替换）才 trim。
         let suffix_pattern = parts[parts.len() - 4];
         let prefix_patterns = &parts[..parts.len() - 4];
-        let suffixes = expand_pattern(suffix_pattern);
-        let mut prefixes: Vec<String> = Vec::new();
+        let suffixes = expand_annotated(suffix_pattern);
+        let mut prefixes: Vec<Expanded> = Vec::new();
         for pattern in prefix_patterns {
-            prefixes.extend(expand_pattern(pattern));
+            prefixes.extend(expand_annotated(pattern));
         }
         // 多前缀简写展开成多条独立规则；可选块允许空前缀（等价于无条件命中）。
-        for prefix in &prefixes {
-            for suffix in &suffixes {
+        // 前后缀同名可选块必须互补：如 `A[，]&[，]B` 只产 `A`→`，B` 与 `A，`→`B`，
+        // 不产「双逗号」或「零逗号」组合。
+        for (prefix, pre_marks) in &prefixes {
+            for (suffix, suf_marks) in &suffixes {
+                if !blocks_complementary(pre_marks, suf_marks) {
+                    continue;
+                }
                 let rule = DualRule {
                     suffix: suffix.clone(),
                     pos,
@@ -181,19 +186,51 @@ fn body_after_header(content: &str) -> &str {
 #[derive(Debug, Clone)]
 enum Part {
     Lit(String),
-    Group(Vec<Vec<Part>>),
+    /// name 是方括号内的原始文本（如 `，` 或 `词1|词2`），用于前后缀配对。
+    Group {
+        name: String,
+        options: Vec<Vec<Part>>,
+    },
 }
+
+/// 一次展开结果：(文本, 各可选块是否被选中)。块名取方括号内原始文本。
+/// 选中状态用于前后缀同名块的「互补」配对（见 [`blocks_complementary`]）。
+type Expanded = (String, BTreeMap<String, bool>);
 
 /// 展开一段文本里的方括号简写，返回所有可能的字符串（含空串）。
 ///
 /// 末尾的 `_` 是必选标记（小胖语法「这几个必须取其一」），本身不进文本：
 /// `[千|百|万]分_` 只产「千分/百分/万分」，不产「分_」也不产空前缀。
 pub fn expand_pattern(pattern: &str) -> Vec<String> {
+    expand_annotated(pattern)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
+}
+
+/// 同 [`expand_pattern`]，但附带每个非必选块在本次展开中是否被选中。
+/// 必选块（`_`）不写入标注——它恒被选中，不参与前后缀互补判断。
+fn expand_annotated(pattern: &str) -> Vec<Expanded> {
     let (body, required) = match pattern.strip_suffix('_') {
         Some(body) => (body, true),
         None => (pattern, false),
     };
     cartesian(&parse_parts(body), required)
+}
+
+/// 前后缀的同名可选块必须「恰好一边选中」（异或）：
+/// `只可意会[，]&[，]不可言传` 只产 `只可意会`→`，不可言传` 与
+/// `只可意会，`→`不可言传`，不产双逗号或零逗号组合。
+/// 只在一边的块不约束（如 `[四方|威风]#八面` 的前缀任选块）。
+fn blocks_complementary(prefix: &BTreeMap<String, bool>, suffix: &BTreeMap<String, bool>) -> bool {
+    for (name, pre_chosen) in prefix {
+        if let Some(suf_chosen) = suffix.get(name) {
+            if pre_chosen == suf_chosen {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn parse_parts(s: &str) -> Vec<Part> {
@@ -212,7 +249,10 @@ fn parse_parts(s: &str) -> Vec<Part> {
                 .iter()
                 .map(|opt| parse_parts(opt))
                 .collect();
-            parts.push(Part::Group(options));
+            parts.push(Part::Group {
+                name: inner,
+                options,
+            });
         } else {
             lit.push(chars[i]);
             i += 1;
@@ -272,28 +312,39 @@ fn split_top(s: &str) -> Vec<String> {
     out
 }
 
-fn cartesian(parts: &[Part], required: bool) -> Vec<String> {
-    let mut out = vec![String::new()];
+fn cartesian(parts: &[Part], required: bool) -> Vec<Expanded> {
+    let mut out: Vec<Expanded> = vec![(String::new(), BTreeMap::new())];
     for part in parts {
-        let choices: Vec<String> = match part {
-            Part::Lit(s) => vec![s.clone()],
-            Part::Group(options) => {
-                let mut choices = Vec::new();
+        let choices: Vec<Expanded> = match part {
+            Part::Lit(s) => vec![(s.clone(), BTreeMap::new())],
+            Part::Group { name, options } => {
+                let mut choices: Vec<Expanded> = Vec::new();
                 if !required {
-                    choices.push(String::new());
+                    // 不选这个块：空文本，标注为未选中。
+                    let mut marks = BTreeMap::new();
+                    marks.insert(name.clone(), false);
+                    choices.push((String::new(), marks));
                 }
                 for option in options {
-                    choices.extend(cartesian(option, false));
+                    for (text, mut marks) in cartesian(option, false) {
+                        // 选中这个块：标注为 true（嵌套内层块标注已由递归写入）。
+                        marks.insert(name.clone(), true);
+                        choices.push((text, marks));
+                    }
                 }
                 choices
             }
         };
         let mut next = Vec::with_capacity(out.len() * choices.len());
-        for base in &out {
-            for choice in &choices {
-                let mut text = base.clone();
-                text.push_str(choice);
-                next.push(text);
+        for (base_text, base_marks) in &out {
+            for (choice_text, choice_marks) in &choices {
+                let mut text = base_text.clone();
+                text.push_str(choice_text);
+                let mut marks = base_marks.clone();
+                for (k, v) in choice_marks {
+                    marks.insert(k.clone(), *v);
+                }
+                next.push((text, marks));
             }
         }
         out = next;
@@ -391,14 +442,44 @@ mod tests {
                 .iter()
                 .any(|((p, c), r)| p == "威风" && c == "bamm" && r.suffix == "八面" && !r.assoc)
         );
+        // 前后缀 `[，]` 互补：前缀无逗号则后缀补一个，前缀有逗号则后缀不带，
+        // 绝不产「零逗号 / 双逗号」组合（后者会让逗号重复）。
         assert!(rules.iter().any(|((p, c), r)| p == "天理循环"
-            && c == "bybu"
-            && r.suffix == "报应不爽"
-            && r.assoc));
-        assert!(rules.iter().any(|((p, c), r)| p == "天理循环，"
             && c == "bybu"
             && r.suffix == "，报应不爽"
             && r.assoc));
+        assert!(rules.iter().any(|((p, c), r)| p == "天理循环，"
+            && c == "bybu"
+            && r.suffix == "报应不爽"
+            && r.assoc));
+        assert!(
+            !rules
+                .iter()
+                .any(|((p, c), r)| p == "天理循环" && c == "bybu" && r.suffix == "报应不爽"),
+            "不应产出零逗号组合"
+        );
+        assert!(
+            !rules
+                .iter()
+                .any(|((p, c), r)| p == "天理循环，" && c == "bybu" && r.suffix == "，报应不爽"),
+            "不应产出双逗号组合"
+        );
+    }
+
+    #[test]
+    fn complementary_comma_prefix_bkyi() {
+        // 真机词条：`只可意会[，]&[，]不可言传&bkyi&1&0`。
+        // 打「只可意会」+bkyi → 出「，不可言传」；已打了逗号再 bkyi → 只出「不可言传」。
+        let text = "---\n...\n只可意会[，]&[，]不可言传&bkyi&1&0\n";
+        let rules = parse_table(text, 1);
+        assert_eq!(rules.len(), 2, "只保留两条互补规则");
+        let (without, with): (Vec<_>, Vec<_>) =
+            rules.iter().partition(|((p, _), _)| p == "只可意会");
+        assert_eq!(without.len(), 1);
+        assert_eq!(without[0].1.suffix, "，不可言传");
+        assert_eq!(with.len(), 1);
+        assert_eq!(with[0].0.0, "只可意会，");
+        assert_eq!(with[0].1.suffix, "不可言传");
     }
 
     #[test]
