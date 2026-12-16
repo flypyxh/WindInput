@@ -3254,21 +3254,12 @@ fn default_scope_relax_prefix() -> String {
 /// - 0（默认）：不联想，只保留编码双检；
 /// - 1：联想下一段占候选第一位（空格直接上屏联想）；
 /// - 2：候选第一位留给空白空格项，联想从第二位起（想打空格按空格，选联想按 2 / 方向键）。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DualLookupConfig {
     #[serde(default)]
     pub enable: bool,
     #[serde(default)]
     pub assoc_pos: usize,
-}
-
-impl Default for DualLookupConfig {
-    fn default() -> Self {
-        Self {
-            enable: false,
-            assoc_pos: 0,
-        }
-    }
 }
 
 /// 联想（`[input.association]`）：上屏之后按上文推荐下一个词或标点。
