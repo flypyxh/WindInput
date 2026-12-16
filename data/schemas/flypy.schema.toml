@@ -2,7 +2,7 @@
 id = "flypy"
 name = "小鹤音形"
 icon_label = "中"
-version = "v1.26.12a"
+version = "v1.26.12c"
 author = "何海峰"
 description = "官方网站：flypy.cc"
 hidden = false
@@ -198,7 +198,7 @@ base_order = 10
 id = "dual"
 path = "flypy/dual.dict.yaml"
 priority = 0
-history_depth = 3
+history_depth = 5
 dualcodelength = 0    # 0 = 继承主规则
 default_pos = 1
 
@@ -206,7 +206,7 @@ default_pos = 1
 id = "dualyh"
 path = "flypy/dualyh.dict.yaml"
 priority = 100    # 优先
-history_depth = 3
+history_depth = 5
 dualcodelength = 0    # 0 = 继承主规则
 default_pos = 1
 
