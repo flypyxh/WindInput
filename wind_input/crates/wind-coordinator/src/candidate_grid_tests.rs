@@ -1891,3 +1891,18 @@ fn mix_free_and_english_lenses_do_not_expand() {
     assert_eq!(c.state.lock().unwrap().mix_buffer, "He");
     assert_eq!(mix_lens_expands(&c), (MixLens::English, false));
 }
+
+/// 半角态空格（透传给宿主）也要进上屏历史，作为双检前缀（如 ` #　#ohbm#1#1`）。
+/// 历史缺这一条时，后面打 `ohbm` 的双检永远匹配不到半角空格前缀。
+#[test]
+fn half_width_space_enters_commit_history_for_dual_lookup_prefix() {
+    let (c, _rx) = coord(false);
+    // 中文模式、空缓冲、半角态（默认）：VK_SPACE 走透传分支，但仍要记历史。
+    assert!(c.state.lock().unwrap().input_buffer.is_empty());
+    c.handle_key_event(&key(keymap::VK_SPACE));
+    assert_eq!(
+        c.recent_commits_snapshot().first().map(String::as_str),
+        Some(" "),
+        "半角空格透传也必须进上屏历史，供双检做前缀"
+    );
+}

@@ -1864,9 +1864,18 @@ impl MessageHandler for Coordinator {
                     // 宽，产物仍是 " " 时透传就成了吃了再吐。
                     let text = self.convert_punct(&state, ' ', data.prev_char);
                     if text == " " && !self.idle_space_eaten(&state) {
+                        // 透传的空格宿主已插进输入框，但这里没有 commit，上屏历史就会少
+                        // 这一条，双检前缀规则（` #　#ohbm#1#1` 半角空格换全角空格）永远
+                        // 匹配不到。补记一次让紧随其后的编码能命中。只在中文模式记：英文
+                        // 输入态的空格多是导航/滚动语义，记入会让双检误命中并误回删。
+                        if state.chinese_mode {
+                            self.push_commit_history(&text);
+                        }
                         return KeyAction::PassThrough;
                     }
                     self.record_commit(&text, 0, -1, CommitSource::Punctuation);
+                    // 全角空格 / 自定义映射空格同样是一次上屏，进历史与前一支保持一致。
+                    self.push_commit_history(&text);
                     Self::commit_action(text, true)
                 }
             }
