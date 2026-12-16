@@ -30,6 +30,6 @@ $CC("〔〕", ime.pair("〔", "〕"))	l
 →	x
 ”	c
 ——	v
-　	b
+$CC("[变]", ime.rs("ohbm", auto=1))	b
 $CC("⇥", key.seq("End"))	n
 @	m

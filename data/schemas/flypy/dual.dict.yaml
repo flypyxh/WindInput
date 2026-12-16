@@ -6667,22 +6667,21 @@ columns: [prefix, suffix, code, pos, replace]
 杆#桿#of#1#1
 挂#掛#of#1#1
 
-→#↑#ohhs#1#1
-↑#↓#ohhs#1#1
-↓#←#ohhs#1#1
+→#↑#ohbm#1#1
+↑#↓#ohbm#1#1
+↓#←#ohbm#1#1
 
-《#〈#ohhs#1#1
-》#〉#ohhs#1#1
-“#‘#ohhs#1#1
-”#’#ohhs#1#1
-（#｛#ohhs#1#1
-）#｝#ohhs#1#1
-.#。#ohhs#1#1
- #　#ohhs#1#1
-
-/#\#ohhs#1#1
-+#^#ohhs#1#1
--#&#ohhs#1#1
-⤴#⤵#ohhs#1#1
-、#\#ohhs#1#1
-：#|#ohhs#1#1
+《#〈#ohbm#1#1
+》#〉#ohbm#1#1
+“#‘#ohbm#1#1
+”#’#ohbm#1#1
+（#｛#ohbm#1#1
+）#｝#ohbm#1#1
+.#。#ohbm#1#1
+ #　#ohbm#1#1
+/#\#ohbm#1#1
++#^#ohbm#1#1
+-#&#ohbm#1#1
+⤴#⤵#ohbm#1#1
+、#\#ohbm#1#1
+：#|#ohbm#1#1

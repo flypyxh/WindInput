@@ -1,5 +1,0 @@
----
-name: dualyh
-note: "系统双检规则"
-columns: [prefix, suffix, code, pos, replace]
-...

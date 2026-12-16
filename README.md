@@ -165,6 +165,9 @@ v0.127.0 之前发布的版本仍适用其发布时的 MIT 许可证。
 [pinyin-data](https://github.com/mozillazg/pinyin-data)、[OpenCC](https://github.com/BYVoid/OpenCC)
 等第三方项目，适用各自的许可证条款，完整声明详见 [NOTICE.md](NOTICE.md)。
 
+**注意**：小鹤音形方案设计与词库/码表数据为本项目作者的专有内容，不随上述 GPL-3.0
+许可证授权；未经许可不得再分发或商用。详见 [NOTICE.md](NOTICE.md) 的「本项目专有内容」一节。
+
 ## 关于项目名称
 
 GPL 许可证授予您使用、修改与分发源代码的权利，但不包括使用项目名称与标识的权利。

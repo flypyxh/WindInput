@@ -204,7 +204,7 @@ default_pos = 1
 
 [[dual_lookup]]
 id = "dualyh"
-path = "flypy/dualyh.dict.yaml"
+path = "flypy/dual_yh.dict.yaml"
 priority = 100    # 优先
 history_depth = 5
 dualcodelength = 0    # 0 = 继承主规则
