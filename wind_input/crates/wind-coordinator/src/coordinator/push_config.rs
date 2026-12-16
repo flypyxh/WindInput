@@ -648,18 +648,24 @@ impl Coordinator {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.chinese_mode, s.caps_lock)
         };
-        const NAME: &str = "清风输入法";
+        // 须与 `wind_tsf/include/Globals.h` 的 TEXTSERVICE_NAME 及
+        // `tsf_profile_name::real_name()` 同口径：定制分支 release 已改名，tooltip 不得留上游旧名。
+        let name: &str = if wind_config::variant::is_dev() {
+            "清风输入法 (开发版)"
+        } else {
+            "小鹤音形QF"
+        };
         match block {
-            crate::coordinator::InputBlock::KeyboardDisabled => format!("{NAME} - 已禁用"),
-            crate::coordinator::InputBlock::Password => format!("{NAME} - 密码框，已切英文"),
+            crate::coordinator::InputBlock::KeyboardDisabled => format!("{name} - 已禁用"),
+            crate::coordinator::InputBlock::Password => format!("{name} - 密码框，已切英文"),
             crate::coordinator::InputBlock::ContextDisabled => {
-                format!("{NAME} - 当前输入区被应用禁用输入法，已切英文")
+                format!("{name} - 当前输入区被应用禁用输入法，已切英文")
             }
             // NoEditContext 不让图标显「英」（见 shows_english），tooltip 也不提。
-            _ if chinese && !caps => format!("{NAME} - 中文模式"),
-            _ if chinese => format!("{NAME} - 英文大写 (中文模式, Caps Lock)"),
-            _ if caps => format!("{NAME} - 英文模式 (Caps Lock 开)"),
-            _ => format!("{NAME} - 英文模式 (Caps Lock 关)"),
+            _ if chinese && !caps => format!("{name} - 中文模式"),
+            _ if chinese => format!("{name} - 英文大写 (中文模式, Caps Lock)"),
+            _ if caps => format!("{name} - 英文模式 (Caps Lock 开)"),
+            _ => format!("{name} - 英文模式 (Caps Lock 关)"),
         }
     }
 
