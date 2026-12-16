@@ -150,12 +150,12 @@ weight = 1200
 platform = 'windows'
 # 控制面板
 [[phrases]]
-code = 'okvi'
+code = 'okv'
 text = '$CC("[控制面板]", proc.run("control.exe"))'
 weight = 1201
 platform = 'windows'
 [[phrases]]
-code = 'okvi'
+code = 'okv'
 text = '$CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))'
 weight = 1200
 platform = 'windows'
