@@ -254,3 +254,58 @@ fn mix_command_click_exits_cleanly() {
     assert!(st.mix_buffer.is_empty());
     assert!(st.mix_prefix.is_empty(), "快捷输入前缀不得残留");
 }
+
+/// 引导码表（特殊模式）里的转码直通 `ime.rs(code, auto=N)` 必须走同步 recode，
+/// 而不是普通 `$CC` 的异步命令路径。
+///
+/// 异步兜底 `cmd_recode_async` 在独立线程、会话已清，读不到已上屏前缀，双检
+/// `replace=1`（如「女子 → 好」）不会命中，只出常规候选。同步路径把输入缓冲
+/// 改写成目标码并重出候选，双检注入照常发生——这是引导码表转码与常规编码转码
+/// 表现一致的关键。判据：同步路径会把 `input_buffer` 改写为转码目标；异步路径不会。
+#[test]
+fn overlay_recode_command_uses_sync_path() {
+    let c = coord();
+    let recode = Candidate {
+        text: "[变]".into(),
+        is_command: true,
+        phrase_template: r#"$CC("[变]", ime.rs("ohbm", auto=1))"#.into(),
+        ..Default::default()
+    };
+    {
+        let mut st = c.state.lock().unwrap();
+        st.active = Some(ModeKind::Special(0));
+        st.special_buffer = "b".into();
+        st.special_cursor = 1;
+        st.candidates = vec![recode.clone()];
+    }
+    // 特殊模式出口：退出模式 + 同步重出候选。
+    {
+        let mut st = c.state.lock().unwrap();
+        let _act = c.overlay_commit_command(&mut st, &recode, "b", |s, st| s.exit_special_mode(st));
+    }
+    let st = c.state.lock().unwrap();
+    assert_eq!(st.active, None, "overlay 已退出");
+    assert_eq!(
+        st.input_buffer, "ohbm",
+        "转码直通须同步改写输入缓冲为目标码（异步兜底不会改写）"
+    );
+
+    // 对照：普通 $CC 命令仍走异步，不改写输入缓冲。
+    let c2 = coord();
+    let plain = command();
+    {
+        let mut st = c2.state.lock().unwrap();
+        st.active = Some(ModeKind::Special(0));
+        st.special_buffer = "b".into();
+        st.candidates = vec![plain.clone()];
+    }
+    {
+        let mut st = c2.state.lock().unwrap();
+        let _ = c2.overlay_commit_command(&mut st, &plain, "b", |s, st| s.exit_special_mode(st));
+    }
+    let st2 = c2.state.lock().unwrap();
+    assert!(
+        st2.input_buffer.is_empty(),
+        "普通命令走异步出口，不得改写输入缓冲"
+    );
+}
