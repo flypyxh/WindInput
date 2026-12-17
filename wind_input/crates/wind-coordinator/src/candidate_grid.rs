@@ -313,10 +313,13 @@ impl Coordinator {
         let screen = screen_verb
             || (matches!(key_code, keymap::VK_PRIOR | keymap::VK_NEXT)
                 && self.rt().config.ui.candidate.grid_pageupdown_screen);
-        if screen {
-            self.grid_page(state, down)
-        } else if down && self.rt().config.ui.candidate.grid_page_skip_numbered {
+        // 「跳过带序号行」对**所有后翻页键**生效，包括绑成 page_screen_next 的
+        // `[` / `]`：用户把括号绑成翻屏动词，仍不该在末页跳到第二行带序号行。
+        // 前翻页保持原语义（翻屏就翻屏、逐行就逐行）。
+        if down && self.rt().config.ui.candidate.grid_page_skip_numbered {
             self.grid_scroll_past_numbered(state)
+        } else if screen {
+            self.grid_page(state, down)
         } else {
             self.grid_scroll(state, down)
         }

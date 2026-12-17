@@ -4771,6 +4771,9 @@ impl Coordinator {
         }
         // push 路不经 `handle_key_event_policed`，换行改写要在这里各自接一次。
         let text = self.convert_commit_newline(text.to_string());
+        // 命令 / 软键盘的 `type()` 也是真上屏：写进 `recent_commits`，否则 `;b`
+        // 之类 `$CC(last(), type(last()))` 补出的前缀不会被后续双检命中。
+        self.push_commit_history(&text);
         let encoded = wind_ipc::codec::encode_commit_text(&text, None, false, true, false);
         self.push_server.push_commit_to_active(&encoded);
         self.hook_commit(&text, source);

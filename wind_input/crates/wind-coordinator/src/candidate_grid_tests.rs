@@ -478,6 +478,41 @@ fn screen_verb_scrolls_a_screen_when_expanded() {
     assert_eq!(view(&c).0, 0, "上翻一整屏");
 }
 
+/// 真机 bug：括号被绑成 `page_screen_next`，旧实现先判 `screen` 再判
+/// `grid_page_skip_numbered`，于是末页仍能翻到第二行带序号行。翻屏动词下也要守跳过语义。
+#[test]
+fn screen_verb_respects_skip_numbered_at_last_page() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_index_fill = "rows".into();
+    cfg.keys
+        .session_actions
+        .insert("period".into(), "page_screen_next".into());
+    cfg.keys
+        .session_actions
+        .insert("comma".into(), "page_screen_prev".into());
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 2);
+    c.state.lock().unwrap().has_more = true;
+
+    c.handle_key_event(&key(keymap::VK_PERIOD)); // 首按只展开
+    assert_eq!(view(&c).0, 0, "前置：高亮在第一行");
+    let limit_before = c.state.lock().unwrap().candidate_limit;
+
+    c.handle_key_event(&key(keymap::VK_PERIOD));
+    assert_eq!(view(&c).0, 0, "page_screen_next 也要停在第一行带序号行");
+    assert_eq!(
+        c.state.lock().unwrap().candidate_limit,
+        limit_before,
+        "不靠末页放宽扩容"
+    );
+}
+
 /// 未展开（展开功能关着）：翻屏动词就是普通翻一页。
 #[test]
 fn screen_verb_pages_one_page_when_not_expanded() {
@@ -1890,19 +1925,4 @@ fn mix_free_and_english_lenses_do_not_expand() {
     c.handle_key_event(&key(u32::from(b'E')));
     assert_eq!(c.state.lock().unwrap().mix_buffer, "He");
     assert_eq!(mix_lens_expands(&c), (MixLens::English, false));
-}
-
-/// 半角态空格（透传给宿主）也要进上屏历史，作为双检前缀（如 ` #　#ohbm#1#1`）。
-/// 历史缺这一条时，后面打 `ohbm` 的双检永远匹配不到半角空格前缀。
-#[test]
-fn half_width_space_enters_commit_history_for_dual_lookup_prefix() {
-    let (c, _rx) = coord(false);
-    // 中文模式、空缓冲、半角态（默认）：VK_SPACE 走透传分支，但仍要记历史。
-    assert!(c.state.lock().unwrap().input_buffer.is_empty());
-    c.handle_key_event(&key(keymap::VK_SPACE));
-    assert_eq!(
-        c.recent_commits_snapshot().first().map(String::as_str),
-        Some(" "),
-        "半角空格透传也必须进上屏历史，供双检做前缀"
-    );
 }

@@ -152,6 +152,18 @@ fn capslock_off_punct_commits_chinese_punct() {
     assert_eq!(text, "，", "实际文本: {:?}", text);
 }
 
+/// 标点上屏同时写 `recent_commits`：`八仙过海，` 的后缀双检要靠这条历史判断
+/// 「逗号已经有了」，否则前缀只到「八仙过海」，后缀会再补一个逗号。
+#[test]
+fn punctuation_commit_enters_dual_lookup_history() {
+    let c = coord_cn();
+    c.handle_key_event(&kev(0xBC, EVENT_KEY_DOWN));
+    assert_eq!(
+        c.recent_commits_snapshot().first().map(String::as_str),
+        Some("，")
+    );
+}
+
 // ── 智能符号 HoldComposition：press2 的替换语义 ──────────────────────────
 
 /// press1 把中文符号放进 TSF 组合（hold 预览态），press2 必须返回

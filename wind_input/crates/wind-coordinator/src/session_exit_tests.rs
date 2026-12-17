@@ -107,6 +107,18 @@ fn command_output_breaks_the_draft_while_softkeyboard_click_feeds_it() {
     }
 }
 
+/// 命令栏 `type()` 上屏也进历史：`;b` 的 `$CC(last(), type(last()))` 补出第二个
+/// 「离」后，后续 `yuc` 的双检前缀才命中「离离」。
+#[test]
+fn command_type_output_enters_commit_history() {
+    let c = Coordinator::new_headless(Config::default(), None);
+    c.debug_run_command(r#"$CC(";b", type("离"))"#);
+    assert_eq!(
+        c.recent_commits_snapshot().first().map(String::as_str),
+        Some("离")
+    );
+}
+
 /// 命令栏连续多段 `type()` 累加成一笔撤销计数；中间执行过副作用动作则复位为 1。
 #[test]
 fn command_multi_segment_output_counts_as_one_undo() {

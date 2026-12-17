@@ -1864,17 +1864,12 @@ impl MessageHandler for Coordinator {
                     // 宽，产物仍是 " " 时透传就成了吃了再吐。
                     let text = self.convert_punct(&state, ' ', data.prev_char);
                     if text == " " && !self.idle_space_eaten(&state) {
-                        // 透传的空格宿主已插进输入框，但这里没有 commit，上屏历史就会少
-                        // 这一条，双检前缀规则（` #　#ohbm#1#1` 半角空格换全角空格）永远
-                        // 匹配不到。补记一次让紧随其后的编码能命中。只在中文模式记：英文
-                        // 输入态的空格多是导航/滚动语义，记入会让双检误命中并误回删。
-                        if state.chinese_mode {
-                            self.push_commit_history(&text);
-                        }
+                        // 半角透传：宿主自己插字，本路径无 commit，不进上屏历史。
+                        // （旧版为 ` #　#ohbm#1#1` 半角换全角空格补记过历史，该词条已放弃。）
                         return KeyAction::PassThrough;
                     }
                     self.record_commit(&text, 0, -1, CommitSource::Punctuation);
-                    // 全角空格 / 自定义映射空格同样是一次上屏，进历史与前一支保持一致。
+                    // 全角空格 / 自定义映射空格是一次上屏，进历史（双检前缀可能含它）。
                     self.push_commit_history(&text);
                     Self::commit_action(text, true)
                 }
@@ -2530,6 +2525,9 @@ impl MessageHandler for Coordinator {
                     // 标点字符（候选部分已在标点前顶屏候选处记 Candidate；标点候选已 set
                     // stat_recorded，故此处必须显式记标点，否则顶层 fallback 会跳过它）。
                     self.record_commit(&piece, 0, -1, CommitSource::Punctuation);
+                    // 标点也是一次上屏：`八仙过海[，]&[，]…` 这类双检要靠它进
+                    // `recent_commits`，否则前缀只记到「八仙过海」，后缀会再补一个逗号。
+                    self.push_commit_history(&piece);
                     if had_input {
                         self.notify_ui_hide();
                     }

@@ -12,7 +12,9 @@
 //! - `[词1|词2]_`：必须取其一（`_` 紧跟右括号，本身不进文本）；
 //! - 方括号可嵌套，展开按顶层 `|` 切分；
 //! - 段首单字符可选标点（如 `[。]`）按**与前一段末尾互补**：前一段已以此标点结尾则不补，
-//!   否则补上（同 `[，]` 前后缀互补）。
+//!   否则补上（同 `[，]` 前后缀互补）；
+//! - 段内字面转义 `\r\n` / `\n` / `\r` / `\t` 在解析时反转义成真实控制字符——词库正文是
+//!   「一行一条」的纯文本，真换行会拆断词条，只能用转义写换行（如诗句跨行）。
 //!
 //! 规则按 `(前缀, 编码)` 建索引；联想链按累积前缀建索引；同键由调用方按表 `priority`
 //! 覆盖（高者胜、败者完全隐藏）。
@@ -183,11 +185,13 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
     let mut assoc: Vec<(String, String)> = Vec::new();
     for raw in body.lines() {
         let line = raw.trim_end_matches('\r');
-        if line.trim_end() == "# no comment" {
+        if line.trim() == "# no comment" {
             comments_on = false;
             continue;
         }
-        if line.trim().is_empty() || (comments_on && line.starts_with('#')) {
+        // 词库格式忽略行首空白，` #　#ohbm#1#1` 的 `#` 就是注释符，不再是
+        // 「半角空格前缀 + 全角空格后缀」规则；这类行统一按注释跳过。
+        if line.trim().is_empty() || (comments_on && line.trim_start().starts_with('#')) {
             continue;
         }
         // 一条规则内的分隔符统一：本行出现 & 即按 & 拆（小胖「& 兼容联想」写法）。
@@ -202,8 +206,8 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
             .parse::<usize>()
             .unwrap_or(default_pos);
         let replace = parts[parts.len() - 1].trim() == "1";
-        // 前缀 / 段不 trim：半角空格可以是有效前缀（如 ` #　#ohhs#1#1`），trim 会裁成空串
-        // 导致永不命中。只有末三段（编码 / 位 / 替换）才 trim。
+        // 前缀 / 段不 trim：段内可能有全角空格等有效字符，trim 会误裁；只有末三段
+        // （编码 / 位 / 替换）才 trim。
         if sep == '&' {
             // & 行：第一个 & 前是前缀，其后到倒数第三段全是后缀段（N≥1）。
             let prefix_pattern = parts[0];
@@ -262,6 +266,44 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
     ParsedTable { rules, assoc }
 }
 
+/// 把词库段里的字面转义还原成真实控制字符。
+///
+/// 正文本身按行切分，词条内部没法写真换行，故用 `\r\n` / `\n` / `\r` / `\t` 表示。
+/// 只在展开后的文本上做：转义序列里没有方括号，放在展开前后都不影响简写解析，
+/// 但展开后做能同时覆盖字面段与方括号里的转义。
+fn unescape_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.peek() {
+            Some('r') => {
+                it.next();
+                if it.peek() == Some(&'n') {
+                    it.next();
+                    out.push('\n');
+                } else {
+                    out.push('\r');
+                }
+            }
+            Some('n') => {
+                it.next();
+                out.push('\n');
+            }
+            Some('t') => {
+                it.next();
+                out.push('\t');
+            }
+            // 未知转义 / 行尾孤立反斜杠：原样保留，不吞字符。
+            _ => out.push('\\'),
+        }
+    }
+    out
+}
+
 /// 展开一条 `&` 行的前缀 + 后缀段序列，返回多条 `(前缀, 段序列)` 路径。
 ///
 /// 段间标点互补：后段开头的单字符标点可选块（如 `[。]`）与前一段末尾字符互补——
@@ -269,7 +311,7 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
 fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(String, Vec<String>)> {
     let mut paths: Vec<(String, Vec<String>)> = expand_annotated(prefix_pattern)
         .into_iter()
-        .map(|(text, _)| (text, Vec::new()))
+        .map(|(text, _)| (unescape_segment(&text), Vec::new()))
         .collect();
     for seg_pattern in segment_patterns {
         let variants = expand_annotated(seg_pattern);
@@ -284,7 +326,7 @@ fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(Str
                     continue;
                 }
                 let mut segs = segments.clone();
-                segs.push(text.clone());
+                segs.push(unescape_segment(text));
                 next.push((prefix.clone(), segs));
             }
         }
@@ -538,23 +580,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_space_prefix_is_preserved() {
-        // 半角空格前缀（行首空格）不能被 trim 掉；全角空格后缀照常保留。
-        let text = "---\n...\n #　#ohhs#1#1\n出#齣#of#1#1\n";
-        let rules = parse_table(text, 1);
-        assert!(
-            rules
-                .iter()
-                .any(|((p, c), r)| p == " " && c == "ohhs" && r.suffix == "　" && r.replace)
-        );
-        assert!(
-            rules
-                .iter()
-                .any(|((p, c), r)| p == "出" && c == "of" && r.suffix == "齣")
-        );
-    }
-
-    #[test]
     fn hit_with_depth_returns_prefix_length() {
         let rules = vec![(
             ("出".to_string(), "of".to_string()),
@@ -755,6 +780,43 @@ mod tests {
                 .iter()
                 .any(|(p, s)| p == "八仙过海，" && s == "各显神通")
         );
+    }
+
+    #[test]
+    fn literal_newline_escape_unescapes_in_amp_segments() {
+        // 真机词条：段内 `\r\n` 是字面转义（词库一行一条，没法写真换行）。
+        let text = "---\n...\n离离原上草&，一岁一枯荣&[。]\\r\\n野火烧不尽&，春风吹又生&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let full = "，一岁一枯荣。\n野火烧不尽，春风吹又生".to_string();
+        assert!(
+            parsed
+                .rules
+                .iter()
+                .any(|((p, c), r)| p == "离离原上草" && c == "ohbm" && r.suffix == full),
+            "字面 \\r\\n 应还原为真实换行，且 [。] 按前段末尾互补补一个句号"
+        );
+        assert!(
+            parsed
+                .assoc
+                .iter()
+                .any(|(p, s)| p == "离离原上草，一岁一枯荣" && s == "。\n野火烧不尽"),
+            "联想链段同样要反转义"
+        );
+    }
+
+    #[test]
+    fn indented_hash_line_is_comment_not_space_prefix_rule() {
+        // 已放弃 ` #　#ohbm#1#1`：词库格式忽略行首空白，缩进后的 `#` 仍是注释符。
+        let text = "---\n...\n #　#ohbm#1#1\nA&B&x&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        assert!(
+            parsed
+                .rules
+                .iter()
+                .all(|((p, c), _)| p != " " && c != "ohbm"),
+            "缩进注释行不能再产半角空格前缀规则"
+        );
+        assert!(parsed.rules.len() == 1, "只留下正常规则");
     }
 
     #[test]
