@@ -313,13 +313,10 @@ impl Coordinator {
         let screen = screen_verb
             || (matches!(key_code, keymap::VK_PRIOR | keymap::VK_NEXT)
                 && self.rt().config.ui.candidate.grid_pageupdown_screen);
-        // 「跳过带序号行」对**所有后翻页键**生效，包括绑成 page_screen_next 的
-        // `[` / `]`：用户把括号绑成翻屏动词，仍不该在末页跳到第二行带序号行。
-        // 前翻页保持原语义（翻屏就翻屏、逐行就逐行）。
-        if down && self.rt().config.ui.candidate.grid_page_skip_numbered {
-            self.grid_scroll_past_numbered(state)
-        } else if screen {
+        if screen {
             self.grid_page(state, down)
+        } else if down && self.rt().config.ui.candidate.grid_page_skip_numbered {
+            self.grid_scroll_past_numbered(state)
         } else {
             self.grid_scroll(state, down)
         }
@@ -359,6 +356,10 @@ impl Coordinator {
     ///
     /// 已在最后一行再往下翻，交给末页放宽——与收起态「末页按翻页键」是同一条出路，
     /// 放宽出来的候选追加在末尾，照常滚进来。
+    ///
+    /// 例外：`grid_page_skip_numbered` 开启时，末页不再扩容/放宽，翻页直接停住——
+    /// 否则 `grid_ensure_loaded` 会把末页又推出一行，高亮落到下一行带序号的行上
+    /// （绑定 `page_screen_next` 的 `[` / `]` 在末页停不住的真机 bug）。
     fn grid_page(&self, state: &mut State, down: bool) -> bool {
         self.clear_hover();
         let Some(top) = state.grid_top else {
@@ -366,11 +367,20 @@ impl Coordinator {
         };
         let rows = self.grid_rows();
         let col = state.selected_index;
+        let skip_numbered = self.rt().config.ui.candidate.grid_page_skip_numbered;
         let (page, new_top) = if down {
-            self.grid_ensure_loaded(state);
+            if skip_numbered && top + rows >= self.total_pages(state) {
+                // 可见区已覆盖到候选末尾：停住，不扩容也不放宽。
+                // 否则 grid_ensure_loaded 会预加载把末页顶出新行、放宽又重建候选，
+                // 高亮于是跳到下一行带序号的行上（末页停不住的真机 bug）。
+                return false;
+            }
+            if !skip_numbered {
+                self.grid_ensure_loaded(state);
+            }
             let last = self.total_pages(state) - 1;
             if state.current_page >= last {
-                if !self.try_relax_scope_on_page_end(state) {
+                if skip_numbered || !self.try_relax_scope_on_page_end(state) {
                     return false;
                 }
                 self.grid_land_column(state, col);

@@ -478,8 +478,12 @@ fn screen_verb_scrolls_a_screen_when_expanded() {
     assert_eq!(view(&c).0, 0, "上翻一整屏");
 }
 
-/// 真机 bug：括号被绑成 `page_screen_next`，旧实现先判 `screen` 再判
-/// `grid_page_skip_numbered`，于是末页仍能翻到第二行带序号行。翻屏动词下也要守跳过语义。
+/// 真机 bug：`page_screen_next`（用户绑在 `]`）走 `grid_page` 整屏翻，末页时原实现会
+/// `grid_ensure_loaded` 扩容 + `try_relax_scope_on_page_end` 放宽，把末页又顶出一行，
+/// 高亮跳到第二行带序号行。跳过语义开启时末页必须停住、不扩容。
+///
+/// 注意：screen 键仍走**整屏翻**（不逐行），上一轮把分支顺序改成逐行跳会把展开首屏的
+/// 第二行候选挪到首行——那是另一个错误，已恢复。
 #[test]
 fn screen_verb_respects_skip_numbered_at_last_page() {
     let mut cfg = wind_config::Config::default();
@@ -511,6 +515,32 @@ fn screen_verb_respects_skip_numbered_at_last_page() {
         limit_before,
         "不靠末页放宽扩容"
     );
+}
+
+/// 跳过语义开启、候选远多于一屏时，中间页仍按**整屏**翻页（把下一屏整体带上来），
+/// 不会退化成逐行跳、把展开首屏第二行候选挪到当前首行。
+#[test]
+fn screen_verb_skip_numbered_still_pages_whole_screen_before_last() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.grid_rows = 2;
+    cfg.ui.candidate.per_page = 5;
+    cfg.keys
+        .session_actions
+        .insert("period".into(), "page_screen_next".into());
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    // 5 页候选，可见 2 行：首屏覆盖 0..2，尚有 2..5 可翻，不该提前停住。
+    seed(&c, 5 * 5);
+
+    c.handle_key_event(&key(keymap::VK_PERIOD)); // 首按只展开
+    assert_eq!(view(&c), (0, 0, Some(0)));
+    c.handle_key_event(&key(keymap::VK_PERIOD));
+    // 整屏翻：高亮落到第 2 页、可见区首行也前移一屏，而不是逐行挪到第 1 页。
+    assert_eq!(view(&c), (2, 0, Some(2)), "中间页整屏翻，不逐行跳");
 }
 
 /// 未展开（展开功能关着）：翻屏动词就是普通翻一页。
