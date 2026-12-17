@@ -6,6 +6,7 @@ columns:
   - code
   - weight
 ...
+$CC("[撤销]", ime.undo_commit())	ohix
 $CC("{date("YYYY年M月D日")}", type(date("YYYY年M月D日")))	orq
 $CC("{date("YYYY-MM-DD")}", type(date("YYYY-MM-DD")))	orq
 $CC("{date("农历LZ年LMDLF")}", type(date("农历LZ年LMDLF")))	onl
@@ -76,3 +77,5 @@ $CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
 $CC("「静夜思」", type("　　静夜思·李白\r\n床前明月光，疑是地上霜。\r\n举头望明月，低头思故乡。\r\n"))	jysi
 $CC("[启用暗库]", config.set("input.dual_lookup.enable", "true"))	oak
 $CC("[关闭]", config.set("input.dual_lookup.enable", "false"))	oak
+$CC("[启用联想]", config.set("input.dual_lookup.assoc_pos", "1"))	olx
+$CC("[关闭]", config.set("input.dual_lookup.assoc_pos", "0"))	olx

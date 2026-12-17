@@ -14,7 +14,7 @@ columns:
 $CC("Tab", type("\t"))	t
 《	y
 》	u
-$CC("[撤销]", ime.undo_commit())	i
+$CC("[撤销]", ime.rs("ohix", auto=1))	i
 $CC("「」", ime.pair("「", "」"))	o
 $CC("〈〉", ime.pair("〈", "〉"))	p
 ！	a

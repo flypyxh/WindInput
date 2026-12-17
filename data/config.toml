@@ -104,7 +104,7 @@ space_commits = true
 select_keys_commit = true
 enter_cancels_only = false
 backspace_cancels_only = true
-hide_after_ms = 5000
+hide_after_ms = 2500
 hint = "联想输入"
 history = true
 bigram = true
@@ -201,7 +201,6 @@ english_pairs = [
 ]
 jump_out_keys = [
     "tab",
-    "enter",
 ]
 state_ttl_secs = 120
 commit_via_composition = false   #133增
