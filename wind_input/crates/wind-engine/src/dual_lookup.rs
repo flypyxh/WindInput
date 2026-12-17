@@ -280,14 +280,12 @@ fn unescape_segment(s: &str) -> String {
             continue;
         }
         match it.peek() {
+            // `\r\n` 是两个转义（反斜杠 r + 反斜杠 n），这里还原成真实 CR，
+            // 紧随其后的 `\n` 在下一轮还原成 LF，合起来就是 CRLF；
+            // 提交出口再按 commit_newline 配置归一，不在这里提前折成 LF。
             Some('r') => {
                 it.next();
-                if it.peek() == Some(&'n') {
-                    it.next();
-                    out.push('\n');
-                } else {
-                    out.push('\r');
-                }
+                out.push('\r');
             }
             Some('n') => {
                 it.next();
@@ -787,20 +785,19 @@ mod tests {
         // 真机词条：段内 `\r\n` 是字面转义（词库一行一条，没法写真换行）。
         let text = "---\n...\n离离原上草&，一岁一枯荣&[。]\\r\\n野火烧不尽&，春风吹又生&ohbm&1&0\n";
         let parsed = parse_table_ex(text, 1);
-        let full = "，一岁一枯荣。\n野火烧不尽，春风吹又生".to_string();
-        eprintln!("DEBUG parsed rules: {:?}", parsed.rules);
+        let full = "，一岁一枯荣。\r\n野火烧不尽，春风吹又生".to_string();
         assert!(
             parsed
                 .rules
                 .iter()
                 .any(|((p, c), r)| p == "离离原上草" && c == "ohbm" && r.suffix == full),
-            "字面 \\r\\n 应还原为真实换行，且 [。] 按前段末尾互补补一个句号"
+            "字面 \\r\\n 应还原为真实 CRLF，且 [。] 按前段末尾互补补一个句号"
         );
         assert!(
             parsed
                 .assoc
                 .iter()
-                .any(|(p, s)| p == "离离原上草，一岁一枯荣" && s == "。\n野火烧不尽"),
+                .any(|(p, s)| p == "离离原上草，一岁一枯荣" && s == "。\r\n野火烧不尽"),
             "联想链段同样要反转义"
         );
     }
