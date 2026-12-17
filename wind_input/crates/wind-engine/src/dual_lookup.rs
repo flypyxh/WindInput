@@ -788,6 +788,7 @@ mod tests {
         let text = "---\n...\n离离原上草&，一岁一枯荣&[。]\\r\\n野火烧不尽&，春风吹又生&ohbm&1&0\n";
         let parsed = parse_table_ex(text, 1);
         let full = "，一岁一枯荣。\n野火烧不尽，春风吹又生".to_string();
+        eprintln!("DEBUG parsed rules: {:?}", parsed.rules);
         assert!(
             parsed
                 .rules
