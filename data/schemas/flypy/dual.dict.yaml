@@ -2296,7 +2296,7 @@ columns: [prefix, suffix, code, pos, replace]
 [哪些|有的]#优点#yzdm#1#0
 [大家|大声|你|我|他]#鼓掌#guvh#1#0
 [不可|可|不能|能]#撼动#hjds#1#0
-一会[儿]#工夫#gsfu#1#0
+[一会|花|没]#工夫#gsfu#1#0
 八一#建军#jmjy#1#0
 [闹|送入]#洞房#dsfh#1#0
 防火#防盗#fhdc#1#0
@@ -7023,22 +7023,6 @@ columns: [prefix, suffix, code, pos, replace]
 杆#桿#of#1#1
 挂#掛#of#1#1
 
-→#↑#ohbm#1#1
-↑#↓#ohbm#1#1
-↓#←#ohbm#1#1
 
-《#〈#ohbm#1#1
-》#〉#ohbm#1#1
-“#‘#ohbm#1#1
-”#’#ohbm#1#1
-（#｛#ohbm#1#1
-）#｝#ohbm#1#1
-.#。#ohbm#1#1
-/#\#ohbm#1#1
-+#^#ohbm#1#1
--#&#ohbm#1#1
-⤴#⤵#ohbm#1#1
-、#\#ohbm#1#1
-：#|#ohbm#1#1
- #　#ohbm#1#1
+
  

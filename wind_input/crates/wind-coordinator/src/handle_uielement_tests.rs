@@ -1010,3 +1010,127 @@ fn abort_clears_session() {
     }
     assert!(drain(&rx).contains(&"hide"));
 }
+
+// ───────────────────────── hide_window 恢复显示例外 ─────────────────────────
+
+/// 造一个带 hide_window + 指定例外开关的 coordinator，并填好 n 个候选。
+fn coord_hidden(
+    setup: impl FnOnce(&mut wind_config::config::UiCandidateConfig),
+) -> (Arc<Coordinator>, std::sync::mpsc::Receiver<UiCommand>) {
+    let mut cfg = Config::default();
+    cfg.ui.candidate.hide_window = true;
+    setup(&mut cfg.ui.candidate);
+    Coordinator::new_headless_with_ui(cfg, None)
+}
+
+fn exception(c: &Coordinator) -> bool {
+    let st = c.state.lock().unwrap();
+    c.hide_window_exception(&st)
+}
+
+#[test]
+fn hide_window_no_exception_stays_hidden() {
+    let (c, _) = coord_hidden(|_| {});
+    fill(&c, 5);
+    assert!(!exception(&c), "四条全关时必须维持隐藏");
+}
+
+#[test]
+fn hide_window_candidate_threshold_rule() {
+    let (c, _) = coord_hidden(|cfg| cfg.hide_window_show_on_candidates = 2);
+    fill(&c, 2);
+    assert!(!exception(&c), "2 个候选不超过阈值 2，仍隐藏");
+    fill(&c, 3);
+    assert!(exception(&c), "3 个候选 > 阈值 2，恢复显示");
+}
+
+#[test]
+fn hide_window_prefix_rule() {
+    let (c, _) = coord_hidden(|cfg| {
+        cfg.hide_window_show_on_prefix = "of:3,ob:3,ot:3".into();
+    });
+    {
+        let mut st = c.state.lock().unwrap();
+        st.input_buffer = "of".into();
+    }
+    assert!(!exception(&c), "of 两码未到起始码位 3，仍隐藏");
+    {
+        let mut st = c.state.lock().unwrap();
+        st.input_buffer = "ofx".into();
+    }
+    assert!(exception(&c), "of 开头到第三码，恢复显示");
+    {
+        let mut st = c.state.lock().unwrap();
+        st.input_buffer = "abx".into();
+    }
+    assert!(!exception(&c), "非配置前缀不恢复");
+}
+
+#[test]
+fn hide_window_prefix_rule_is_case_insensitive() {
+    let (c, _) = coord_hidden(|cfg| cfg.hide_window_show_on_prefix = "of:3".into());
+    {
+        let mut st = c.state.lock().unwrap();
+        st.input_buffer = "OFx".into();
+    }
+    assert!(exception(&c), "大写缓冲也应命中前缀规则");
+}
+
+#[test]
+fn hide_window_guide_rule() {
+    let (c, _) = coord_hidden(|cfg| cfg.hide_window_show_on_guide = true);
+    {
+        let mut st = c.state.lock().unwrap();
+        st.active = Some(crate::pipeline::ModeKind::Mix(0));
+    }
+    assert!(exception(&c), "mix 引导态恢复显示");
+    {
+        let mut st = c.state.lock().unwrap();
+        st.active = Some(crate::pipeline::ModeKind::Special(0));
+    }
+    assert!(exception(&c), "special 引导态恢复显示");
+    {
+        let mut st = c.state.lock().unwrap();
+        st.active = None;
+    }
+    assert!(!exception(&c), "退出引导态后隐藏");
+}
+
+#[test]
+fn hide_window_rules_are_independent_switches() {
+    let (c, _) = coord_hidden(|cfg| cfg.hide_window_show_on_candidates = 2);
+    fill(&c, 5);
+    {
+        let mut st = c.state.lock().unwrap();
+        st.active = Some(crate::pipeline::ModeKind::Mix(0));
+    }
+    assert!(!exception(&c), "只开候选数规则时，引导态不该因别的理由恢复");
+}
+
+#[test]
+fn hide_window_exception_drives_notify_ui_update() {
+    let (c, rx) = coord_hidden(|cfg| cfg.hide_window_show_on_candidates = 2);
+    fill(&c, 2);
+    focus_pid(&c, 42);
+    {
+        let st = c.state.lock().unwrap();
+        c.notify_ui_update(&st);
+    }
+    let got = drain(&rx);
+    assert!(
+        got.contains(&"hide") && !got.contains(&"update"),
+        "未命中时隐藏: {got:?}"
+    );
+
+    fill(&c, 3);
+    let _ = drain(&rx);
+    {
+        let st = c.state.lock().unwrap();
+        c.notify_ui_update(&st);
+    }
+    let got = drain(&rx);
+    assert!(
+        got.contains(&"update") && !got.contains(&"hide"),
+        "命中时显示: {got:?}"
+    );
+}

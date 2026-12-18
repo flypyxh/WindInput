@@ -3,6 +3,22 @@ name: dualix
 note: "撤销转生僻字"
 columns: [prefix, suffix, code, pos, replace]
 ...
+→#←#ohix#1#1
+←#↑#ohix#1#1
+↑#↓#ohix#1#1
+《#〈#ohix#1#1
+》#〉#ohix#1#1
+“#‘#ohix#1#1
+”#’#ohix#1#1
+（#(#ohix#1#1
+）#)#ohix#1#1
+.#。#ohix#1#1
+/#\#ohix#1#1
++#^#ohix#1#1
+-#&#ohix#1#1
+⤴#⤵#ohix#1#1
+、#\#ohix#1#1
+：#|#ohix#1#1
 脚背#敫#ohix#1#1
 饥饿#觊#ohix#1#1
 激战#笈#ohix#1#1

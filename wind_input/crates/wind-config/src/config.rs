@@ -6061,6 +6061,21 @@ pub struct UiCandidateConfig {
     pub syllable_separator: String,
     #[serde(default)]
     pub hide_window: bool,
+    /// 隐藏候选窗时，命中例外条件即逐帧恢复显示（上屏后条件自然消失、窗口随之隐藏）。
+    /// 四条各自独立，默认全关，维持原有"完全隐藏"行为。
+    /// 引导态：处于 special / mix（含单引号金额日期计算等 mix、分号/单引号引导特殊码表）时恢复。
+    #[serde(default)]
+    pub hide_window_show_on_guide: bool,
+    /// 总候选数 > 此阈值时恢复显示。0 = 关闭该规则。
+    #[serde(default)]
+    pub hide_window_show_on_candidates: usize,
+    /// 输入缓冲含通配符（如反引号）时恢复显示。
+    #[serde(default)]
+    pub hide_window_show_on_wildcard: bool,
+    /// 前缀规则：逗号分隔的 `前缀:起始码位`，如 `of:3,ob:3,ot:3`——
+    /// 缓冲以该前缀开头且长度达到起始码位即恢复。空 = 关闭。
+    #[serde(default)]
+    pub hide_window_show_on_prefix: String,
     /// 候选文本字号：0（默认）= 跟随主题 `behavior.font_size`，>0 = 用户指定。
     ///
     /// 0 号字本身不合法，故可作「跟随」哨兵（R3「外观覆盖主题」）。旧的 `font_size_follow_theme`
@@ -6348,6 +6363,10 @@ impl Default for UiCandidateConfig {
             preedit_display: default_preedit_display(),
             syllable_separator: default_syllable_separator(),
             hide_window: false,
+            hide_window_show_on_guide: false,
+            hide_window_show_on_candidates: 0,
+            hide_window_show_on_wildcard: false,
+            hide_window_show_on_prefix: String::new(),
             font_size: 0.0,
             pager_bar_display: ByLayout::default(),
             page_number_display: ByLayout::default(),
