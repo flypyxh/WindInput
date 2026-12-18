@@ -171,7 +171,9 @@ STDAPI CLangBarItemButton::GetTooltipString(BSTR* pbstrToolTip)
     // 例外是图标显示加载中时，旧文案与「…」图标对不上，只说正在加载。
     if (_bIconLoading)
     {
-        *pbstrToolTip = SysAllocString(L"清风输入法：正在加载…");
+        std::wstring loadingTip(TEXTSERVICE_NAME);
+        loadingTip += L"：正在加载…";
+        *pbstrToolTip = SysAllocString(loadingTip.c_str());
         return (*pbstrToolTip != nullptr) ? S_OK : E_OUTOFMEMORY;
     }
     if (_pTextService != nullptr)
@@ -186,7 +188,7 @@ STDAPI CLangBarItemButton::GetTooltipString(BSTR* pbstrToolTip)
 
     // 回落：只在连接建立前走到（握手时必推一次）。刻意只给中性文案，不在这里重建一份
     // 会与服务端漂移的判定。
-    *pbstrToolTip = SysAllocString(L"清风输入法");
+    *pbstrToolTip = SysAllocString(TEXTSERVICE_NAME);
     return (*pbstrToolTip != nullptr) ? S_OK : E_OUTOFMEMORY;
 }
 

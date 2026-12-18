@@ -22,13 +22,13 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName",      "清风输入法"
-            VALUE "FileDescription",  "清风输入法 TSF 模块"
+            VALUE "CompanyName",      "小鹤音形QF"
+            VALUE "FileDescription",  "小鹤音形QF TSF 模块"
             VALUE "FileVersion",      "@APP_VERSION_STR@"
             VALUE "InternalName",     "wind_tsf"
-            VALUE "LegalCopyright",   "Copyright © 清风输入法"
+            VALUE "LegalCopyright",   "Copyright © 小鹤音形QF"
             VALUE "OriginalFilename", "wind_tsf.dll"
-            VALUE "ProductName",      "清风输入法"
+            VALUE "ProductName",      "小鹤音形QF"
             VALUE "ProductVersion",   "@APP_VERSION_STR@"
         END
     END
