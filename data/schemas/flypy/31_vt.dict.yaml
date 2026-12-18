@@ -25,7 +25,8 @@ $CC("[入门]", open("https://flypy.cc/help/#/pc"))	orm
 $CC("[字典]：{last(1)}", open("https://www.zdic.net/hans/{url(last(1))}"))	ozd
 $CC("[查]：{last(1)}", open("https://flypy.cc/ix/?q={url(last(1))}"))	oix
 $CC("[拆分练习]", open("https://flypy.cc/if"))	oif
-$CC("[开关候选窗]", ime.toggle("candwin"))	ohx
+$CC("[开候选窗]", config.set("ui.candidate.hide_window", "false"))	ohx
+$CC("[盲打]", config.set("ui.candidate.hide_window", "true"))	ohx
 $CC("[中英标点]", key.seq("ctrl+."))	ovy
 $CC("[全半角]", ime.toggle("fullshape"))	oqb
 $CC("[简繁]", ime.toggle("s2t"))	ojf

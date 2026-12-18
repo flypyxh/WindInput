@@ -7492,7 +7492,8 @@ impl Coordinator {
                     comment,
                     comment_above,
                     no_index: false,
-                    dual_assoc: c.dual_assoc,
+                    // 双检联想链词条 + 双检正选（id 前缀 dual:）共用 dual_assoc 角色文字色。
+                    dual_assoc: c.dual_assoc || c.id.starts_with("dual:"),
                 }
             })
             .collect();
