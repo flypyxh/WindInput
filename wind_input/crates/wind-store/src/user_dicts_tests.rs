@@ -165,7 +165,7 @@ fn add_entry_upserts_by_text_and_code() {
         ]
     );
     let p = lib_path(s.user_text_dir(), "wb", "a");
-    assert!(std::fs::read_to_string(&p).unwrap().ends_with("ab\t戈\n"));
+    assert!(std::fs::read_to_string(&p).unwrap().ends_with("戈\tab\n"));
     for (code, text) in [
         ("", "x"),
         ("a", ""),
@@ -197,7 +197,7 @@ fn add_entry_keeps_syllables_in_pinyin_lib() {
     assert!(
         std::fs::read_to_string(&p)
             .unwrap()
-            .contains("ni hao\t你好\t2\n")
+            .contains("你好\tni hao\t2\n")
     );
 }
 

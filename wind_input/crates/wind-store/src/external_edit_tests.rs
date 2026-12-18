@@ -29,15 +29,15 @@ fn words_session_keeps_external_edits_and_new_words() {
     assert_eq!(sess.kind.as_str(), "words");
     assert_eq!(sess.file, "pinyin/user.dict.yaml");
     let text = std::fs::read_to_string(&sess.path).unwrap();
-    assert!(text.contains("ni hao\t你好\t9"), "begin 先折回：{text}");
-    assert!(text.contains("shi jie\t世界\t5"), "{text}");
+    assert!(text.contains("你好\tni hao\t9"), "begin 先折回：{text}");
+    assert!(text.contains("世界\tshi jie\t5"), "{text}");
     // 外部编辑：删一行、改一行权重
     let edited = text
         .lines()
-        .filter(|l| !l.starts_with("shi jie\t世界\t"))
+        .filter(|l| !l.starts_with("世界\tshi jie\t"))
         .map(|l| {
-            if l.starts_with("ni hao\t你好\t") {
-                "ni hao\t你好\t20".to_string()
+            if l.starts_with("你好\tni hao\t") {
+                "你好\tni hao\t20".to_string()
             } else {
                 l.to_string()
             }
@@ -61,8 +61,8 @@ fn words_session_keeps_external_edits_and_new_words() {
     assert!(r.changed);
     assert!(r.issues.is_empty());
     let after = std::fs::read_to_string(&sess.path).unwrap();
-    assert!(after.contains("ni hao\t你好\t20"), "{after}");
-    assert!(after.contains("ce shi\t测试\t3"), "{after}");
+    assert!(after.contains("你好\tni hao\t20"), "{after}");
+    assert!(after.contains("测试\tce shi\t3"), "{after}");
     assert!(!after.contains("世界"), "删掉的行不复活：{after}");
     assert_eq!(
         words(&s),
@@ -102,7 +102,7 @@ fn weight_change_rejected_while_editing_but_add_delete_survive_save() {
     let text = std::fs::read_to_string(&sess.path).unwrap();
     std::fs::write(
         &sess.path,
-        text.replace("ni hao\t你好\t9", "ni hao\t你好\t20"),
+        text.replace("你好\tni hao\t9", "你好\tni hao\t20"),
     )
     .unwrap();
     s.end_edit("pinyin/user.dict.yaml").unwrap();
@@ -149,7 +149,7 @@ fn import_during_words_session_waits_for_end() {
     assert_eq!(std::fs::read_to_string(&sess.path).unwrap(), before);
     s.end_edit("pinyin/user.dict.yaml").unwrap();
     let after = std::fs::read_to_string(&sess.path).unwrap();
-    assert!(after.contains("ni hao\t你好\t9"), "{after}");
+    assert!(after.contains("你好\tni hao\t9"), "{after}");
 }
 
 /// 临时词 / 词频也能编辑：开始前折回、编辑期间暂停写回；界面的删除 / 清空 / 转正 / 导入挡住，
@@ -170,7 +170,7 @@ fn temp_and_freq_sessions_hold_writes_and_merge_on_end() {
     );
     let edited: String = text
         .lines()
-        .filter(|l| !l.contains("\t世界\t"))
+        .filter(|l| !l.contains("世界\t"))
         .map(|l| format!("{l}\n"))
         .collect();
     std::fs::write(&sess.path, &edited).unwrap();
@@ -653,8 +653,8 @@ fn assoc_edit_session_reloads_file() {
     let sess = s.begin_edit("pinyin/assoc.table.yaml").unwrap();
     assert_eq!(sess.kind.as_str(), "assoc");
     let text = std::fs::read_to_string(&sess.path).unwrap();
-    assert!(text.contains("荷\t荷花\t1\t"), "begin 先折回：{text}");
-    std::fs::write(&sess.path, text.replace("荷\t荷花\t1\t", "荷\t荷花\t5\t")).unwrap();
+    assert!(text.contains("荷花\t荷\t1\t"), "begin 先折回：{text}");
+    std::fs::write(&sess.path, text.replace("荷花\t荷\t1\t", "荷花\t荷\t5\t")).unwrap();
     let r = s.end_edit("pinyin/assoc.table.yaml").unwrap();
     assert!(r.changed);
     assert_eq!(assoc_count(&s, "荷", "荷花"), 5);
@@ -680,7 +680,7 @@ fn assoc_increments_during_hold_survive() {
     s.end_edit("pinyin/assoc.table.yaml").unwrap();
     assert_eq!(assoc_count(&s, "荷", "荷花"), 3);
     let after = std::fs::read_to_string(&sess.path).unwrap();
-    assert!(after.contains("荷\t荷花\t3\t"), "{after}");
+    assert!(after.contains("荷花\t荷\t3\t"), "{after}");
 }
 
 /// 补全历史可编辑：begin 先写盘；租约期间的使用记在内存、结束时在外部改过的文件上重放。

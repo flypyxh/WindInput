@@ -74,7 +74,7 @@ fn user_words_live_in_text() {
         assert!(
             std::fs::read_to_string(&f)
                 .unwrap()
-                .contains("ni hao\t你好\t9")
+                .contains("你好\tni hao\t9")
         );
     }
     let s = Store::open(&p).unwrap();
@@ -814,8 +814,8 @@ fn reload_picks_up_hand_edit_and_bumps_generation() {
     let f = s.user_text_path("pinyin");
     let edited = std::fs::read_to_string(&f)
         .unwrap()
-        .replace("ta\t他\t1\n", "")
-        + "shou gai\t手改\t3\n";
+        .replace("他\tta\t1\n", "")
+        + "手改\tshou gai\t3\n";
     std::fs::write(&f, edited).unwrap();
     let g0 = s.words_generation_of("pinyin");
     assert_eq!(s.sync_user_texts(), vec!["pinyin".to_string()]);
@@ -924,7 +924,7 @@ fn reload_of_hand_edited_freq_text_takes_effect() {
     let f = s.user_text_dir().join("pinyin/freq.table.yaml");
     let t = std::fs::read_to_string(&f)
         .unwrap()
-        .replace("a\t啊\t1\t", "a\t啊\t9\t");
+        .replace("啊\ta\t1\t", "啊\ta\t9\t");
     std::fs::write(&f, t).unwrap();
     let changed = s
         .reload_user_text_paths(&[f.to_string_lossy().into_owned()])
@@ -944,7 +944,7 @@ fn reload_accepts_case_and_slash_variants_on_windows() {
     s.add_user_word("wb", "a", "工", 1, 0).unwrap();
     s.flush_user_data().unwrap();
     let f = s.user_text_path("wb");
-    std::fs::write(&f, std::fs::read_to_string(&f).unwrap() + "b\t式\t1\n").unwrap();
+    std::fs::write(&f, std::fs::read_to_string(&f).unwrap() + "式\tb\t1\n").unwrap();
     let p = f.to_string_lossy().to_lowercase().replace('\\', "/");
     assert_eq!(
         s.reload_user_text_paths(&[p]).unwrap(),
@@ -962,7 +962,7 @@ fn flush_folds_everything() {
     assert!(
         std::fs::read_to_string(s.user_text_path("wb"))
             .unwrap()
-            .contains("a\t工\t1")
+            .contains("工\ta\t1")
     );
 }
 
@@ -982,7 +982,7 @@ fn sync_picks_up_phrase_and_shadow_hand_edits() {
     let sf = s.shadow_path("wb");
     std::fs::write(
         &sf,
-        std::fs::read_to_string(&sf).unwrap() + "bb\t八\tdelete\n",
+        std::fs::read_to_string(&sf).unwrap() + "八\tbb\tdelete\n",
     )
     .unwrap();
     let mut changed = s.sync_user_texts();

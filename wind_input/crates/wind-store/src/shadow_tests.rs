@@ -436,7 +436,7 @@ fn shadow_rules_live_in_text() {
         s.delete_shadow("wb", "aa", "式").unwrap();
         let f = std::fs::read_to_string(s.shadow_path("wb")).unwrap();
         assert!(
-            f.contains("aa\t工\tpin\t1\t\naa\t恭\tpin\t0\t\naa\t式\tdelete\t\t\n"),
+            f.contains("工\taa\tpin\t1\t\n恭\taa\tpin\t0\t\n式\taa\tdelete\t\t\n"),
             "{f}"
         );
     }
@@ -478,7 +478,7 @@ fn shadow_lookup_does_not_touch_redb_or_file() {
     s.resume().unwrap();
     std::fs::write(
         &f,
-        [saved.as_slice(), "bb\t八\tdelete\t\t\n".as_bytes()].concat(),
+        [saved.as_slice(), "八\tbb\tdelete\t\t\n".as_bytes()].concat(),
     )
     .unwrap();
     assert!(

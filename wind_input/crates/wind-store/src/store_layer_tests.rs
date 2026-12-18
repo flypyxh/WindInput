@@ -311,6 +311,6 @@ fn promote_writes_user_word_through_engine() {
     assert!(
         std::fs::read_to_string(s.user_text_path("pinyin"))
             .unwrap()
-            .contains("ni hao\t你好")
+            .contains("你好\tni hao")
     );
 }

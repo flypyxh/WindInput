@@ -46,11 +46,11 @@ fn table_target_folds_counts_into_text() {
     }
     ud.fold_text(Target::Freq, "s").unwrap();
     let s = std::fs::read_to_string(&f).unwrap();
-    assert!(s.contains("a\t啊\t3\t"), "{s}");
+    assert!(s.contains("啊\ta\t3\t"), "{s}");
     assert_eq!(ud.view().delta.pending(Target::Freq, "s"), 0);
     incr(&ud, Target::Freq, "a", "啊", 2);
     ud.fold_text(Target::Freq, "s").unwrap();
-    assert!(std::fs::read_to_string(&f).unwrap().contains("a\t啊\t5\t"));
+    assert!(std::fs::read_to_string(&f).unwrap().contains("啊\ta\t5\t"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -75,7 +75,7 @@ fn bind_adopts_existing_view_when_text_missing() {
     ud.bind_text(Target::Temp, "s", binding(&f, &codec::TEMP))
         .unwrap();
     let s = std::fs::read_to_string(&f).unwrap();
-    assert!(s.contains("ab\t阿布\t5\t2\t"), "{s}");
+    assert!(s.contains("阿布\tab\t5\t2\t"), "{s}");
     let e = ud.get(Target::Temp, "s", "ab", "阿布").unwrap();
     assert_eq!(
         (e.weight, e.count),
@@ -96,7 +96,7 @@ fn adopt_includes_unfolded_delta() {
     assert!(
         std::fs::read_to_string(&f)
             .unwrap()
-            .contains("上文\t上文词\t4\t")
+            .contains("上文词\t上文\t4\t")
     );
     assert_eq!(ud.view().delta.pending(Target::Assoc, "s"), 0);
     let _ = std::fs::remove_dir_all(&d);
@@ -149,7 +149,7 @@ fn isolated_learned_text_keeps_learning_and_merges_after_fix() {
     std::fs::write(&f, &good).unwrap();
     ud.fold_text(Target::Freq, "s").unwrap();
     assert!(
-        std::fs::read_to_string(&f).unwrap().contains("a\t啊\t2\t"),
+        std::fs::read_to_string(&f).unwrap().contains("啊\ta\t2\t"),
         "修好后合入"
     );
     assert!(!ud.text_isolated(Target::Freq, "s"));
@@ -207,7 +207,7 @@ fn fold_with_on_table_target_rewrites_text() {
     })
     .unwrap();
     let s = std::fs::read_to_string(&f).unwrap();
-    assert!(!s.contains("啊") && s.contains("b\t不\t1\t"), "{s}");
+    assert!(!s.contains("啊") && s.contains("不\tb\t1\t"), "{s}");
     assert!(ud.get(Target::Temp, "s", "a", "啊").is_none());
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -248,11 +248,11 @@ fn hand_edited_count_wins_and_pending_increments_add_on_top() {
     ud.fold_text(Target::Freq, "s").unwrap();
     let s = std::fs::read_to_string(&f)
         .unwrap()
-        .replace("a\t啊\t1\t", "a\t啊\t50\t");
+        .replace("啊\ta\t1\t", "啊\ta\t50\t");
     std::fs::write(&f, s).unwrap();
     incr(&ud, Target::Freq, "a", "啊", 1);
     ud.fold_text(Target::Freq, "s").unwrap();
-    assert!(std::fs::read_to_string(&f).unwrap().contains("a\t啊\t51\t"));
+    assert!(std::fs::read_to_string(&f).unwrap().contains("啊\ta\t51\t"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -344,7 +344,7 @@ fn failed_adopt_does_not_bind_and_keeps_snapshot() {
     std::fs::remove_file(d.join("data/s")).unwrap();
     ud.bind_text(Target::Freq, "s", binding(&f, &codec::FREQ))
         .unwrap();
-    assert!(std::fs::read_to_string(&f).unwrap().contains("a\t啊\t6\t"));
+    assert!(std::fs::read_to_string(&f).unwrap().contains("啊\ta\t6\t"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -445,7 +445,7 @@ fn held_table_target_refuses_whole_file_writes() {
     ud.compact().unwrap();
     assert_eq!(std::fs::read(&f).unwrap(), before);
     ud.release_text(Target::Freq, "s");
-    assert!(std::fs::read_to_string(&f).unwrap().contains("b\t吧\t1\t"));
+    assert!(std::fs::read_to_string(&f).unwrap().contains("吧\tb\t1\t"));
     assert_eq!(ud.clear(Target::Freq, "s").unwrap(), 2);
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -500,7 +500,7 @@ fn write_with_token(f: &Path) {
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
     std::fs::write(
         f,
-        "---\ncolumns: [code, text, count, last_used]\nwind:\n  kind: freq\n  escape: true\n  sync: abc\n...\n# no comment\na\t啊\t1\t0\nb\t吧\t1\t0\n",
+        "---\ncolumns: [text, code, count, last_used]\nwind:\n  kind: freq\n  escape: true\n  sync: abc\n...\n# no comment\n啊\ta\t1\t0\n吧\tb\t1\t0\n",
     )
     .unwrap();
 }
@@ -518,7 +518,7 @@ fn fold_preserves_unknown_wind_keys() {
     ud.fold_text(Target::Freq, "s").unwrap();
     let s = std::fs::read_to_string(&f).unwrap();
     assert!(s.contains("\n  sync: abc\n"), "{s}");
-    assert!(s.contains("a\t啊\t2\t"), "{s}");
+    assert!(s.contains("啊\ta\t2\t"), "{s}");
     let _ = std::fs::remove_dir_all(&d);
 }
 

@@ -290,7 +290,7 @@ fn materialize_creates_missing_file() {
     bb.round(&b);
     let raw = std::fs::read_to_string(bb.path("english/temp.dict.yaml")).unwrap();
     let f = table::parse(LearnKind::Temp, Some(raw.as_bytes())).unwrap();
-    assert_eq!(f.columns, ["code", "text", "weight", "count", "created_at"]);
+    assert_eq!(f.columns, ["text", "code", "weight", "count", "created_at"]);
     let nk = norm_key(LearnKind::Temp, &Key("hello".into(), "hello".into()));
     let row = &f.rows[&nk];
     assert_eq!((row.1, row.2.clone()), (2, vec!["5".into(), "100".into()]));
