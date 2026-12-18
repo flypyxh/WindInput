@@ -123,6 +123,10 @@ color = "${text_hint}"
 margin = { right = 3, left = 2 }
 color = { light = "#20242B", dark = "#E4E7EE" }
 
+[text.roles]
+# 双检 & 联想链词条的正文色（未配置则跟随原选中/未选中文字色）。
+dual_assoc = { light = "#0958D9", dark = "#69B1FF" }
+
 [text.selected]
 color = { light = "#0F1115", dark = "#FFFFFF" }
 

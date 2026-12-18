@@ -117,6 +117,10 @@ font_size = -4
 margin = { left = 3 }
 color = { light = "#4A4A4A", dark = "#C4C8D0" }
 
+[text.roles]
+# 双检 & 联想链词条的正文色（未配置则跟随原选中/未选中文字色）。
+dual_assoc = { light = "#1D4ED8", dark = "#60A5FA" }
+
 [text.selected]
 color = "${accent_text}"
 
