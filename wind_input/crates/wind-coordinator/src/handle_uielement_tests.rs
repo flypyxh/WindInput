@@ -1098,13 +1098,23 @@ fn hide_window_guide_rule() {
 
 #[test]
 fn hide_window_rules_are_independent_switches() {
+    // 候选数压在阈值内、guide 关闭：仅有引导态这一变量时不应恢复显示。
     let (c, _) = coord_hidden(|cfg| cfg.hide_window_show_on_candidates = 2);
-    fill(&c, 5);
+    fill(&c, 1);
     {
         let mut st = c.state.lock().unwrap();
         st.active = Some(crate::pipeline::ModeKind::Mix(0));
     }
     assert!(!exception(&c), "只开候选数规则时，引导态不该因别的理由恢复");
+
+    // 同一状态仅把 guide 规则打开，即恢复显示——证明四条是各自独立的开关。
+    let (c2, _) = coord_hidden(|cfg| cfg.hide_window_show_on_guide = true);
+    fill(&c2, 1);
+    {
+        let mut st = c2.state.lock().unwrap();
+        st.active = Some(crate::pipeline::ModeKind::Mix(0));
+    }
+    assert!(exception(&c2), "仅打开 guide 规则后，引导态应恢复显示");
 }
 
 #[test]
