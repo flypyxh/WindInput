@@ -24,7 +24,7 @@ const EDIT_VIA_SESSION: &str = "可在设置里用「编辑文件」修改，编
 #[test]
 fn every_line_follows_the_format() {
     for s in ALL {
-        assert!(s.starts_with("# 清风输入法 · "), "{s}");
+        assert!(s.starts_with("# 小鹤音形 · "), "{s}");
         assert!(!s.contains('\n'), "{s}");
         assert!(
             [

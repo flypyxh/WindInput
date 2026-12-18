@@ -19,7 +19,7 @@ fn outdated_banner_is_replaced() {
     std::fs::create_dir_all(d.join("pinyin")).unwrap();
     let f = d.join("pinyin/temp.dict.yaml");
     let body = "---\ncolumns: [text, code, weight, count, created_at]\nwind:\n  kind: temp\n...\n";
-    std::fs::write(&f, format!("# 清风输入法 · 旧的说明。\n{body}")).unwrap();
+    std::fs::write(&f, format!("# 小鹤音形 · 旧的说明。\n{body}")).unwrap();
     assert_eq!(backfill_banners(&d), 1);
     assert_eq!(
         std::fs::read_to_string(&f).unwrap(),
@@ -37,7 +37,7 @@ fn long_first_line_is_replaced_whole() {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let f = d.join("quick_format.toml");
-    std::fs::write(&f, format!("# 清风输入法 · {}\na = 1\n", "长".repeat(3000))).unwrap();
+    std::fs::write(&f, format!("# 小鹤音形 · {}\na = 1\n", "长".repeat(3000))).unwrap();
     assert_eq!(backfill_banners(&d), 1);
     assert_eq!(
         std::fs::read_to_string(&f).unwrap(),

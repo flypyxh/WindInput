@@ -75,14 +75,14 @@ fn new_file_head_per_kind() {
     let b = String::from_utf8(render(LearnKind::Freq, &f, Some("t"), true)).unwrap();
     assert_eq!(
         b,
-        "---\ncolumns: [code, text, count, last_used]\nwind:\n  kind: freq\n  code_spacing: syllable\n  escape: true\n  sync: t\n...\n# no comment\n"
+        "---\ncolumns: [text, code, count, last_used]\nwind:\n  kind: freq\n  code_spacing: syllable\n  escape: true\n  sync: t\n...\n# no comment\n"
     );
     let f = parse(LearnKind::Completion, None).unwrap();
     let b = String::from_utf8(render(LearnKind::Completion, &f, Some("t"), false)).unwrap();
     assert!(b.contains("wind: {kind: completion, escape: true, sync: t}\n"));
     let f = parse(LearnKind::Temp, None).unwrap();
     let b = String::from_utf8(render(LearnKind::Temp, &f, None, false)).unwrap();
-    assert!(b.contains("columns: [code, text, weight, count, created_at]"));
+    assert!(b.contains("columns: [text, code, weight, count, created_at]"));
     assert_eq!(token_of(b.as_bytes()), None);
 }
 

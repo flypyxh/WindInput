@@ -66,7 +66,7 @@ fn meta_file_starts_with_banner() {
     raise_format_version(&d, 2).unwrap();
     assert_eq!(first(&d).as_deref(), Some(META_BANNER));
     assert!(
-        META_BANNER.starts_with("# 清风输入法 · ")
+        META_BANNER.starts_with("# 小鹤音形 · ")
             && META_BANNER.ends_with("。由程序自动维护，请勿手动修改。")
     );
 }

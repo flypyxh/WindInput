@@ -31,8 +31,8 @@ pub struct TableSpec {
 pub static TEMP: TableSpec = TableSpec {
     kind: "temp",
     columns: &[
-        ("code", Field::Code),
         ("text", Field::Text),
+        ("code", Field::Code),
         ("weight", Field::Weight),
         ("count", Field::Count),
         ("created_at", Field::CreatedAt),
@@ -42,8 +42,8 @@ pub static TEMP: TableSpec = TableSpec {
 pub static DRAFT: TableSpec = TableSpec {
     kind: "draft",
     columns: &[
-        ("code", Field::Code),
         ("text", Field::Text),
+        ("code", Field::Code),
         ("last_used", Field::LastUsed),
     ],
 };
@@ -51,8 +51,8 @@ pub static DRAFT: TableSpec = TableSpec {
 pub static FREQ: TableSpec = TableSpec {
     kind: "freq",
     columns: &[
-        ("code", Field::Code),
         ("text", Field::Text),
+        ("code", Field::Code),
         ("count", Field::Count),
         ("last_used", Field::LastUsed),
     ],
@@ -61,8 +61,8 @@ pub static FREQ: TableSpec = TableSpec {
 pub static ASSOC: TableSpec = TableSpec {
     kind: "assoc",
     columns: &[
-        ("context", Field::Context),
         ("text", Field::Text),
+        ("context", Field::Context),
         ("count", Field::Count),
         ("last_used", Field::LastUsed),
     ],

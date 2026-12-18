@@ -42,7 +42,7 @@ pub enum PatchOp {
 
 fn header(banner: &str, name: &str, syllable_codes: bool) -> String {
     let mut h = format!(
-        "{banner}\n---\nname: {name}\ncolumns: [code, text, weight]\nwind:\n  kind: words\n"
+        "{banner}\n---\nname: {name}\ncolumns: [text, code, weight]\nwind:\n  kind: words\n"
     );
     if syllable_codes {
         h.push_str("  code_spacing: syllable\n");
@@ -52,7 +52,7 @@ fn header(banner: &str, name: &str, syllable_codes: bool) -> String {
     h
 }
 
-/// 整文件渲染（迁移 / 清空 / 导入 / 新建）：说明行、LF、无 BOM、`columns: [code, text, weight]`。
+/// 整文件渲染（迁移 / 清空 / 导入 / 新建）：说明行、LF、无 BOM、`columns: [text, code, weight]`。
 pub fn render(name: &str, syllable_codes: bool, rows: &[(String, String, u64, i32)]) -> String {
     render_with(super::banner::USER_DICT, name, syllable_codes, rows)
 }
@@ -66,9 +66,9 @@ pub fn render_with(
 ) -> String {
     let mut s = header(banner, name, syllable_codes);
     for (code, text, boundary, weight) in rows {
-        s.push_str(&wind_wdict::join_code_by_boundary(code, *boundary));
-        s.push('\t');
         s.push_str(&wind_wdict::escape_text_field(text));
+        s.push('\t');
+        s.push_str(&wind_wdict::join_code_by_boundary(code, *boundary));
         s.push('\t');
         s.push_str(&weight.to_string());
         s.push('\n');

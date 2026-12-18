@@ -301,7 +301,7 @@ fn the_rendered_text_explains_it_is_sparse() {
         "第一行是说明行"
     );
     assert!(
-        STORED_DOC_BANNER.starts_with("# 清风输入法 · ")
+        STORED_DOC_BANNER.starts_with("# 小鹤音形 · ")
             && STORED_DOC_BANNER.ends_with("。可手动编辑。")
     );
 }

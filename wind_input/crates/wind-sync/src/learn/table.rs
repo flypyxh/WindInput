@@ -27,9 +27,9 @@ fn perr<T>(msg: impl Into<String>) -> Result<T, FormatError> {
 
 fn default_columns(kind: LearnKind) -> Vec<String> {
     let cols: &[&str] = match kind {
-        LearnKind::Temp => &["code", "text", "weight", "count", "created_at"],
-        LearnKind::Freq => &["code", "text", "count", "last_used"],
-        LearnKind::Assoc => &["context", "text", "count", "last_used"],
+        LearnKind::Temp => &["text", "code", "weight", "count", "created_at"],
+        LearnKind::Freq => &["text", "code", "count", "last_used"],
+        LearnKind::Assoc => &["text", "context", "count", "last_used"],
         LearnKind::Completion => &["kind", "text", "count", "last_used"],
     };
     cols.iter().map(|s| s.to_string()).collect()

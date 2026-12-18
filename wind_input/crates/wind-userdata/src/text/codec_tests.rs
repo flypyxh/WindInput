@@ -35,7 +35,7 @@ fn p(
 fn temp_round_trips_through_render_and_decode() {
     let v = vec![e("nihao", "你好", 3, 2, 1700000000, 1700000000, 0b101)];
     let s = render(&TEMP, true, &v);
-    assert!(s.contains("ni hao\t你好\t3\t2\t1700000000\n"), "{s}");
+    assert!(s.contains("你好\tni hao\t3\t2\t1700000000\n"), "{s}");
     let d = decode(
         s.as_bytes(),
         Path::new("temp.dict.yaml"),
@@ -119,7 +119,7 @@ fn text_with_tab_and_hash_round_trips() {
 #[test]
 fn bad_rows_are_skipped_counted_and_left_untouched_by_patch() {
     let head = render(&FREQ, false, &[]);
-    let src = format!("{head}a\t啊\t3\t10\nb\t不\tx\t10\n\t空码\t1\t1\n");
+    let src = format!("{head}啊\ta\t3\t10\n不\tb\tx\t10\n空码\t\t1\t1\n");
     let d = decode(
         src.as_bytes(),
         Path::new("freq.table.yaml"),
@@ -136,15 +136,15 @@ fn bad_rows_are_skipped_counted_and_left_untouched_by_patch() {
         Some(e("a", "啊", 0, 4, 0, 20, 0)),
     );
     let out = p(&src, &FREQ, &edits);
-    assert!(out.contains("a\t啊\t4\t20\n"), "{out}");
-    assert!(out.contains("b\t不\tx\t10\n"), "坏行原样保留");
-    assert!(out.contains("\t空码\t1\t1\n"));
+    assert!(out.contains("啊\ta\t4\t20\n"), "{out}");
+    assert!(out.contains("不\tb\tx\t10\n"), "坏行原样保留");
+    assert!(out.contains("空码\t\t1\t1\n"));
 }
 
 #[test]
 fn patch_deletes_all_duplicates_and_appends_new_keys() {
     let head = render(&FREQ, false, &[]);
-    let src = format!("{head}# 我的注释\na\t啊\t1\t1\na\t啊\t2\t2\n");
+    let src = format!("{head}# 我的注释\n啊\ta\t1\t1\n啊\ta\t2\t2\n");
     let mut edits = BTreeMap::new();
     edits.insert(("a".to_string(), "啊".to_string()), None);
     edits.insert(
@@ -154,7 +154,7 @@ fn patch_deletes_all_duplicates_and_appends_new_keys() {
     let out = p(&src, &FREQ, &edits);
     assert!(!out.contains("啊"), "{out}");
     assert!(out.contains("# 我的注释\n"));
-    assert!(out.ends_with("b\t不\t1\t5\n"), "{out}");
+    assert!(out.ends_with("不\tb\t1\t5\n"), "{out}");
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn patch_follows_file_column_order() {
 #[test]
 fn patch_keeps_crlf_and_bom() {
     let head = render(&FREQ, false, &[]).replace('\n', "\r\n");
-    let src = format!("\u{feff}{head}a\t啊\t1\t1\r\n");
+    let src = format!("\u{feff}{head}啊\ta\t1\t1\r\n");
     let mut edits = BTreeMap::new();
     edits.insert(
         ("a".to_string(), "啊".to_string()),
@@ -184,8 +184,8 @@ fn patch_keeps_crlf_and_bom() {
     );
     let out = p(&src, &FREQ, &edits);
     assert!(out.starts_with('\u{feff}'));
-    assert!(out.contains("a\t啊\t2\t2\r\n"), "{out:?}");
-    assert!(out.ends_with("b\t不\t1\t1\r\n"), "{out:?}");
+    assert!(out.contains("啊\ta\t2\t2\r\n"), "{out:?}");
+    assert!(out.ends_with("不\tb\t1\t1\r\n"), "{out:?}");
 }
 
 #[test]

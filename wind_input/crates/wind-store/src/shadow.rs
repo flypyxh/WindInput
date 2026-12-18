@@ -96,13 +96,13 @@ impl ShadowRecord {
 
 // ───────────────────────── Shadow 规则文本（P3）─────────────────────────
 //
-// 真源 `<user>/<schema>/shadow.dict.yaml`（设计 §2.2）：`columns: [code, text, action, position,
+// 真源 `<user>/<schema>/shadow.dict.yaml`（设计 §2.2）：`columns: [text, code, action, position,
 // cand_id]`。同一编码的规则是一组行：pin 行在前（newest first，同 `ShadowRecord.pinned`），
 // delete 行在后；`position` 是目标槽位。内存持有解析结果，按键路径读零 IO；写入按组补丁、整文件
 // 提交。规则的「应用」（pin/delete 落到候选）仍由引擎排序阶段负责（dict.md：Shadow 是 Provider）。
 
 /// Shadow 文件的列。
-pub const SHADOW_COLS: &[&str] = &["code", "text", "action", "position", "cand_id"];
+pub const SHADOW_COLS: &[&str] = &["text", "code", "action", "position", "cand_id"];
 
 /// 「屏蔽这个词」的规则键：拼音 / 英文数据方案里 `code = *` 的 `delete` 行表示**所有编码**都不出这段
 /// 文字（按文字删除，见设计 system-dict-patch-and-candidate-adjust §4a、§8 第 11 条）。它在这两个桶里
@@ -230,8 +230,8 @@ fn records_of(doc: &wind_userdata::text::table::TableDoc) -> Vec<(String, Shadow
 fn rows_of(code: &str, rec: &ShadowRecord) -> Vec<Vec<String>> {
     let pins = rec.pinned.iter().map(|p| {
         vec![
-            code.to_string(),
             p.word.clone(),
+            code.to_string(),
             "pin".into(),
             p.position.to_string(),
             p.cand_id.clone().unwrap_or_default(),
@@ -239,8 +239,8 @@ fn rows_of(code: &str, rec: &ShadowRecord) -> Vec<Vec<String>> {
     });
     let dels = rec.deleted.iter().map(|w| {
         vec![
-            code.to_string(),
             w.clone(),
+            code.to_string(),
             "delete".into(),
             String::new(),
             String::new(),

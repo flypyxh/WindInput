@@ -486,7 +486,7 @@ pub type CodeRange = (u32, u32);
 
 /// 存进库 / 进备份包的文本首行说明（设计 `user-dict-libraries-and-external-edit.md` §5；
 /// 其余数据文件的文案在 `wind_userdata::text::banner`）。
-pub const STORED_DOC_BANNER: &str = "# 清风输入法 · 字符类的个人调整。可手动编辑。";
+pub const STORED_DOC_BANNER: &str = "# 小鹤音形 · 字符类的个人调整。可手动编辑。";
 
 /// 文本头注释。用户在备份包里会直接看到，要说明「只含改过的字段」，否则会奇怪 emoji 类的
 /// 备份里为什么没有 emoji。

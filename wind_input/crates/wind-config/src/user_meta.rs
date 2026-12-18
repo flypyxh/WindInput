@@ -14,7 +14,7 @@ pub const KNOWN_FORMAT_VERSION: u32 = 5;
 
 /// 说明行（设计 `user-dict-libraries-and-external-edit.md` §5；`data/` 下文件的文案在
 /// `wind_userdata::text::banner`）。
-const META_BANNER: &str = "# 清风输入法 · 用户数据的格式版本。由程序自动维护，请勿手动修改。";
+const META_BANNER: &str = "# 小鹤音形 · 用户数据的格式版本。由程序自动维护，请勿手动修改。";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UserMeta {

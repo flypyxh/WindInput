@@ -186,8 +186,8 @@ fn render_writes_a_complete_file() {
         true,
         &[("nihao".into(), "你好".into(), 0b101, 3)],
     );
-    assert!(s.contains("columns: [code, text, weight]") && s.contains("code_spacing: syllable"));
-    assert!(s.ends_with("...\n# no comment\nni hao\t你好\t3\n"));
+    assert!(s.contains("columns: [text, code, weight]") && s.contains("code_spacing: syllable"));
+    assert!(s.ends_with("...\n# no comment\n你好\tni hao\t3\n"));
     assert!(s.starts_with(&format!("{}\n---\n", crate::text::banner::USER_DICT)));
 }
 

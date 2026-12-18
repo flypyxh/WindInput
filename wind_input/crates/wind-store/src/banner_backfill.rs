@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use wind_userdata::text::{banner, fold};
 
 /// 说明行的统一开头（见 `banner.rs` 的格式测试）。
-const BANNER_PREFIX: &str = "# 清风输入法 · ";
+const BANNER_PREFIX: &str = "# 小鹤音形 · ";
 
 /// 补说明行之前的格式检查（解析不了的文件原样留给用户修，§2.5 坏文件不被改动）。
 #[derive(Clone, Copy)]
