@@ -7033,9 +7033,7 @@ impl Coordinator {
         // ④ 双检联想词条：本帧候选中出现 `dual_assoc` 候选（`&` 行联想链产物）即恢复显示。
         // 判据是运行时词条而非 `assoc_pos` 配置——开了联想但本帧没有联想词条时不打扰隐藏；
         // 上屏推进联想链、下一段词条出现时又逐帧恢复。
-        if cand.hide_window_show_on_dual_assoc
-            && state.candidates.iter().any(|c| c.dual_assoc)
-        {
+        if cand.hide_window_show_on_dual_assoc && state.candidates.iter().any(|c| c.dual_assoc) {
             return true;
         }
         // ⑤ 前缀 + 起始码位：`of:3,ob:3,ot:3` —— 缓冲以 of 开头且长度到 3 即命中。
@@ -7494,6 +7492,7 @@ impl Coordinator {
                     comment,
                     comment_above,
                     no_index: false,
+                    dual_assoc: c.dual_assoc,
                 }
             })
             .collect();

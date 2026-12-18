@@ -41,6 +41,7 @@ fn main() {
             comment: Default::default(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         })
         .collect();
     w.update("nihao", 5, "", cands, 0, -1, 1, 3);

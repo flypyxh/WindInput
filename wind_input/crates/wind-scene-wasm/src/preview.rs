@@ -616,6 +616,7 @@ impl<C: Canvas> Preview<C> {
                         comment: c.comment.clone().into(),
                         comment_above: c.comment_above.clone().into(),
                         no_index: false,
+                        dual_assoc: false,
                     })
                 })
                 .collect::<Result<_, String>>()?

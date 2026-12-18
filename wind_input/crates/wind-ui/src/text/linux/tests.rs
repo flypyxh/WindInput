@@ -531,6 +531,7 @@ fn png_candidate_window() {
             comment: Default::default(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         };
         let cands = ["你好", "拟好", "你号", "泥浩", "妮"].map(item).to_vec();
         w.set_position(200, 200, 20, true);
@@ -1006,6 +1007,7 @@ fn png_candidate_window_emoji() {
         comment: Default::default(),
         comment_above: Default::default(),
         no_index: false,
+        dual_assoc: false,
     };
     let cands = ["笑", "😀", "小", "😂笑哭", "👍🏽", "🇨🇳"].map(item).to_vec();
     w.set_position(200, 200, 20, true);

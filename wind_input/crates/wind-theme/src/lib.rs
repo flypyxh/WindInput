@@ -21,8 +21,8 @@ pub use resolve::{
 pub use rvnode::{DEFAULT_ACCENT_BAR_HEIGHT_RATIO, Flip, RvGradient, RvImage, RvNode, RvViews};
 pub use schema::Meta;
 pub use span::{
-    Atom, ColorRef, InlineColor, PINYIN_HINT_ROLE, TextState, body_color, pinyin_hint_color,
-    span_color,
+    Atom, ColorRef, DUAL_ASSOC_ROLE, InlineColor, PINYIN_HINT_ROLE, TextState, body_color,
+    dual_assoc_color, pinyin_hint_color, span_color,
 };
 pub use theme::{
     find_theme_dir, is_plain_slug, is_windows_reserved_name, list_theme_ids, load_merged_dirs,

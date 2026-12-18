@@ -11,6 +11,7 @@ fn cand_above(text: &str, above: &str, comment: &str) -> CandidateItem {
         comment: comment.into(),
         comment_above: above.into(),
         no_index: false,
+        dual_assoc: false,
     }
 }
 

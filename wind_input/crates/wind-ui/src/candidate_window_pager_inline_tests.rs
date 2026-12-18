@@ -11,6 +11,7 @@ fn cand(text: &str) -> CandidateItem {
         comment: Default::default(),
         comment_above: Default::default(),
         no_index: false,
+        dual_assoc: false,
     }
 }
 

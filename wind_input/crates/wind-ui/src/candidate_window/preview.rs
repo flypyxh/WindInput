@@ -346,6 +346,7 @@ mod tests {
             comment: comment.to_string().into(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         }
     }
 

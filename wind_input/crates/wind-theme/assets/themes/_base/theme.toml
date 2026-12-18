@@ -117,7 +117,10 @@ padding = { left = 3, right = 3 }
 margin = { left = 4 }
 color = "${text}"
 
-# 正确拼音提示（候选里的 (ping)）的颜色；不配则回退注释色。
+# 正文角色色（可选）：
+# - pinyin_hint：正确拼音提示（候选里的 (ping)）的颜色；不配则回退注释色。
+# - dual_assoc：双检 & 联想链词条的正文色；不配则跟随各状态正文色（选中/未选中原样），
+#   选中/悬停单独配色可写在 [text.selected.roles] / [text.hover.roles]。仅在对应候选出现时生效。
 [text.roles]
 pinyin_hint = { light = "#C2410C", dark = "#FDBA74" }
 

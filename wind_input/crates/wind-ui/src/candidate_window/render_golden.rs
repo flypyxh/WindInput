@@ -107,6 +107,7 @@ fn candidates() -> Vec<CandidateItem> {
         comment,
         comment_above: Default::default(),
         no_index: false,
+        dual_assoc: false,
     };
     // 下标 0 选中、1 悬停、2/3 常态（一条无注释、一条有）。
     vec![
@@ -328,6 +329,7 @@ fn above_candidates() -> Vec<CandidateItem> {
         comment,
         comment_above: above,
         no_index: false,
+        dual_assoc: false,
     };
     vec![
         c(
@@ -452,6 +454,7 @@ fn hint_cand(text: &str, styled: StyledText) -> CandidateItem {
         comment: Default::default(),
         comment_above: Default::default(),
         no_index: false,
+        dual_assoc: false,
     }
 }
 

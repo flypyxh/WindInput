@@ -2189,6 +2189,14 @@ impl CandidateScene {
             let is_hover = inp.hover >= 0 && inp.hover as usize == i;
             // 状态文字色（选中/悬停各自的色，回退基态）。
             let txt_color = eff_text(&v.text, text_color, is_sel, is_hover);
+            // 双检联想词条：主题配了 `[text.roles] dual_assoc`（含状态 patch）就按角色色画；
+            // 未配时 `dual_assoc_color` 回落本状态正文色，即跟随原选中 / 未选中文字色（零变化）。
+            // 只作用于联想词条本身，assoc_pos=2 的空白空格项（dual_assoc_blank）不着色。
+            let txt_color = if cand.dual_assoc {
+                wind_theme::dual_assoc_color(&v.text, text_state(is_sel, is_hover), txt_color)
+            } else {
+                txt_color
+            };
             let cmt_color = eff_text(&v.comment, comment_color, is_sel, is_hover);
 
             // 行内间距改由各子节点 margin 承载（与前端盒模型一致）：text.margin.left 默认 4dp

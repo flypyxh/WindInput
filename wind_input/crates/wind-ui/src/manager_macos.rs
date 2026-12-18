@@ -1351,6 +1351,7 @@ mod tests {
             comment: Default::default(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         }
     }
     /// 事件通道的接收端在测试里不消费，但必须持有，drop 掉会让 forwarder 里的

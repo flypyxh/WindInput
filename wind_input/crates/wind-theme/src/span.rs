@@ -216,6 +216,27 @@ pub fn span_color(
 /// 正确拼音提示段的角色名（与 wind-ui-types `TEXT_ROLES` 里的 `pinyin_hint` 同名）。
 pub const PINYIN_HINT_ROLE: &str = "pinyin_hint";
 
+/// 双检联想词条的角色名（主题 `[text.roles] dual_assoc`，与 wind-ui-types `TEXT_ROLES` 同名）。
+///
+/// 只给来自 `&` 行双检联想链的候选（`dual_assoc`）上色；主题不配时回落正文色。
+pub const DUAL_ASSOC_ROLE: &str = "dual_assoc";
+
+/// 双检联想词条正文色：主题配了 `[text.roles] dual_assoc`（或该状态的
+/// `[text.selected.roles]` / `[text.hover.roles]`）即用之；没配则回落到本状态的正文色
+/// `body_color`——即「未设置时跟随原来的选中 / 未选中文字色」。
+///
+/// 与 [`body_color`] 同一口径：状态 patch 优先、不跨态借色。候选窗在 dual_assoc 候选上
+/// 用它替换正文叶子色，与模糊音提示区间互不干扰（提示段仍按 `pinyin_hint_color` 画）。
+pub fn dual_assoc_color(node: &RvNode, state: TextState, fallback: Rgba) -> Rgba {
+    if let Some(c) = state_patch(node, state).and_then(|n| n.roles.get(DUAL_ASSOC_ROLE)) {
+        return *c;
+    }
+    node.roles
+        .get(DUAL_ASSOC_ROLE)
+        .copied()
+        .unwrap_or_else(|| body_color(node, state, fallback))
+}
+
 /// 候选正文里正确拼音提示段（`(ping)`）的颜色，角色名 [`PINYIN_HINT_ROLE`]。
 ///
 /// - `text`：`views.text`（提示段在候选正文里，角色色写在 `[text.roles]`）；`comment`：`views.comment`。

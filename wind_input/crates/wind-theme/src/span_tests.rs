@@ -1127,3 +1127,40 @@ fn pinyin_hint_yields_to_comment_when_state_changes_body() {
     t.selected = Some(Box::new(body_patch(TXT)));
     assert_eq!(hint(&t, &comment_node(), Selected), RED);
 }
+
+// ---------------- 双检联想词条角色色 ----------------
+
+/// 未配 `[text.roles] dual_assoc`：三个状态都回落该状态的正文色（跟随原选中 / 未选中色）。
+#[test]
+fn dual_assoc_unconfigured_follows_body_color() {
+    let mut n = RvNode {
+        text_color: Some(TXT),
+        ..Default::default()
+    };
+    n.selected = Some(Box::new(body_patch(TXT_SEL)));
+    assert_eq!(dual_assoc_color(&n, Normal, TXT_FB), TXT);
+    assert_eq!(dual_assoc_color(&n, Selected, TXT_FB), TXT_SEL);
+    assert_eq!(dual_assoc_color(&n, Hover, TXT_FB), TXT);
+    // 节点也没配正文色时用渲染兜底。
+    let bare = RvNode::default();
+    assert_eq!(dual_assoc_color(&bare, Normal, TXT_FB), TXT_FB);
+}
+
+/// 配了常态角色色：常态用它；选中态没单独配时仍用它（角色色不随正文色切换而丢失）。
+#[test]
+fn dual_assoc_normal_role_color() {
+    let n = with_roles(RvNode::default(), &[(DUAL_ASSOC_ROLE, GREEN)]);
+    assert_eq!(dual_assoc_color(&n, Normal, TXT_FB), GREEN);
+    assert_eq!(dual_assoc_color(&n, Selected, TXT_FB), GREEN);
+}
+
+/// 配了某状态的角色 patch：该状态用 patch 色，其余状态用常态角色色。
+#[test]
+fn dual_assoc_state_role_patch_wins() {
+    let mut n = with_roles(RvNode::default(), &[(DUAL_ASSOC_ROLE, GREEN)]);
+    let sel_patch = with_roles(RvNode::default(), &[(DUAL_ASSOC_ROLE, RED)]);
+    n.selected = Some(Box::new(sel_patch));
+    assert_eq!(dual_assoc_color(&n, Selected, TXT_FB), RED);
+    assert_eq!(dual_assoc_color(&n, Normal, TXT_FB), GREEN);
+    assert_eq!(dual_assoc_color(&n, Hover, TXT_FB), GREEN);
+}

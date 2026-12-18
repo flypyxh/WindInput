@@ -25,6 +25,10 @@ pub struct CandidateItem {
     /// 为 true 时完全不渲染序号节点（用于非候选的提示行，如快捷加词预览），
     /// 避免默认主题下出现空的序号圆圈。
     pub no_index: bool,
+    /// 本候选来自双检 `&` 行联想链。渲染正文色时若主题配了 `[text.roles] dual_assoc`
+    /// 即按该角色色画；未配则跟随本状态正文色（选中 / 未选中原样）。与 `dual_assoc_blank`
+    /// （assoc_pos=2 的空白空格项）分开，后者不是联想词条、不着色。
+    pub dual_assoc: bool,
 }
 
 /// 候选展开态（多行网格）的版式，见 `docs/design/candidate-grid-expand.md`。

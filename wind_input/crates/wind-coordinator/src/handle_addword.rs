@@ -1164,6 +1164,7 @@ impl Coordinator {
             comment: comment.into(),
             comment_above: Default::default(),
             no_index: true,
+            dual_assoc: false,
         };
         // 来源后缀与 Tab 提示恒显示：面板在两个来源下必须长得一样（见 toggle_add_word_source）。
         let title = if state.add_word_from_clip {

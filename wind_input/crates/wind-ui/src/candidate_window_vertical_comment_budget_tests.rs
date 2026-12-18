@@ -10,6 +10,7 @@ fn cand(text: &str, comment: &str) -> CandidateItem {
         comment: comment.into(),
         comment_above: Default::default(),
         no_index: false,
+        dual_assoc: false,
     }
 }
 

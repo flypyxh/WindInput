@@ -3355,6 +3355,7 @@ mod pixel_release_tests {
                 comment: Default::default(),
                 comment_above: Default::default(),
                 no_index: false,
+                dual_assoc: false,
             })
             .collect();
         w.update("abc", 3, "", items, 0, -1, 1, 1);
@@ -3410,6 +3411,7 @@ mod grid_tests {
             comment: Default::default(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         }
     }
 
@@ -3659,6 +3661,7 @@ mod min_size_tests {
             comment: comment.into(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         }
     }
 
@@ -4301,6 +4304,7 @@ mod schema_font_tests {
             comment: Default::default(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         }
     }
 
@@ -4732,6 +4736,7 @@ mod font_precedence_tests {
                 comment: "注".into(),
                 comment_above: Default::default(),
                 no_index: false,
+                dual_assoc: false,
             })
             .collect();
         w.update("abc", 3, "中", items, 0, -1, 1, 2);

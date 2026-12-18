@@ -49,6 +49,7 @@ pub fn preview_candidates(n: usize, label: impl Fn(usize) -> String) -> Vec<Cand
             comment: (*comment).to_string().into(),
             comment_above: Default::default(),
             no_index: false,
+            dual_assoc: false,
         })
         .collect()
 }
