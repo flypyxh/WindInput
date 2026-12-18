@@ -7007,7 +7007,7 @@ impl Coordinator {
     /// hide_window 隐藏态下的「恢复显示」例外，逐帧判定：一次输入过程中条件变化会即时反映，
     /// 上屏后候选/缓冲/引导态自然清空，条件随之消失，窗口自然关闭（无需锁存/复位）。
     ///
-    /// 四条各自独立开关，任一命中即显示；只对配置 `hide_window=true` 生效——
+    /// 五条各自独立开关，任一命中即显示；只对配置 `hide_window=true` 生效——
     /// 用户用 candwin 键主动隐藏时不受例外打扰。默认全关，保持原「完全隐藏」行为。
     pub(crate) fn hide_window_exception(&self, state: &State) -> bool {
         let cand = &self.rt().config.ui.candidate;
@@ -7030,7 +7030,15 @@ impl Coordinator {
         if cand.hide_window_show_on_wildcard && self.wildcard_pattern_of(state).is_some() {
             return true;
         }
-        // ④ 前缀 + 起始码位：`of:3,ob:3,ot:3` —— 缓冲以 of 开头且长度到 3 即命中。
+        // ④ 双检联想词条：本帧候选中出现 `dual_assoc` 候选（`&` 行联想链产物）即恢复显示。
+        // 判据是运行时词条而非 `assoc_pos` 配置——开了联想但本帧没有联想词条时不打扰隐藏；
+        // 上屏推进联想链、下一段词条出现时又逐帧恢复。
+        if cand.hide_window_show_on_dual_assoc
+            && state.candidates.iter().any(|c| c.dual_assoc)
+        {
+            return true;
+        }
+        // ⑤ 前缀 + 起始码位：`of:3,ob:3,ot:3` —— 缓冲以 of 开头且长度到 3 即命中。
         if cand.hide_window_show_on_prefix.is_empty() {
             return false;
         }

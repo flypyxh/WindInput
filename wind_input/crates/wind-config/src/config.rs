@@ -6062,7 +6062,7 @@ pub struct UiCandidateConfig {
     #[serde(default)]
     pub hide_window: bool,
     /// 隐藏候选窗时，命中例外条件即逐帧恢复显示（上屏后条件自然消失、窗口随之隐藏）。
-    /// 四条各自独立，默认全关，维持原有"完全隐藏"行为。
+    /// 五条各自独立，默认全关，维持原有"完全隐藏"行为。
     /// 引导态：处于 special / mix（含单引号金额日期计算等 mix、分号/单引号引导特殊码表）时恢复。
     #[serde(default)]
     pub hide_window_show_on_guide: bool,
@@ -6076,6 +6076,10 @@ pub struct UiCandidateConfig {
     /// 缓冲以该前缀开头且长度达到起始码位即恢复。空 = 关闭。
     #[serde(default)]
     pub hide_window_show_on_prefix: String,
+    /// 双检联想词条出现时恢复显示：本帧候选中出现 `dual_assoc` 候选（`&` 行联想链产物）即命中。
+    /// 只看运行时词条，不看 `assoc_pos` 配置——配了联想但本帧没出词条时不打扰隐藏。
+    #[serde(default)]
+    pub hide_window_show_on_dual_assoc: bool,
     /// 候选文本字号：0（默认）= 跟随主题 `behavior.font_size`，>0 = 用户指定。
     ///
     /// 0 号字本身不合法，故可作「跟随」哨兵（R3「外观覆盖主题」）。旧的 `font_size_follow_theme`
@@ -6367,6 +6371,7 @@ impl Default for UiCandidateConfig {
             hide_window_show_on_candidates: 0,
             hide_window_show_on_wildcard: false,
             hide_window_show_on_prefix: String::new(),
+            hide_window_show_on_dual_assoc: false,
             font_size: 0.0,
             pager_bar_display: ByLayout::default(),
             page_number_display: ByLayout::default(),

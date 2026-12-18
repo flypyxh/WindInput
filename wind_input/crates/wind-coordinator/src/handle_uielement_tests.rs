@@ -1028,6 +1028,27 @@ fn exception(c: &Coordinator) -> bool {
     c.hide_window_exception(&st)
 }
 
+/// 构造 hide_window=true、可同时指定全局 assoc_pos 的协调器。
+/// assoc_pos 用于验证第五项判据看的是运行时词条、而非配置开关。
+fn coord_hidden_assoc(
+    rule: bool,
+    assoc_pos: usize,
+) -> (Arc<Coordinator>, std::sync::mpsc::Receiver<UiCommand>) {
+    let mut cfg = Config::default();
+    cfg.ui.candidate.hide_window = true;
+    cfg.ui.candidate.hide_window_show_on_dual_assoc = rule;
+    cfg.input.dual_lookup.assoc_pos = assoc_pos;
+    Coordinator::new_headless_with_ui(cfg, None)
+}
+
+/// 把当前候选池里第 idx 个候选标记为「双检联想词条」。
+fn mark_dual_assoc(c: &Coordinator, idx: usize) {
+    let mut st = c.state.lock().unwrap();
+    if let Some(cand) = st.candidates.get_mut(idx) {
+        cand.dual_assoc = true;
+    }
+}
+
 #[test]
 fn hide_window_no_exception_stays_hidden() {
     let (c, _) = coord_hidden(|_| {});
@@ -1042,6 +1063,29 @@ fn hide_window_candidate_threshold_rule() {
     assert!(!exception(&c), "2 个候选不超过阈值 2，仍隐藏");
     fill(&c, 3);
     assert!(exception(&c), "3 个候选 > 阈值 2，恢复显示");
+}
+
+#[test]
+fn hide_window_dual_assoc_rule() {
+    // 规则开 + assoc_pos=1，但本帧候选里没有 dual_assoc 词条：仍隐藏。
+    // 这是本判据的关键——配置开关只控制「要不要看」，真正触发是运行时出现了联想词条。
+    let (c, _) = coord_hidden_assoc(true, 1);
+    fill(&c, 3);
+    assert!(!exception(&c), "配了双检联想但本帧无联想词条，仍隐藏");
+
+    // 本帧出现 dual_assoc 词条：恢复显示。
+    mark_dual_assoc(&c, 1);
+    assert!(exception(&c), "本帧出现双检联想词条，恢复显示");
+
+    // 词条清空（上屏后自然消失）：又隐藏，逐帧重判。
+    fill(&c, 3);
+    assert!(!exception(&c), "联想词条消失后重新隐藏");
+
+    // 规则关闭：即便本帧有 dual_assoc 词条也不恢复。
+    let (c2, _) = coord_hidden_assoc(false, 1);
+    fill(&c2, 3);
+    mark_dual_assoc(&c2, 1);
+    assert!(!exception(&c2), "规则关闭时双检联想词条不触发恢复");
 }
 
 #[test]
@@ -1107,7 +1151,7 @@ fn hide_window_rules_are_independent_switches() {
     }
     assert!(!exception(&c), "只开候选数规则时，引导态不该因别的理由恢复");
 
-    // 同一状态仅把 guide 规则打开，即恢复显示——证明四条是各自独立的开关。
+    // 同一状态仅把 guide 规则打开，即恢复显示——证明五条是各自独立的开关。
     let (c2, _) = coord_hidden(|cfg| cfg.hide_window_show_on_guide = true);
     fill(&c2, 1);
     {

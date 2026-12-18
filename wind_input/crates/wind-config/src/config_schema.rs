@@ -634,6 +634,7 @@ static REGISTRY: &[ConfigField] = &[
     f("ui.candidate.hide_window_show_on_candidates", Int),
     f("ui.candidate.hide_window_show_on_wildcard", Bool),
     f("ui.candidate.hide_window_show_on_prefix", Str),
+    f("ui.candidate.hide_window_show_on_dual_assoc", Bool),
     // 候选窗首显策略的全局默认档。per-app 覆盖走 compat.toml（右键菜单管理），
     // 那里的「跟随全局」一档就是回到本键。
     f(
