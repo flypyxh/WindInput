@@ -313,12 +313,17 @@ impl CachedDict {
 
         // tag 带上 lowercase_code：同一份 yaml 在 english / 非 english 两种 dict_type 下
         // 解析结果不同，不区分就会在切换后复用大小写错误的缓存。
-        let tag = crate::cache_fp::dict_tag(lowercase_code);
+        // 再拼平台：词条可带 platform 列按当前平台过滤，同一份 yaml 在不同平台解析出
+        // 不同结果，不区分就会在跨平台拷贝用户目录后复用错平台的缓存。
+        let tag = crate::cache_fp::dict_tag_with_platform(
+            lowercase_code,
+            crate::platform::CURRENT_PLATFORM,
+        );
         // 名次表也是源：它决定写进 wdat 的权重（见 `load_english_at`）。
         let sources: Vec<&Path> = std::iter::once(yaml_path).chain(ranks_path).collect();
         // 源读不出（权限 / IO 故障）⇒ 没有稳定的缓存可言：直接解析进内存，不落盘。
         let stamps_before = crate::cache_fp::stamps_of(&sources);
-        let content = crate::cache_fp::resolve_slot_fp(wdat_path, &sources, tag)
+        let content = crate::cache_fp::resolve_slot_fp(wdat_path, &sources, &tag)
             .map(|fp| (crate::cache_fp::slot_content_path(wdat_path, &fp), fp));
 
         // 指纹对应的文件在 ⇒ 就是它（同时充当拿锁后的复查：等待期间别的线程可能已建好）

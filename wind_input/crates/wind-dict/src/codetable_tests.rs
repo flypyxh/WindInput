@@ -318,6 +318,7 @@ fn usable(text_col: usize, code_col: usize, weight_col: Option<usize>) -> Column
         text_col,
         code_col,
         weight_col,
+        platform_col: None,
         has_syllables: false,
     })
 }
@@ -1114,4 +1115,115 @@ fn rime_layout_exposes_body_columns_and_comment_cutoff() {
         (0, 1, Some(2)),
         "未声明 = librime 默认列序"
     );
+}
+
+/// 写一个临时 codetable 文件并返回路径（测试 platform 过滤用）。
+fn write_platform_dict(name: &str, header: &str, rows: &[&str]) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(name);
+    let mut f = std::fs::File::create(&path).unwrap();
+    write!(f, "---\nname: t\n{header}\n").unwrap();
+    for row in rows {
+        writeln!(f, "{row}").unwrap();
+    }
+    path
+}
+
+/// 平台列作为可选末列：各平台只看到自己的词条，权重列与之共存互不干扰。
+#[test]
+fn platform_column_filters_entries_per_platform() {
+    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let rows = [
+        "记事本\tjn\t100\twindows",
+        "文本编辑\tjn\t100\tdarwin",
+        "文本编辑\tjn\t100\tlinux",
+        "全平台\tqp\t100\tall",
+        "默认无列\tmr\t100",
+        "桌面专用\tzm\t100\tdesktop",
+        "手机专用\tsj\t100\tmobile",
+    ];
+    let path = write_platform_dict("wind_platform_filter.dict.yaml", header, &rows);
+
+    let texts = |p: &str| {
+        let d = CodetableDict::load_for_platform(&path, p).unwrap();
+        let mut out: Vec<String> = d
+            .entries
+            .values()
+            .flat_map(|v| v.iter().map(|e| e.text.clone()))
+            .collect();
+        out.sort();
+        out
+    };
+
+    assert_eq!(
+        texts("windows"),
+        vec!["全平台", "默认无列", "桌面专用", "记事本"]
+    );
+    assert_eq!(
+        texts("macos"),
+        vec!["全平台", "默认无列", "文本编辑", "桌面专用"]
+    );
+    assert_eq!(
+        texts("linux"),
+        vec!["全平台", "默认无列", "文本编辑", "桌面专用"]
+    );
+    assert_eq!(texts("android"), vec!["全平台", "默认无列", "手机专用"]);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// 权重列与 platform 列共存：8000 权重不被平台列吞掉（qmc 场景）。
+#[test]
+fn platform_column_keeps_weight_intact() {
+    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let rows = ["修正\txqvg\t8000\twindows", "即可\tjike\t8000\tlinux"];
+    let path = write_platform_dict("wind_platform_weight.dict.yaml", header, &rows);
+
+    let d = CodetableDict::load_for_platform(&path, "windows").unwrap();
+    let e = &d.entries["xqvg"];
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].weight, 8000, "权重列须原样保留");
+    assert!(
+        d.entries.get("jike").is_none(),
+        "linux 条目在 windows 不可见"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+/// 无 platform 列的词库行为零变化（绝大多数词库）。
+#[test]
+fn no_platform_column_is_unchanged() {
+    let header = "columns:/n  - text\n  - code\n  - weight\n...";
+    let rows = ["甲\tjia\t100", "乙\tyi\t200"];
+    let path = write_platform_dict("wind_no_platform.dict.yaml", header, &rows);
+
+    for p in ["windows", "macos", "linux", "android"] {
+        let d = CodetableDict::load_for_platform(&path, p).unwrap();
+        assert_eq!(d.len(), 2, "无 platform 列时各平台看到全部词条");
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+/// platform 值带引号、大小写、all/desktop 别名都要认（与 system.phrases.toml 同语义）。
+#[test]
+fn platform_values_accept_quotes_and_aliases() {
+    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let rows = [
+        "引号\tq1\t100\t'windows'",
+        "双引号\tq2\t100\t\"windows\"",
+        "大写\tq3\t100\tWINDOWS",
+        "别名\tq4\t100\tdarwin",
+        "通配\tq5\t100\tALL",
+    ];
+    let path = write_platform_dict("wind_platform_alias.dict.yaml", header, &rows);
+
+    let d = CodetableDict::load_for_platform(&path, "windows").unwrap();
+    assert_eq!(d.len(), 3, "引号/大写/通配在 windows 生效，darwin 不生效");
+    assert!(d.entries.contains_key("q1"));
+    assert!(d.entries.contains_key("q2"));
+    assert!(d.entries.contains_key("q3"));
+    assert!(d.entries.contains_key("q5"));
+    assert!(!d.entries.contains_key("q4"));
+
+    let d = CodetableDict::load_for_platform(&path, "macos").unwrap();
+    assert!(d.entries.contains_key("q4"), "darwin 是 macos 旧写法");
+    let _ = std::fs::remove_file(&path);
 }

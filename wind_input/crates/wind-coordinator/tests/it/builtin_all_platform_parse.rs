@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 
 fn repo_phrases() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data/system.phrases.toml")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/system.phrases.toml")
 }
 
 #[test]

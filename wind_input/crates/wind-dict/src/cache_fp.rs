@@ -278,7 +278,8 @@ fn write_st(
 /// - 4 = 命令栏语法条目反转义只还原换行/制表，反斜杠原样穿过
 /// - 5 = text 列保留尾随空白，code/weight 各自 `trim_end`
 /// - 6 = 命令栏语法条目落在 code 列时逐行对调列序
-const PARSE_SEMANTICS_VERSION: u32 = 6;
+/// - 7 = 词条支持可选 `platform` 列，按当前平台过滤（不匹配的行不入库）
+const PARSE_SEMANTICS_VERSION: u32 = 7;
 
 #[cfg(test)]
 thread_local! {
@@ -667,6 +668,14 @@ pub fn dict_tag(lowercase_code: bool) -> &'static str {
     } else {
         "dict/raw"
     }
+}
+
+/// 加载路径用的 tag：在 [`dict_tag`] 之上再拼平台。
+///
+/// 词条可带 `platform` 列、按当前平台过滤，同一份 yaml 在不同平台解析出不同结果；
+/// 平台混进指纹后，即使用户把用户目录从一台机器拷到另一平台，也不会复用错平台缓存。
+pub fn dict_tag_with_platform(lowercase_code: bool, platform: &str) -> String {
+    format!("{}/{}", dict_tag(lowercase_code), platform)
 }
 
 /// 注释库缓存的 tag。同理独立于词库解析：注释库用的是 `wind-reverse` 里那份精简解析器

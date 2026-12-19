@@ -4,9 +4,11 @@
 //! （`platform = 'windows' / 'darwin' / 'linux'`），过滤须按当前平台收；只收 `windows` 时
 //! Linux 与 macOS 上出的全是 `notepad.exe` / `calc.exe`，选中必然失败。
 //!
-//! 短语读的是仓库 `data/system.phrases.toml`，不是 `build_dev/data/` 那份部署产物
-//! （理由同 `builtin_reverse_phrase.rs`）；端到端那条（仅 `linux-host` 形态编译）另需
-//! `build_dev/data` 的五笔方案，缺失时带着备齐办法失败，不静默跳过。
+//! 短语读的是测试夹具 `tests/fixtures/system.phrases.toml`（原仓库 `data/system.phrases.toml`
+//! 的快照）：平台词条已迁至 `data/schemas/flypy/31_vt.dict.yaml`，产品目录不再保留该文件，
+//! 但本测试要守的 platform 过滤机制仍在，故用夹具固定住这批历史数据。
+//! 端到端那条（仅 `linux-host` 形态编译）另需 `build_dev/data` 的五笔方案，缺失时带着备齐办法
+//! 失败，不静默跳过。
 
 use std::path::PathBuf;
 
@@ -15,7 +17,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn repo_phrases() -> PathBuf {
-    repo_root().join("data/system.phrases.toml")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/system.phrases.toml")
 }
 
 fn entries() -> Vec<wind_phrase::SystemPhraseEntry> {

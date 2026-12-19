@@ -188,6 +188,12 @@ pub(crate) struct ColumnSpec {
     /// 未声明 `columns:` 时取第 3 列，对齐 librime 默认列序 `[text, code, weight]`。
     /// 声明之外的列一律不读（如 `wubi86_jidian_extra_district` 第 4 列是区划编号）。
     weight_col: Option<usize>,
+    /// 平台列下标。`None` = 该词库无 platform 列（绝大多数词库）。
+    ///
+    /// 有此列时，`parse_rime_line` 按当前平台跳过不匹配的词条（取值语义同
+    /// `system.phrases.toml` 的 `platform` 键，见 `crate::platform`）。列常在末尾且
+    /// 可缺省（与 weight 共存），故用 `Option`；不声明 = 不启用过滤，行为零变化。
+    platform_col: Option<usize>,
     /// 本词库的 code 列是否承载音节语义（→ 算 boundary、出简拼、去空格拼平）。
     ///
     /// 判据 = code 列采样到空格，或 text 列在 code 列之前。空格是音节的正面证据，接住编码在前
@@ -210,6 +216,7 @@ impl ColumnSpec {
             text_col,
             code_col,
             weight_col: Some(2),
+            platform_col: None,
             has_syllables,
         }
     }
@@ -296,6 +303,7 @@ fn parse_columns_header(header: &str) -> ColumnsDecl {
         text_col,
         code_col,
         weight_col: find("weight"),
+        platform_col: find("platform"),
         has_syllables: false, // 由 resolve_columns 采样正文后填入
     })
 }
@@ -524,15 +532,25 @@ pub struct CodetableDict {
 impl CodetableDict {
     /// 从 .dict.yaml 文件加载（code 保持原样）
     pub fn load(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        Self::load_impl(path, false)
+        Self::load_impl(path, false, crate::platform::CURRENT_PLATFORM)
     }
 
     /// 从 .dict.yaml 加载并把 code 列小写化（英文词库用：大小写不敏感前缀匹配，text 保留原样大小写）
     pub fn load_lowercased(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        Self::load_impl(path, true)
+        Self::load_impl(path, true, crate::platform::CURRENT_PLATFORM)
     }
 
-    fn load_impl(path: impl AsRef<Path>, lowercase_code: bool) -> anyhow::Result<Self> {
+    /// 同 [`Self::load`]，但按指定平台过滤（供测试在任一主机核对别的平台看到的词条集）。
+    /// `platform` 取值见 [`crate::platform`]。
+    pub fn load_for_platform(path: impl AsRef<Path>, platform: &str) -> anyhow::Result<Self> {
+        Self::load_impl(path, false, platform)
+    }
+
+    fn load_impl(
+        path: impl AsRef<Path>,
+        lowercase_code: bool,
+        platform: &str,
+    ) -> anyhow::Result<Self> {
         let path = path.as_ref();
         let content = fs::read_to_string(path)?;
 
@@ -567,6 +585,12 @@ impl CodetableDict {
             else {
                 continue;
             };
+            // platform 过滤只在入库路径生效：不匹配的行连 entries 都不进，
+            // 不写进 .wdat 缓存——运行时查询零成本。查看器/统计走 parse_rime_line
+            // 的其他调用点，仍展示原文全部词条。
+            if !crate::platform::platform_matches(parsed.platform.as_deref(), platform) {
+                continue;
+            }
 
             let entry = CodetableEntry {
                 text: parsed.text,
@@ -904,6 +928,9 @@ pub(crate) struct RimeLine {
     pub weight: i32,
     /// 音节边界 bitmask（见 [`syllable_boundary_mask`]）；五笔码为 0。
     pub boundary: u64,
+    /// 本行的 `platform` 列值（原样，未归一）。`None` = 无此列/空值 = 全平台。
+    /// 仅入库路径（[`CodetableDict::load_impl`]）消费它做过滤；查看器/统计忽略。
+    pub platform: Option<String>,
 }
 
 fn parse_rime_line(
@@ -1010,6 +1037,20 @@ fn parse_rime_line(
         text: wind_wdict::unescape_text_field(text),
         weight,
         boundary,
+        // platform 列：剥尾随空白并去单/双引号（`platform='linux'` 与 `linux` 都认）。
+        // 空值归一为 None（= 全平台），与 wind-phrase 的 platform_matches 语义一致。
+        platform: spec
+            .platform_col
+            .and_then(|i| parts.get(i))
+            .map(|s| s.trim())
+            .and_then(|s| {
+                let s = s.trim_matches(|c| c == '\'' || c == '"');
+                if s.is_empty() {
+                    None
+                } else {
+                    Some(s.to_string())
+                }
+            }),
     })
 }
 

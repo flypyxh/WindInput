@@ -35,6 +35,7 @@ pub mod hotcache;
 pub mod layer;
 pub mod manager;
 pub mod mapping;
+pub mod platform;
 pub mod reader_pool;
 pub mod reverseidx;
 pub mod stats;

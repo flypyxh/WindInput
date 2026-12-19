@@ -3,13 +3,13 @@
 //! 系统短语语法错时 `evaluate_phrase` 返回 Err、短语层只记 warn 丢弃整条，用户侧与「剪贴板为空」
 //! 同形，只能靠测试守。
 //!
-//! 读的是仓库 `data/system.phrases.toml` 而非 `build_dev/data/`：后者是部署产物，在 worktree 里
-//! 是指向主仓的符号链接，拿它跑等于验主仓的旧文件。
+//! 读的是测试夹具 `tests/fixtures/system.phrases.toml`（原仓库 `data/system.phrases.toml` 的
+//! 快照）：平台词条已迁至 31_vt.dict.yaml，产品目录不再保留该文件，测试用夹具固定历史数据。
 
 use std::path::PathBuf;
 
 fn repo_phrases() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data/system.phrases.toml")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/system.phrases.toml")
 }
 
 fn layer() -> wind_phrase::PhraseLayer {
