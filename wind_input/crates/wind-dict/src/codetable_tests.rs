@@ -1131,7 +1131,7 @@ fn write_platform_dict(name: &str, header: &str, rows: &[&str]) -> std::path::Pa
 /// 平台列作为可选末列：各平台只看到自己的词条，权重列与之共存互不干扰。
 #[test]
 fn platform_column_filters_entries_per_platform() {
-    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let header = "columns:\n  - text\n  - code\n  - weight\n  - platform\n...";
     let rows = [
         "记事本\tjn\t100\twindows",
         "文本编辑\tjn\t100\tdarwin",
@@ -1173,7 +1173,7 @@ fn platform_column_filters_entries_per_platform() {
 /// 权重列与 platform 列共存：8000 权重不被平台列吞掉（qmc 场景）。
 #[test]
 fn platform_column_keeps_weight_intact() {
-    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let header = "columns:\n  - text\n  - code\n  - weight\n  - platform\n...";
     let rows = ["修正\txqvg\t8000\twindows", "即可\tjike\t8000\tlinux"];
     let path = write_platform_dict("wind_platform_weight.dict.yaml", header, &rows);
 
@@ -1191,7 +1191,7 @@ fn platform_column_keeps_weight_intact() {
 /// 无 platform 列的词库行为零变化（绝大多数词库）。
 #[test]
 fn no_platform_column_is_unchanged() {
-    let header = "columns:/n  - text\n  - code\n  - weight\n...";
+    let header = "columns:\n  - text\n  - code\n  - weight\n...";
     let rows = ["甲\tjia\t100", "乙\tyi\t200"];
     let path = write_platform_dict("wind_no_platform.dict.yaml", header, &rows);
 
@@ -1205,7 +1205,7 @@ fn no_platform_column_is_unchanged() {
 /// platform 值带引号、大小写、all/desktop 别名都要认（与 system.phrases.toml 同语义）。
 #[test]
 fn platform_values_accept_quotes_and_aliases() {
-    let header = "columns:/n  - text\n  - code\n  - weight\n  - platform\n...";
+    let header = "columns:\n  - text\n  - code\n  - weight\n  - platform\n...";
     let rows = [
         "引号\tq1\t100\t'windows'",
         "双引号\tq2\t100\t\"windows\"",
