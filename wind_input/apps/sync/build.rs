@@ -1,5 +1,5 @@
 // 为 wind_input_sync.exe 嵌入 Windows 资源：图标 / 版本信息 / manifest，任务管理器里显示
-// 「清风输入法同步服务」而不是光秃的文件名。版本号与核心同取 docs/VERSION（见 service/build.rs）。
+// 「小鹤音形同步服务」而不是光秃的文件名。版本号与核心同取 docs/VERSION（见 service/build.rs）。
 // 资源仅 Windows 目标嵌入；产品版本号各平台都注入为 WIND_APP_VERSION。
 
 use std::path::PathBuf;
@@ -60,12 +60,12 @@ fn main() {
 
     let mut res = winresource::WindowsResource::new();
     res.set_icon(icon.to_str().expect("icon 路径含非 UTF-8"));
-    res.set("ProductName", "清风输入法");
-    res.set("CompanyName", "清风输入法");
-    res.set("FileDescription", "清风输入法同步服务");
+    res.set("ProductName", "小鹤音形");
+    res.set("CompanyName", "小鹤音形");
+    res.set("FileDescription", "小鹤音形同步服务");
     res.set("InternalName", "wind_input_sync");
     res.set("OriginalFilename", "wind_input_sync.exe");
-    res.set("LegalCopyright", "Copyright © 清风输入法");
+    res.set("LegalCopyright", "Copyright © 小鹤音形");
     res.set("ProductVersion", &ver_str);
     res.set("FileVersion", &ver_str);
     res.set_version_info(winresource::VersionInfo::FILEVERSION, ver_u64);
