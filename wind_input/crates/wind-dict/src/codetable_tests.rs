@@ -1182,7 +1182,7 @@ fn platform_column_keeps_weight_intact() {
     assert_eq!(e.len(), 1);
     assert_eq!(e[0].weight, 8000, "权重列须原样保留");
     assert!(
-        d.entries.get("jike").is_none(),
+        !d.entries.contains_key("jike"),
         "linux 条目在 windows 不可见"
     );
     let _ = std::fs::remove_file(&path);

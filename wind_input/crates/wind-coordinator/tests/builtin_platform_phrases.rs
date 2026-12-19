@@ -12,6 +12,8 @@
 
 use std::path::PathBuf;
 
+// 只被 e2e 模块（cfg linux + ext_presenter）使用；其它目标上不加门会 dead_code（clippy -D warnings）。
+#[cfg(all(target_os = "linux", ext_presenter))]
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
