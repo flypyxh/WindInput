@@ -260,11 +260,7 @@ impl Coordinator {
         let top = if cur < top {
             cur
         } else if cur >= top + rows {
-            if cur >= last {
-                cur
-            } else {
-                cur + 1 - rows
-            }
+            if cur >= last { cur } else { cur + 1 - rows }
         } else {
             top
         };

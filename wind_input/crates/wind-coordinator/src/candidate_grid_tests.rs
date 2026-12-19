@@ -397,14 +397,22 @@ fn last_screen_keeps_empty_rows_and_highlight_on_first_row() {
     assert_eq!(view(&c).2, Some(0), "展开后可见区从第 0 行起");
 
     c.handle_key_event(&key(keymap::VK_EQUAL)); // 跳 2 行（0→2）
-    assert_eq!(view(&c), (2, 0, Some(1)), "中间屏仍是高亮落第 2 行，滚动习惯不变");
+    assert_eq!(
+        view(&c),
+        (2, 0, Some(1)),
+        "中间屏仍是高亮落第 2 行，滚动习惯不变"
+    );
 
     c.handle_key_event(&key(keymap::VK_EQUAL)); // 剩不到一整屏，只跳 1 行（2→3）
     assert_eq!(view(&c), (3, 0, Some(2)), "中间屏滚动习惯不变");
 
     c.handle_key_event(&key(keymap::VK_EQUAL)); // 跳到末屏（3→4）
     assert_eq!(view(&c).0, 4, "高亮在末页");
-    assert_eq!(view(&c).2, Some(4), "末屏保留空行：可见区顶到末页，不从上一屏顶行进来");
+    assert_eq!(
+        view(&c).2,
+        Some(4),
+        "末屏保留空行：可见区顶到末页，不从上一屏顶行进来"
+    );
 
     // 末屏再翻页整次作废，位置不动（skip_numbered 无末页放宽）。
     c.handle_key_event(&key(keymap::VK_EQUAL));
