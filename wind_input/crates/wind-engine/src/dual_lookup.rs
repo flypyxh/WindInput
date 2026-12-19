@@ -163,6 +163,16 @@ impl DualTable {
     }
 }
 
+/// 段首的连接标点：词库把标点写在段首（如 `？人有悲欢离合`），但用户手打这段时输入的是
+/// 不带标点的正文（`人有悲欢离合`）。建单段索引时给「去标点正文」也注册一份 key，
+/// 才能从中段任意一句切入联下一段。
+///
+/// 只trim开头的连接标点，不动段内/段尾标点（如 `千里共婵娟。` 的句号要保留）。
+fn trim_leading_punct(s: &str) -> &str {
+    const LEADING: &str = "，。！？；：、“”‘’（）《》,.!?;:\"'()";
+    s.trim_start_matches(|c| LEADING.contains(c))
+}
+
 /// 把 `(键, 值)` 边列表聚合成索引：同键候选去重、保持词库内出现顺序。
 fn group_edges(edges: Vec<(String, String)>) -> HashMap<String, Vec<String>> {
     let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
@@ -254,6 +264,12 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                     assoc.push((cumulative.clone(), seg.clone()));
                     if !seg.is_empty() {
                         assoc_single.push((prev.clone(), seg.clone()));
+                        // 用户手打段正文时不带段首的连接标点，正文也注册一份 key，
+                        // 保证从中段任意一句切入都能联下一段。
+                        let bare = trim_leading_punct(&prev);
+                        if !bare.is_empty() && bare != prev {
+                            assoc_single.push((bare.to_string(), seg.clone()));
+                        }
                     }
                     cumulative.push_str(seg);
                     prev = seg.clone();
@@ -906,15 +922,41 @@ mod tests {
     #[test]
     fn assoc_hit_mid_chain_entry_uses_adjacent_segment() {
         // 从链中间切入（不是从头打），累积前缀拼不出来，靠单段索引联下一段。
-        // 用真机词条的相邻两段：？人有悲欢离合 → ，月有阴晴圆缺。
+        // 真机词条的两处切入：带标点原文段、以及用户手打的不带标点正文。
+        // 词库段首带连接标点（？/。），用户实际打的是正文，单段索引两种 key 都要能命中。
         let text = "---\n...\n明月几时有&？把酒问青天&。不知天上宫阙&，今夕是何年&，何事长向别时圆&？人有悲欢离合&，月有阴晴圆缺&，此事古难全&ohbm&1&0\n";
         let parsed = parse_table_ex(text, 1);
         let table =
             DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        // 带标点原文段切入（联想链上屏的形态）。
         let hit = table
             .assoc_hit(&["？人有悲欢离合".to_string()])
-            .expect("中段切入应命中");
+            .expect("原文段切入应命中");
         assert_eq!(hit, &["，月有阴晴圆缺"]);
+        // 用户手打正文切入（不带段首标点）——真机报的正是这条不联想。
+        let hit = table
+            .assoc_hit(&["人有悲欢离合".to_string()])
+            .expect("无标点正文切入应命中");
+        assert_eq!(hit, &["，月有阴晴圆缺"]);
+    }
+
+    #[test]
+    fn assoc_hit_bare_body_of_last_verse() {
+        // 真机第二处：词库段是「[。]但愿人长久」→ 展开为「。但愿人长久」，
+        // 用户手打「但愿人长久」应联想下一段「，千里共婵娟。」。
+        let text = "---\n...\n明月几时有&，此事古难全&[。]但愿人长久&，千里共婵娟。&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        let hit = table
+            .assoc_hit(&["但愿人长久".to_string()])
+            .expect("无标点正文切入应命中");
+        assert_eq!(hit, &["，千里共婵娟。"]);
+        // 带标点原文段切入仍正常。
+        let hit = table
+            .assoc_hit(&["。但愿人长久".to_string()])
+            .expect("原文段切入应命中");
+        assert_eq!(hit, &["，千里共婵娟。"]);
     }
 
     #[test]

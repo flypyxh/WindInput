@@ -420,6 +420,45 @@ fn last_screen_keeps_empty_rows_and_highlight_on_first_row() {
     assert_eq!(view(&c).2, Some(4));
 }
 
+/// 真机 bug（整屏翻页路径）：上一条测的是逐行翻页键 `=`，用户实际用 `page_screen_next`（绑在
+/// `]`）走 `grid_page` 整屏翻。5 行 / 每屏 2 行 / 跳过带号行，`grid_page` 的 `new_top` 旧公式
+/// `last-(rows-1)` 仍把第 4 行顶进末屏当首行、高亮落第 2 行。修后末屏顶到末页、只显示第 5 行。
+#[test]
+fn screen_verb_last_screen_keeps_empty_rows() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_rows = 2;
+    cfg.ui.candidate.grid_index_fill = "rows".into();
+    cfg.keys
+        .session_actions
+        .insert("period".into(), "page_screen_next".into());
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 24); // 24 个候选 / 每行 5 = 5 行（末行 4 个）；每屏 2 行 ⇒ 末屏只剩 1 行
+
+    c.handle_key_event(&key(keymap::VK_PERIOD)); // 首按只展开
+    assert_eq!(view(&c).2, Some(0), "展开后可见区从第 0 行起");
+
+    c.handle_key_event(&key(keymap::VK_PERIOD)); // 整屏翻 2 行（0→2）
+    assert_eq!(view(&c), (2, 0, Some(2)), "中间屏高亮落首行");
+
+    c.handle_key_event(&key(keymap::VK_PERIOD)); // 整屏翻到末屏（2→4）
+    assert_eq!(view(&c).0, 4, "高亮在末页");
+    assert_eq!(
+        view(&c).2,
+        Some(4),
+        "末屏保留空行：可见区顶到末页，不从上一屏顶行进来"
+    );
+
+    // 末屏再翻整次作废。
+    c.handle_key_event(&key(keymap::VK_PERIOD));
+    assert_eq!(view(&c), (4, 0, Some(4)));
+}
+
 /// 最后一页还剩带序号的行时，后翻页键完全无作用——高亮停在原行，也不靠末页放宽变出新行；
 /// 要往回看仍可用前翻页键。
 #[test]

@@ -393,10 +393,18 @@ impl Coordinator {
                 self.grid_follow(state);
                 return true;
             }
-            // 末屏不留空行：最多滚到「最后一页正好落在可见区最后一行」。`.max(top)` 防的是
-            // 列表变短后（扩容滤掉了一组生僻字）这个上限比现位置还靠前，那时不往回滚。
-            let new_top = (top + rows).min(last.saturating_sub(rows - 1)).max(top);
-            ((state.current_page + rows).min(last), new_top)
+            let page = (state.current_page + rows).min(last);
+            // 跳过带序号行时末屏保留空行：高亮到达末页就把可见区顶到末页，末屏只显示
+            // 剩余真实行、高亮落首行。否则 `last-(rows-1)` 会把上一屏末行顶进来当首行
+            // （5 行 / 每屏 2 行 → 末屏显示成 [行4,行5]、高亮落第 2 行）。
+            // 未开跳过时维持原样（末屏填满、不留空行）。`.max(top)` 防列表变短后上限
+            // 比现位置还靠前，那时不往回滚。
+            let new_top = if skip_numbered && page >= last {
+                page
+            } else {
+                (top + rows).min(last.saturating_sub(rows - 1)).max(top)
+            };
+            (page, new_top)
         } else {
             if state.current_page == 0 {
                 return false;
