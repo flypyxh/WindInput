@@ -125,9 +125,7 @@ impl DualTable {
         // 兜底：只认刚上屏的一段 history[0]，原样查、再查去掉段首连接标点后的正文。
         // 绝不向前扫更早的历史：末段上屏后 history[0] 无下一段，若往前扫会命中链里
         // 的前一段，把末句反复联出（「千里共婵娟」连出三次），因此这里严格 head-only。
-        let Some(last) = history.first() else {
-            return None;
-        };
+        let last = history.first()?;
         if let Some(segments) = self.assoc_single.get(last) {
             return Some(segments.as_slice());
         }
