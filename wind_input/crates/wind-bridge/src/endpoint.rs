@@ -5,13 +5,17 @@
 use std::path::PathBuf;
 
 /// 把**管道后缀**（`""` / `"_dev"`，见 `wind_config::variant::pipe_suffix`）映射成
-/// **变体后缀**（`""` / `"Dev"`）。
+/// **变体后缀**（`""` / `"Dev"`），供 Linux 外部宿主形态的 `flypyQF{变体}` 目录 / SHM 拼接。
 ///
-/// 管道名用 `_dev`，而 Application Support 目录名与 SHM 名用 `Dev`；混用会让 dev 变体
-/// 两端连不上。Swift `BridgeEndpoints.variantSuffix`、`wind_config::variant::app_dir_name()`
-/// 和 `scripts/mac/dev.sh` 三处都是 `WindInputDev`，改名须同步。
+/// 管道名用 `_dev`，而目录与 SHM 名用 `Dev`；混用会让 dev 变体两端连不上。
+/// 与 Linux addon `Bridge.cpp::variantSuffix` 对齐（改名须同步）。
 ///
 /// 未知后缀（测试用的 `_debug` 等）原样透传，不静默改名。
+///
+/// 只在 Linux 外部宿主形态使用（socket 目录 / SHM 名的 `flypyQF{变体}` 拼接）；
+/// macOS 与不开 linux-host 的 Linux 已改用 [`app_dir_name`]，故此函数在这类构建下不存在，
+/// 避免 `-D warnings` 把死代码当错误。
+#[cfg(all(target_os = "linux", ext_presenter))]
 fn variant_suffix(pipe_suffix: &str) -> &str {
     match pipe_suffix {
         "_dev" => "Dev",
