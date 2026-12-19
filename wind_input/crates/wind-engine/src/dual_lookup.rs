@@ -122,18 +122,20 @@ impl DualTable {
                 return Some(segments.as_slice());
             }
         }
-        // 兜底：history 最新在前。原样查刚上屏段，再查它去掉段首连接标点后的正文；
-        // 两者都不中时看更早的几段——history[0] 可能是用户手打时带的标点、或非联想段。
-        for part in history.iter().take(3) {
-            if let Some(segments) = self.assoc_single.get(part) {
-                return Some(segments.as_slice());
-            }
-            let bare = trim_leading_punct(part);
-            if bare != part
-                && let Some(segments) = self.assoc_single.get(bare)
-            {
-                return Some(segments.as_slice());
-            }
+        // 兜底：只认刚上屏的一段 history[0]，原样查、再查去掉段首连接标点后的正文。
+        // 绝不向前扫更早的历史：末段上屏后 history[0] 无下一段，若往前扫会命中链里
+        // 的前一段，把末句反复联出（「千里共婵娟」连出三次），因此这里严格 head-only。
+        let Some(last) = history.first() else {
+            return None;
+        };
+        if let Some(segments) = self.assoc_single.get(last) {
+            return Some(segments.as_slice());
+        }
+        let bare = trim_leading_punct(last);
+        if bare != last
+            && let Some(segments) = self.assoc_single.get(bare)
+        {
+            return Some(segments.as_slice());
         }
         None
     }
@@ -971,20 +973,38 @@ mod tests {
     }
 
     #[test]
-    fn assoc_hit_punctuated_or_mixed_history_still_falls_back() {
-        // 用户手打正文可能自带标点，或 history[0] 是非联想段；兜底应继续找去标点正文。
-        let text = "---\n...\n明月几时有&？把酒问青天&[。]不知天上宫阙&ohbm&1&0\n";
+    fn assoc_hit_head_only_no_tail_repeat_and_bare_cutin() {
+        // 末段上屏后 history[0] 是末段、无下一段：即便更早历史里有「但愿人长久」，
+        // 也绝不能回头命中它，否则「千里共婵娟。」会被反复联出。
+        let text = "---\n...\n明月几时有&[。]但愿人长久&，千里共婵娟。&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        // 手打无标点正文切入应命中。
+        let hit = table
+            .assoc_hit(&["但愿人长久".to_string()])
+            .expect("手打正文切入应命中");
+        assert_eq!(hit, &["，千里共婵娟。"]);
+        // 末段已在 history[0]：此前即便有链中前段，也不得再联出末句。
+        let hist = vec![
+            "，千里共婵娟。".to_string(),
+            "，千里共婵娟。".to_string(),
+            "但愿人长久".to_string(),
+        ];
+        assert!(table.assoc_hit(&hist).is_none(), "末段上屏后不得再联想");
+    }
+
+    #[test]
+    fn assoc_hit_optional_comma_prefix_bare_cutin() {
+        // 用户新报词条：一而再[，]&再而三&zesj&1&0。手打无逗号正文切入应命中。
+        let text = "---\n...\n一而再[，]&再而三&zesj&1&0\n";
         let parsed = parse_table_ex(text, 1);
         let table =
             DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
         let hit = table
-            .assoc_hit(&["，把酒问青天".to_string()])
-            .expect("带手打标点的正文切入应命中");
-        assert_eq!(hit, &["。不知天上宫阙"]);
-        let hit = table
-            .assoc_hit(&["其它上屏".to_string(), "把酒问青天".to_string()])
-            .expect("history[0] 非联想段时应在更早历史里找到正文");
-        assert_eq!(hit, &["。不知天上宫阙"]);
+            .assoc_hit(&["一而再".to_string()])
+            .expect("无逗号正文切入应命中");
+        assert_eq!(hit, &["再而三"]);
     }
 
     #[test]
