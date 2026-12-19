@@ -6155,6 +6155,7 @@ impl EngineManager {
         // HashMap::insert 覆盖，否则 `发#髮#of#1#1` 会被后面的 `发#發#of#2#1` 顶掉。
         let mut rules = Vec::new();
         let mut assoc = Vec::new();
+        let mut assoc_single = Vec::new();
         let mut history_depth = 0usize;
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
@@ -6166,14 +6167,16 @@ impl EngineManager {
             let parsed = crate::dual_lookup::parse_table_file_ex(&path, default_pos);
             rules.extend(parsed.rules);
             assoc.extend(parsed.assoc);
+            assoc_single.extend(parsed.assoc_single);
             history_depth = history_depth.max(spec.history_depth);
         }
         if rules.is_empty() && assoc.is_empty() {
             return None;
         }
-        Some(Arc::new(DualTable::new_with_assoc(
+        Some(Arc::new(DualTable::new_with_assoc_full(
             rules,
             assoc,
+            assoc_single,
             history_depth,
         )))
     }

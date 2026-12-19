@@ -46,6 +46,11 @@ pub struct DualTable {
     rules: HashMap<(String, String), Vec<DualRule>>,
     /// 联想链索引：`累积前缀` → 下一段候选（来自 `&` 行）。上屏一段后用它联下一段。
     assoc: HashMap<String, Vec<String>>,
+    /// 单段联想索引：`前一段` → `下一段`（来自 `&` 行的相邻段）。
+    ///
+    /// `assoc` 的累积前缀会随链增长而变长，超过上屏历史上限（16 条）后拼不出来就断链；
+    /// 从中间段切入时同理。这两种情况用刚上屏的一段（`history[0]`）走本索引兜底。
+    assoc_single: HashMap<String, Vec<String>>,
     history_depth: usize,
 }
 
@@ -62,6 +67,18 @@ impl DualTable {
         assoc: Vec<(String, String)>,
         history_depth: usize,
     ) -> Self {
+        Self::new_with_assoc_full(rules, assoc, Vec::new(), history_depth)
+    }
+
+    /// 同 [`Self::new_with_assoc`]，额外接收相邻段索引 `(前一段, 下一段)`。
+    /// 只有走完整解析（[`parse_table_ex`]）的调用方能提供该索引；其余调用方经
+    /// [`Self::new_with_assoc`] 传空表，行为与旧版一致。
+    pub fn new_with_assoc_full(
+        rules: Vec<((String, String), DualRule)>,
+        assoc: Vec<(String, String)>,
+        assoc_single: Vec<(String, String)>,
+        history_depth: usize,
+    ) -> Self {
         let mut grouped: HashMap<(String, String), Vec<DualRule>> = HashMap::new();
         for (key, rule) in rules {
             let group = grouped.entry(key).or_default();
@@ -73,16 +90,10 @@ impl DualTable {
         for group in grouped.values_mut() {
             group.sort_by_key(|r| r.pos);
         }
-        let mut assoc_grouped: HashMap<String, Vec<String>> = HashMap::new();
-        for (prefix, segment) in assoc {
-            let group = assoc_grouped.entry(prefix).or_default();
-            if !group.contains(&segment) {
-                group.push(segment);
-            }
-        }
         Self {
             rules: grouped,
-            assoc: assoc_grouped,
+            assoc: group_edges(assoc),
+            assoc_single: group_edges(assoc_single),
             history_depth,
         }
     }
@@ -97,6 +108,9 @@ impl DualTable {
 
     /// 按上屏历史查联想下一段。`history` 最新在前，从最长拼接开始试（同 [`Self::hit`] 口径）。
     /// 命中返回该前缀对应的全部下一段候选（多条全列），无命中返回 `None`。
+    ///
+    /// 累积前缀拼不出来时（长链超过上屏历史上限、或从链中间切入），退回按刚上屏的
+    /// 一段（`history[0]`）查单段索引。短链仍走原路径，最长优先行为不变。
     pub fn assoc_hit(&self, history: &[String]) -> Option<&[String]> {
         let max = self.history_depth.max(32).min(history.len());
         for depth in (1..=max).rev() {
@@ -108,7 +122,9 @@ impl DualTable {
                 return Some(segments.as_slice());
             }
         }
-        None
+        // 兜底：history 最新在前，[0] 就是刚上屏的那一段。
+        let last = history.first()?;
+        self.assoc_single.get(last).map(|s| s.as_slice())
     }
 
     /// 按上屏历史查规则。`history` 最新在前；从最长拼接开始试，最长命中优先。
@@ -147,11 +163,25 @@ impl DualTable {
     }
 }
 
+/// 把 `(键, 值)` 边列表聚合成索引：同键候选去重、保持词库内出现顺序。
+fn group_edges(edges: Vec<(String, String)>) -> HashMap<String, Vec<String>> {
+    let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
+    for (key, value) in edges {
+        let group = grouped.entry(key).or_default();
+        if !group.contains(&value) {
+            group.push(value);
+        }
+    }
+    grouped
+}
+
 /// 一张表的解析结果，同时含编码双检规则与联想链边。
 pub struct ParsedTable {
     pub rules: Vec<((String, String), DualRule)>,
     /// `&` 行产出的联想链边：`(累积前缀, 下一段)`。
     pub assoc: Vec<(String, String)>,
+    /// `&` 行产出的单段边：`(前一段, 下一段)`，供长链/中段切入兜底。
+    pub assoc_single: Vec<(String, String)>,
 }
 
 /// 解析一张双检表文件。YAML 头 `...` 之后才是正文；行首 `#` 是注释，遇到独占一行的
@@ -161,6 +191,7 @@ pub fn parse_table_file_ex(path: &Path, default_pos: usize) -> ParsedTable {
         return ParsedTable {
             rules: Vec::new(),
             assoc: Vec::new(),
+            assoc_single: Vec::new(),
         };
     };
     parse_table_ex(&content, default_pos)
@@ -183,6 +214,7 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
     let mut comments_on = true;
     let mut rules: Vec<((String, String), DualRule)> = Vec::new();
     let mut assoc: Vec<(String, String)> = Vec::new();
+    let mut assoc_single: Vec<(String, String)> = Vec::new();
     for raw in body.lines() {
         let line = raw.trim_end_matches('\r');
         if line.trim() == "# no comment" {
@@ -214,10 +246,17 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
             let segment_patterns = &parts[1..parts.len() - 3];
             for (prefix, segments) in expand_amp_paths(prefix_pattern, segment_patterns) {
                 // 联想链：前缀 → 段1 → 段2 …，每一步的累积前缀是之前所有文本的拼接。
+                // 同时记相邻单段边（前一段 → 本段）：长链超过上屏历史上限、或从中间
+                // 段切入时，累积前缀拼不出来，靠它按刚上屏的一段兜底。
                 let mut cumulative = prefix.clone();
+                let mut prev = prefix.clone();
                 for seg in &segments {
                     assoc.push((cumulative.clone(), seg.clone()));
+                    if !seg.is_empty() {
+                        assoc_single.push((prev.clone(), seg.clone()));
+                    }
                     cumulative.push_str(seg);
+                    prev = seg.clone();
                 }
                 // 编码补全：编码非空时一次补全全部后缀拼接；编码空缺则只留联想链。
                 if !code.is_empty() {
@@ -263,7 +302,11 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
             }
         }
     }
-    ParsedTable { rules, assoc }
+    ParsedTable {
+        rules,
+        assoc,
+        assoc_single,
+    }
 }
 
 /// 把词库段里的字面转义还原成真实控制字符。
@@ -830,5 +873,75 @@ mod tests {
         let hit = table.assoc_hit(&["A".to_string()]).expect("应命中");
         assert_eq!(hit.len(), 2, "A 下一段有 B、E 两条，全部列出");
         assert!(hit.contains(&"B".to_string()) && hit.contains(&"E".to_string()));
+    }
+
+    #[test]
+    fn assoc_hit_long_chain_survives_history_cap() {
+        // 18 段长链：累积前缀到第 17 段需要 19 条历史，超过上屏历史上限 16 就会断。
+        // 单段索引按刚上屏的一段兜底，应能走完全部 18 段。
+        let segs: Vec<String> = (1..=18).map(|i| format!("段{i}")).collect();
+        let mut line = "起首".to_string();
+        for s in &segs {
+            line.push('&');
+            line.push_str(s);
+        }
+        line.push_str("&code&1&0");
+        let text = format!("---\n...\n{line}\n");
+        let parsed = parse_table_ex(&text, 1);
+        let table = DualTable::new_with_assoc_full(
+            parsed.rules,
+            parsed.assoc,
+            parsed.assoc_single,
+            5,
+        );
+        let mut history = vec!["起首".to_string()];
+        for (i, expected) in segs.iter().enumerate() {
+            let hit = table
+                .assoc_hit(&history)
+                .unwrap_or_else(|| panic!("第 {} 段断链", i + 1));
+            assert_eq!(hit.first(), Some(expected), "第 {} 段联想错误", i + 1);
+            history.insert(0, expected.clone());
+            if history.len() > 16 {
+                history.truncate(16);
+            }
+        }
+    }
+
+    #[test]
+    fn assoc_hit_mid_chain_entry_uses_adjacent_segment() {
+        // 从链中间切入（不是从头打），累积前缀拼不出来，靠单段索引联下一段。
+        // 用真机词条的相邻两段：？人有悲欢离合 → ，月有阴晴圆缺。
+        let text = "---\n...\n明月几时有&？把酒问青天&。不知天上宫阙&，今夕是何年&，何事长向别时圆&？人有悲欢离合&，月有阴晴圆缺&，此事古难全&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table = DualTable::new_with_assoc_full(
+            parsed.rules,
+            parsed.assoc,
+            parsed.assoc_single,
+            5,
+        );
+        let hit = table
+            .assoc_hit(&["？人有悲欢离合".to_string()])
+            .expect("中段切入应命中");
+        assert_eq!(hit, &["，月有阴晴圆缺"]);
+    }
+
+    #[test]
+    fn assoc_single_falls_back_only_after_cumulative_miss() {
+        // 兜底不改变最长优先：["B","A"] 仍命中累积键 "AB" → C/D。
+        let text = "---\n...\nA&B&C&x&1&0\nAB&D&x&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table = DualTable::new_with_assoc_full(
+            parsed.rules,
+            parsed.assoc,
+            parsed.assoc_single,
+            5,
+        );
+        let hit = table
+            .assoc_hit(&["B".to_string(), "A".to_string()])
+            .expect("应命中");
+        assert_eq!(hit, &["C".to_string(), "D".to_string()]);
+        // "B" 不是任何累积键 → 退回单段键 "B" → "C"。
+        let hit = table.assoc_hit(&["B".to_string()]).expect("应命中");
+        assert_eq!(hit, &["C".to_string()]);
     }
 }
