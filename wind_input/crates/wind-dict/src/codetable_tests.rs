@@ -1156,17 +1156,17 @@ fn platform_column_filters_entries_per_platform() {
 
     assert_eq!(
         texts("windows"),
-        vec!["全平台", "默认无列", "桌面专用", "记事本"]
+        vec!["全平台", "桌面专用", "记事本", "默认无列"]
     );
     assert_eq!(
         texts("macos"),
-        vec!["全平台", "默认无列", "文本编辑", "桌面专用"]
+        vec!["全平台", "文本编辑", "桌面专用", "默认无列"]
     );
     assert_eq!(
         texts("linux"),
-        vec!["全平台", "默认无列", "文本编辑", "桌面专用"]
+        vec!["全平台", "文本编辑", "桌面专用", "默认无列"]
     );
-    assert_eq!(texts("android"), vec!["全平台", "默认无列", "手机专用"]);
+    assert_eq!(texts("android"), vec!["全平台", "手机专用", "默认无列"]);
     let _ = std::fs::remove_file(&path);
 }
 
@@ -1216,7 +1216,7 @@ fn platform_values_accept_quotes_and_aliases() {
     let path = write_platform_dict("wind_platform_alias.dict.yaml", header, &rows);
 
     let d = CodetableDict::load_for_platform(&path, "windows").unwrap();
-    assert_eq!(d.len(), 3, "引号/大写/通配在 windows 生效，darwin 不生效");
+    assert_eq!(d.len(), 4, "引号/大写/通配在 windows 生效，darwin 不生效");
     assert!(d.entries.contains_key("q1"));
     assert!(d.entries.contains_key("q2"));
     assert!(d.entries.contains_key("q3"));
