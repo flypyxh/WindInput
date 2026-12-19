@@ -245,16 +245,26 @@ impl Coordinator {
     }
 
     /// 让高亮行留在可见区内。页码变动之后都要调（换行、滚屏、线性移动折行、夹页）。
+    ///
+    /// 末屏保留空行：高亮走到最后一页时，把可见区顶到末页（`top = cur`），末屏只显示
+    /// 剩下的真实行、高亮落在第一行。否则按旧的「高亮落可见区末行」滚动（`cur + 1 - rows`），
+    /// 末屏不足一屏时会把前一屏的行顶进来（5 行 / 每屏 2 行：第 3 屏显示成 [行4,行5]，
+    /// 高亮落在第 2 行），与用户按「一屏一屏翻」的预期不符。中间屏的滚动习惯不变。
     pub(crate) fn grid_follow(&self, state: &mut State) {
         let Some(top) = state.grid_top else {
             return;
         };
         let rows = self.grid_rows();
         let cur = state.current_page;
+        let last = self.total_pages(state).saturating_sub(1);
         let top = if cur < top {
             cur
         } else if cur >= top + rows {
-            cur + 1 - rows
+            if cur >= last {
+                cur
+            } else {
+                cur + 1 - rows
+            }
         } else {
             top
         };

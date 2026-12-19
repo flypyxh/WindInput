@@ -375,6 +375,43 @@ fn page_key_skip_is_atomic_and_is_off_by_default() {
     assert_eq!(view(&c).0, 2, "余下不足两行：整次作废，不半路停到第 4 行");
 }
 
+/// 真机 bug：5 行候选、每屏 2 行、翻页一次跳过带号的一整行（2 行）。翻到末屏时只剩
+/// 第 5 行，可见区应顶到末页、只显示那一行、高亮落在首行；旧的 `grid_follow` 让高亮
+/// 落可见区末行（`top = cur + 1 - rows`），把第 4 行从上一屏顶进来，末屏变成 [4,5]、
+/// 高亮落在第 2 行。总行数为偶数时末屏正好满，故旧实现只在奇数末屏露馅。
+#[test]
+fn last_screen_keeps_empty_rows_and_highlight_on_first_row() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_rows = 2;
+    cfg.ui.candidate.grid_index_fill = "rows".into();
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 24); // 24 个希腊字母 / 每行 5 = 5 行（末行 4 个）；每屏 2 行 ⇒ 末屏只剩 1 行
+
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 展开
+    assert_eq!(view(&c).2, Some(0), "展开后可见区从第 0 行起");
+
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 跳 2 行（0→2）
+    assert_eq!(view(&c), (2, 0, Some(1)), "中间屏仍是高亮落第 2 行，滚动习惯不变");
+
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 剩不到一整屏，只跳 1 行（2→3）
+    assert_eq!(view(&c), (3, 0, Some(2)), "中间屏滚动习惯不变");
+
+    c.handle_key_event(&key(keymap::VK_EQUAL)); // 跳到末屏（3→4）
+    assert_eq!(view(&c).0, 4, "高亮在末页");
+    assert_eq!(view(&c).2, Some(4), "末屏保留空行：可见区顶到末页，不从上一屏顶行进来");
+
+    // 末屏再翻页整次作废，位置不动（skip_numbered 无末页放宽）。
+    c.handle_key_event(&key(keymap::VK_EQUAL));
+    assert_eq!(view(&c).0, 4);
+    assert_eq!(view(&c).2, Some(4));
+}
+
 /// 最后一页还剩带序号的行时，后翻页键完全无作用——高亮停在原行，也不靠末页放宽变出新行；
 /// 要往回看仍可用前翻页键。
 #[test]
