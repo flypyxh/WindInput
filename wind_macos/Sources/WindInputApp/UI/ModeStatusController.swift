@@ -131,9 +131,9 @@ public final class ModeStatusController: NSObject, NSMenuDelegate {
         // 设置应用按本 IME 变体启动: dev IME → dev 设置应用 (连 WindInputDev 服务 rpc.sock),
         // release IME → 正式设置应用, 实现配置分离 (各编辑各自服务的配置)。
         // 判据用 bundleID 后缀 "Dev": dev IME bundleID = to.feng.inputmethod.WindInputDev,
-        // 对应 dev 设置 app bundleID = com.wails.wind_setting_debug (见 scripts/mac/dev.sh build_setting)。
+        // 对应 dev 设置 app bundleID = com.wails.wind_setting_flypy_debug (见 scripts/mac/dev.sh build_setting)。
         let isDev = Bundle.main.bundleIdentifier?.hasSuffix("Dev") ?? false
-        let bundleID = isDev ? "com.wails.wind_setting_debug" : "com.wails.wind_setting"
+        let bundleID = isDev ? "com.wails.wind_setting_flypy_debug" : "com.wails.wind_setting_flypy"
         let ws = NSWorkspace.shared
         if let url = ws.urlForApplication(withBundleIdentifier: bundleID) {
             let cfg = NSWorkspace.OpenConfiguration()

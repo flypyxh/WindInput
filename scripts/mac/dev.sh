@@ -492,8 +492,8 @@ build_app() {
 # (品牌图标/manifest/svg/png) 已在二进制内 include_bytes! 嵌入, 故壳内只需 二进制 + plist + icns。
 #
 # IME 经 LaunchServices 按 bundleID 拉起设置 app (见 Swift ModeStatusController.openSettings):
-#   release IME → com.wails.wind_setting        release 设置 app
-#   dev     IME → com.wails.wind_setting_debug  dev 设置 app  (Swift 判 bundleID 以 "Dev" 结尾)
+#   release IME → com.wails.wind_setting_flypy        release 设置 app
+#   dev     IME → com.wails.wind_setting_flypy_debug  dev 设置 app  (Swift 判 bundleID 以 "Dev" 结尾)
 # 故壳的 CFBundleIdentifier 必须与之对齐, 否则 IME 的'设置…'找不到程序。
 #
 # 变体身份 (连对服务): dev 壳的 CFBundleExecutable/二进制名带 _dev 后缀 → wind_setting 的

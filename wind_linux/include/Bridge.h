@@ -38,7 +38,7 @@ int64_t peerUid(int fd);
 std::string requestSocketPath();
 std::string pushSocketPath();
 /// POSIX SHM 名：`/flypyQF{Dev}.<uid>`（与 Rust `endpoint.rs::shm_name` 的 Linux 外部宿主
-/// 分支对齐；macOS 是 `/WindInput_SHM{Dev}`，Swift 写死）。
+/// 分支对齐；macOS 独立版是 `/flypyQF` / dev `/WindInputDev`，与 Swift `BridgeEndpoints.shmName` 对齐）。
 ///
 /// 带 uid：`/dev/shm` 全系统共用，不带则同机第二个用户建不了段，别的用户还能抢先建同名段。
 /// 名字连层后缀最长 28 字节，须守 macOS PSHMNAMLEN 的 31，Rust 侧 debug_assert 同一个数。
