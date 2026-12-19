@@ -122,9 +122,20 @@ impl DualTable {
                 return Some(segments.as_slice());
             }
         }
-        // 兜底：history 最新在前，[0] 就是刚上屏的那一段。
-        let last = history.first()?;
-        self.assoc_single.get(last).map(|s| s.as_slice())
+        // 兜底：history 最新在前。原样查刚上屏段，再查它去掉段首连接标点后的正文；
+        // 两者都不中时看更早的几段——history[0] 可能是用户手打时带的标点、或非联想段。
+        for part in history.iter().take(3) {
+            if let Some(segments) = self.assoc_single.get(part) {
+                return Some(segments.as_slice());
+            }
+            let bare = trim_leading_punct(part);
+            if bare != part {
+                if let Some(segments) = self.assoc_single.get(bare) {
+                    return Some(segments.as_slice());
+                }
+            }
+        }
+        None
     }
 
     /// 按上屏历史查规则。`history` 最新在前；从最长拼接开始试，最长命中优先。
@@ -957,6 +968,23 @@ mod tests {
             .assoc_hit(&["。但愿人长久".to_string()])
             .expect("原文段切入应命中");
         assert_eq!(hit, &["，千里共婵娟。"]);
+    }
+
+    #[test]
+    fn assoc_hit_punctuated_or_mixed_history_still_falls_back() {
+        // 用户手打正文可能自带标点，或 history[0] 是非联想段；兜底应继续找去标点正文。
+        let text = "---\n...\n明月几时有&？把酒问青天&[。]不知天上宫阙&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        let hit = table
+            .assoc_hit(&["，把酒问青天".to_string()])
+            .expect("带手打标点的正文切入应命中");
+        assert_eq!(hit, &["。不知天上宫阙"]);
+        let hit = table
+            .assoc_hit(&["其它上屏".to_string(), "把酒问青天".to_string()])
+            .expect("history[0] 非联想段时应在更早历史里找到正文");
+        assert_eq!(hit, &["。不知天上宫阙"]);
     }
 
     #[test]
