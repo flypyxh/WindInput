@@ -13,7 +13,7 @@ TARGET_VOL="${3:-/}"
 STAGE="${TARGET_VOL%/}/Library/Application Support/WindInputInstaller"
 LOG="/tmp/windinput_pkg_postinstall.log"
 exec > >(tee -a "$LOG") 2>&1
-echo "== WindInput postinstall $(date) =="
+echo "== Xiaohe Yinxing (flypyQF) postinstall $(date) =="
 
 CUID=$(stat -f%u /dev/console 2>/dev/null || echo 0)
 CUSER=$(stat -f%Su /dev/console 2>/dev/null || echo root)
@@ -39,26 +39,26 @@ else
     echo "-- (无 install_setting.sh, 跳过设置 app) --"
 fi
 
-# 3. IME → ~/Library/Input Methods/ + TIS 注册. --from 指向含 WindInput.app 的目录.
+# 3. IME → ~/Library/Input Methods/ + TIS 注册. --from 指向含 flypyQF.app 的目录.
 echo "-- install_app.sh --"
 asuser /bin/bash "$STAGE/install_app.sh" --from "$STAGE" || echo "[warn] IME 安装非零退出"
 
 # 4. 在 ~/Applications 放卸载器 .app (双击弹对话框).
 APPS="$USERHOME/Applications"
 asuser /bin/mkdir -p "$APPS"
-UNINST_APP="$APPS/卸载清风输入法.app"
+UNINST_APP="$APPS/卸载小鹤音形.app"
 rm -rf "$UNINST_APP"
 
 ASRC="/tmp/windinput_uninst.$$.applescript"
 cat > "$ASRC" <<'ASCRIPT'
 on run
 	try
-		display dialog "确定要卸载「清风输入法」吗？" & return & return & "输入法、后台服务都会移除；你的用户词库 / 配置会保留。" with title "卸载清风输入法" buttons {"取消", "卸载"} default button "卸载" cancel button "取消" with icon caution
+		display dialog "确定要卸载「小鹤音形」吗？" & return & return & "输入法、后台服务都会移除；你的用户词库 / 配置会保留。" with title "卸载小鹤音形" buttons {"取消", "卸载"} default button "卸载" cancel button "取消" with icon caution
 	on error
 		return
 	end try
 	do shell script "/bin/bash " & quoted form of (POSIX path of (path to resource "do_uninstall.sh"))
-	display dialog "「清风输入法」已卸载。" & return & return & "如需重新安装，请先注销或重启，让系统彻底清除输入法注册缓存。" & return & return & "用户词库 / 配置保留在 ~/Library/Application Support/WindInput/。" with title "卸载完成" buttons {"好"} default button "好"
+	display dialog "「小鹤音形」已卸载。" & return & return & "如需重新安装，请先注销或重启，让系统彻底清除输入法注册缓存。" & return & return & "用户词库 / 配置保留在 ~/Library/Application Support/flypyQF/。" with title "卸载完成" buttons {"好"} default button "好"
 	do shell script "/bin/rm -rf " & quoted form of (POSIX path of (path to me))
 end run
 ASCRIPT
@@ -69,20 +69,21 @@ cat > "$UNINST_APP/Contents/Resources/do_uninstall.sh" <<'BASH'
 #!/bin/bash
 set +e
 # 1. Rust 服务 (bootout + 删 LaunchAgent + 删 service 子目录; 保留用户数据).
-launchctl bootout "gui/$(id -u)/to.feng.windinput.service" 2>/dev/null
-rm -f "$HOME/Library/LaunchAgents/to.feng.windinput.service.plist"
-pkill -f "Application Support/WindInput/service/" 2>/dev/null
-rm -rf "$HOME/Library/Application Support/WindInput/service"
+launchctl bootout "gui/$(id -u)/to.feng.windinput.flypyqf.service" 2>/dev/null
+rm -f "$HOME/Library/LaunchAgents/to.feng.windinput.flypyqf.service.plist"
+pkill -f "Application Support/flypyQF/service/" 2>/dev/null
+rm -rf "$HOME/Library/Application Support/flypyQF/service"
 # 2. 设置 app (若装过).
 pkill -f "Contents/MacOS/wind_setting" 2>/dev/null
-rm -rf "$HOME/Applications/清风输入法设置.app" "$HOME/Applications/wind_setting.app"
+rm -rf "$HOME/Applications/小鹤音形设置.app" "$HOME/Applications/wind_setting.app"
 # 3. IME + TIS/HIToolbox 清理.
+# 注意: 进程名仍是 WindInput (Info.plist CFBundleExecutable 未改), 只有 .app 目录名是 flypyQF。
 killall WindInput 2>/dev/null
-rm -rf "$HOME/Library/Input Methods/WindInput.app" "$HOME/Library/Caches/WindInput"
+rm -rf "$HOME/Library/Input Methods/flypyQF.app" "$HOME/Library/Caches/flypyQF"
 /usr/bin/python3 - <<'PYEOF'
 import plistlib, os
 p = os.path.expanduser('~/Library/Preferences/com.apple.HIToolbox.plist')
-bid = 'to.feng.inputmethod.WindInput'
+bid = 'to.feng.inputmethod.flypyQF'
 try:
     d = plistlib.load(open(p, 'rb'))
 except Exception:

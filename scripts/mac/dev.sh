@@ -49,9 +49,9 @@
 #                          不设则自动挑: 优先 Apple 签发的带 Team ID 证书, 回落自签 "WindInput Dev"。
 #
 # 变体身份 (跨 Rust/Swift 对齐, 错了 dev 变体就连不通):
-#   release: app=WindInput.app  bundleID=to.feng.inputmethod.WindInput
-#            数据目录=~/Library/Application Support/WindInput  LaunchAgent=to.feng.windinput.service
-#   dev    : app=WindInputDev.app  bundleID=to.feng.inputmethod.WindInputDev (以 "Dev" 结尾)
+#   release: app=flypyQF.app  bundleID=to.feng.inputmethod.flypyQF (小鹤音形独立版)
+#            数据目录=~/Library/Application Support/flypyQF  LaunchAgent=to.feng.windinput.flypyqf.service
+#   dev    : app=WindInputDev.app  bundleID=to.feng.inputmethod.WindInputDev (以 "Dev" 结尾, 调试变体)
 #            数据目录=~/Library/Application Support/WindInputDev  LaunchAgent=to.feng.windinput.service.dev
 #            LaunchAgent plist 注入 WIND_VARIANT=dev (Rust 服务据此选 WindInputDev 数据目录;
 #            服务二进制用中文显示名, 文件名不以 _dev 结尾, 故必须靠环境变量声明 dev 身份)。
@@ -76,8 +76,8 @@ VARIANT="release"
 CARGO_BUILD_ARGS=(--release)      # release → --release; dev → --profile dev-variant
 PROFILE_SUBDIR="release"          # cargo target/ 下的 profile 目录名 (release / dev-variant)
 APP_VARIANT_FLAG=()               # release → (); dev → (--dev)
-APP_SUPPORT="$HOME/Library/Application Support/WindInput"
-LABEL="to.feng.windinput.service"
+APP_SUPPORT="$HOME/Library/Application Support/flypyQF"
+LABEL="to.feng.windinput.flypyqf.service"
 INSTALLED_DATA="$APP_SUPPORT/service/data"
 DATA_OVERRIDE=""
 
@@ -128,14 +128,14 @@ apply_variant() {
         CARGO_BUILD_ARGS=(--release)
         PROFILE_SUBDIR="release"
         APP_VARIANT_FLAG=()
-        APP_SUPPORT="$HOME/Library/Application Support/WindInput"
-        LABEL="to.feng.windinput.service"
+        APP_SUPPORT="$HOME/Library/Application Support/flypyQF"
+        LABEL="to.feng.windinput.flypyqf.service"
     fi
     INSTALLED_DATA="$APP_SUPPORT/service/data"
 }
 
-# 变体对应的 .app 目录名 (WindInput / WindInputDev)。
-app_name_for_variant() { [[ "$VARIANT" == dev ]] && echo "WindInputDev" || echo "WindInput"; }
+# 变体对应的 .app 目录名 (release: flypyQF / dev: WindInputDev)。
+app_name_for_variant() { [[ "$VARIANT" == dev ]] && echo "WindInputDev" || echo "flypyQF"; }
 
 # 服务(重)启后踢掉本变体的 IME app 控制器进程，让 IMK 按需重拉新实例并重连到刚起的服务。
 # 背景: 服务重启会断开 app 侧的请求 socket; app 不会自动重连该通道 (仅 push 通道靠
@@ -276,12 +276,11 @@ service_bin_path() {
 #   app_build --universal      # arm64+x86_64 通用二进制 (分发/CI 用)
 #   WIND_MAC_UNIVERSAL=1 ...    # 同上 (CI 走环境变量统一开关)
 app_build() {
-    # 变体: release → APP_NAME=WindInput; dev → APP_NAME=WindInputDev (--dev)。
+    # 变体: release → APP_NAME=flypyQF; dev → APP_NAME=WindInputDev (--dev)。
     # .app 目录名/bundleID 按变体区分以支持共存; 可执行名 EXE_NAME 恒为 WindInput
     # (= CFBundleExecutable, 两变体同名, 仅所在 .app 路径不同)。
-    local APP_BASE="WindInput"
     local VARIANT_SUFFIX=""        # dev 时 "Dev"
-    local EXE_NAME="$APP_BASE"
+    local EXE_NAME="WindInput"     # CFBundleExecutable 恒为 WindInput (两变体进程同名, 按 .app 路径区分)
 
     local SWIFT_CONFIG="release"
     local DO_SIGN=1
@@ -304,8 +303,10 @@ app_build() {
         esac
     done
 
-    # 变体派生: APP_NAME = .app 目录名 + bundleID 后缀 (WindInput / WindInputDev)。
-    local APP_NAME="${APP_BASE}${VARIANT_SUFFIX}"
+    # 变体派生: release .app 名 flypyQF; dev 沿用 WindInputDev (与 Rust app_dir_name 对齐)。
+    # 两变体基础名不同, 显式分支, 不能用统一基础名 + suffix 拼。
+    local APP_NAME="flypyQF"
+    [[ -n "$VARIANT_SUFFIX" ]] && APP_NAME="WindInputDev"
     local APP_BUNDLE="$MACOS_DIR/build/$APP_NAME.app"
 
     command -v swift    >/dev/null || { err "swift 未安装 (装 Xcode CLT)"; exit 1; }
@@ -351,12 +352,12 @@ app_build() {
     # InputMethodConnectionName / ComponentInputModeDict 的 mode-id (作 dict key + TISInputSourceID
     # 值 + 有序数组项)。再把显示名 (CFBundleName/DisplayName/TISIconLabels) 加「开发版」。
     # 这样 dev .app 注册为独立输入源, 与 release 共存; 且 bundleID 以 "Dev" 结尾, Swift 的
-    # BridgeEndpoints.variantSuffix 返回 "Dev" → runtimeDir=WindInputDev, 与 Rust 数据目录对齐。
+    # BridgeEndpoints.appDirName 判定 dev → WindInputDev / release → flypyQF, 与 Rust 数据目录对齐。
     if [[ -n "$VARIANT_SUFFIX" ]]; then
         bold "==> 变体注入 (dev): bundleID/mode/连接名/显示名 → $APP_NAME"
         sed -i '' \
-            -e 's/to\.feng\.inputmethod\.WindInput/to.feng.inputmethod.WindInputDev/g' \
-            -e 's/清风输入法/清风输入法开发版/g' \
+            -e 's/to\.feng\.inputmethod\.flypyQF/to.feng.inputmethod.WindInputDev/g' \
+            -e 's/小鹤音形/小鹤音形开发版/g' \
             "$APP_BUNDLE/Contents/Info.plist"
     fi
 
@@ -385,9 +386,9 @@ app_build() {
         # 变体注入 (dev): mode-id 键对齐 + 本地化显示名加「开发版」/「Dev」。
         if [[ -n "$VARIANT_SUFFIX" && -f "$APP_BUNDLE/Contents/Resources/$lang/InfoPlist.strings" ]]; then
             sed -i '' \
-                -e 's/to\.feng\.inputmethod\.WindInput/to.feng.inputmethod.WindInputDev/g' \
-                -e 's/"清风输入法"/"清风输入法开发版"/g' \
-                -e 's/"WindInput"/"WindInputDev"/g' \
+                -e 's/to\.feng\.inputmethod\.flypyQF/to.feng.inputmethod.WindInputDev/g' \
+                -e 's/"小鹤音形"/"小鹤音形开发版"/g' \
+                -e 's/"Xiaohe Yinxing"/"Xiaohe Yinxing Dev"/g' \
                 "$APP_BUNDLE/Contents/Resources/$lang/InfoPlist.strings"
         fi
         info "lproj: $lang"
@@ -485,7 +486,7 @@ build_app() {
     app_build ${APP_VARIANT_FLAG[@]+"${APP_VARIANT_FLAG[@]}"}
 }
 
-# ───────────── build_setting (拼装 清风输入法设置[开发版].app) ─────────────
+# ───────────── build_setting (拼装 小鹤音形设置[开发版].app) ─────────────
 # wind_setting 是独立 Rust 项目 (../wind-setting, windui GUI 框架); 原生 cargo build 产 bare
 # 二进制, 这里按标准 macOS .app 结构拼壳 (Info.plist + AppIcon.icns + codesign)。所有资源
 # (品牌图标/manifest/svg/png) 已在二进制内 include_bytes! 嵌入, 故壳内只需 二进制 + plist + icns。
@@ -502,7 +503,7 @@ build_app() {
 #
 # 独立仓库不存在 → 告警跳过 (返回 0, 对齐 dev.ps1 Build-Setting 的 skip-if-absent);
 # cargo 构建失败 → 返回 1 (显式 m3/dm3 报错; do_full/install_all 以 best-effort 包裹不中断)。
-# 输出: wind_macos/build/<APP_NAME>.app  (APP_NAME = 清风输入法设置 / 清风输入法设置开发版)
+# 输出: wind_macos/build/<APP_NAME>.app  (APP_NAME = 小鹤音形设置 / 小鹤音形设置开发版)
 build_setting() {
     if [[ ! -d "$SETTING_DIR" ]]; then
         warn "wind_setting: ../wind-setting 不存在, 跳过 (对齐 dev.ps1 skip-if-absent)"
@@ -524,11 +525,11 @@ build_setting() {
     local disp exe_name bid cargo_sub
     local cargo_flags=()
     if [[ "$VARIANT" == dev ]]; then
-        disp="清风输入法设置开发版"; exe_name="wind_setting_dev"
-        bid="com.wails.wind_setting_debug"; cargo_sub="debug"; cargo_flags=()
+        disp="小鹤音形设置开发版"; exe_name="wind_setting_dev"
+        bid="com.wails.wind_setting_flypy_debug"; cargo_sub="debug"; cargo_flags=()
     else
-        disp="清风输入法设置"; exe_name="wind_setting"
-        bid="com.wails.wind_setting"; cargo_sub="release"; cargo_flags=(--release)
+        disp="小鹤音形设置"; exe_name="wind_setting"
+        bid="com.wails.wind_setting_flypy"; cargo_sub="release"; cargo_flags=(--release)
     fi
     local APP_BUNDLE="$MACOS_DIR/build/$disp.app"
 
@@ -659,7 +660,7 @@ PLIST_EOF
 #
 # 参数:
 #   (无)          装 release 设置 app
-#   --dev         装 dev 设置 app (清风输入法设置开发版.app)
+#   --dev         装 dev 设置 app (小鹤音形设置开发版.app)
 #   --uninstall   卸载
 #   --from <dir>  从指定目录装 (内含 <APP_NAME>.app), 供 .pkg postinstall 场景
 setting_install() {
@@ -676,9 +677,9 @@ setting_install() {
 
     local disp exe_name bid
     if [[ $dev -eq 1 ]]; then
-        disp="清风输入法设置开发版"; exe_name="wind_setting_dev"; bid="com.wails.wind_setting_debug"
+        disp="小鹤音形设置开发版"; exe_name="wind_setting_dev"; bid="com.wails.wind_setting_flypy_debug"
     else
-        disp="清风输入法设置"; exe_name="wind_setting"; bid="com.wails.wind_setting"
+        disp="小鹤音形设置"; exe_name="wind_setting"; bid="com.wails.wind_setting_flypy"
     fi
     local APP_NAME="$disp.app"
     local INSTALL_DIR="$HOME/Applications"
@@ -745,7 +746,7 @@ install_setting() {
     # 防复发: 清 build/ 里的设置壳并注销其 LS 登记 (与 install_app 同策略)。它与 ~/Applications
     # 里的真身同 bundleID, 留着会被 LaunchServices 重复登记; 若日后 build/ 被清则成幽灵路径。
     # 真身已装到 ~/Applications, build/ 仅中间产物 (pkg 打包会即时重建), 可删。
-    local disp="清风输入法设置"; [[ "$VARIANT" == dev ]] && disp="清风输入法设置开发版"
+    local disp="小鹤音形设置"; [[ "$VARIANT" == dev ]] && disp="小鹤音形设置开发版"
     local built="$MACOS_DIR/build/$disp.app"
     if [[ -d "$built" ]]; then
         local lsreg="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -1097,7 +1098,7 @@ resolve_data() {
 }
 
 # ───────────── app_install (装 .app 到 ~/Library/Input Methods/) ─────────────
-# 用户域安装 (不需 sudo). 装完后系统设置 → 键盘 → 文本输入 → 编辑 → + → 简体中文 → 选 WindInput[开发版]。
+# 用户域安装 (不需 sudo). 装完后系统设置 → 键盘 → 文本输入 → 编辑 → + → 简体中文 → 选 flypyQF / WindInputDev。
 #
 # 参数:
 #   (无)            装 release build
@@ -1106,12 +1107,12 @@ resolve_data() {
 #   --uninstall     卸载
 #   --from <dir>    从指定目录装 (内含 <APP_NAME>.app), 供 .pkg postinstall 等离仓库场景.
 app_install() {
-    # 变体: release → WindInput; dev → WindInputDev (--dev)。两变体可作为独立输入法共存。
+    # 变体: release → flypyQF; dev → WindInputDev (--dev)。两变体可作为独立输入法共存。
     # EXE_NAME 恒为 WindInput (= CFBundleExecutable): 两变体进程同名, 必须按 .app 路径定位进程,
     # 否则装/卸 dev 会误杀正在使用的 release (反之亦然)。
-    local APP_NAME="WindInput"
+    local APP_NAME="flypyQF"
     local EXE_NAME="WindInput"
-    local BUNDLE_ID="to.feng.inputmethod.WindInput"
+    local BUNDLE_ID="to.feng.inputmethod.flypyQF"
     local INSTALL_DIR="$HOME/Library/Input Methods"
     local SRC_DIR=""
 
@@ -1198,7 +1199,7 @@ PY
         if [[ "$APP_NAME" == "WindInputDev" ]]; then
             PURGE_DIRS=("$HOME/Library/Caches/WindInputDev" "$HOME/Library/Application Support/WindInputDev")
         else
-            PURGE_DIRS=("$HOME/Library/Caches/WindInput" "$HOME/Library/Application Support/WindInput")
+            PURGE_DIRS=("$HOME/Library/Caches/flypyQF" "$HOME/Library/Application Support/flypyQF")
         fi
         for d in "${PURGE_DIRS[@]}"; do
             if [[ -d "$d" ]]; then
@@ -1368,7 +1369,7 @@ EOF
 # 服务定位词库用 exeDir/data (wind-config Config::data_dir = current_exe()/data),
 # 所以二进制和 data/ 必须同目录 (本函数装到 INSTALL_ROOT 与 INSTALL_ROOT/data)。
 # 用户数据 (config.toml / data/ / socket) 走运行时目录
-# (~/Library/Application Support/WindInput{Dev}), 与 service/ 子目录互不干扰。
+# (~/Library/Application Support/flypyQF 或 WindInputDev), 与 service/ 子目录互不干扰。
 #
 # 以普通用户运行 (LaunchAgent 是 per-user gui domain, 不要 sudo)。
 #
@@ -1412,17 +1413,17 @@ service_install() {
     if [[ $DEV_VARIANT -eq 1 ]]; then
         LABEL="to.feng.windinput.service.dev"
         APP_SUPPORT="$HOME/Library/Application Support/WindInputDev"
-        SVC_EXE_NAME="清风输入法服务开发版"
+        SVC_EXE_NAME="小鹤音形服务开发版"
         ASSOC_BUNDLE="to.feng.inputmethod.WindInputDev"
         LOG_TAG="windinput_dev"
         # dev 服务二进制文件名不带 _dev, 靠此环境变量向 Rust 声明 dev 身份 (选 WindInputDev 数据目录)。
         ENV_BLOCK=$'    <key>EnvironmentVariables</key>\n    <dict>\n        <key>WIND_VARIANT</key>\n        <string>dev</string>\n    </dict>\n'
     else
-        LABEL="to.feng.windinput.service"
-        APP_SUPPORT="$HOME/Library/Application Support/WindInput"
-        SVC_EXE_NAME="清风输入法服务"
-        ASSOC_BUNDLE="to.feng.inputmethod.WindInput"
-        LOG_TAG="windinput"
+        LABEL="to.feng.windinput.flypyqf.service"
+        APP_SUPPORT="$HOME/Library/Application Support/flypyQF"
+        SVC_EXE_NAME="小鹤音形服务"
+        ASSOC_BUNDLE="to.feng.inputmethod.flypyQF"
+        LOG_TAG="flypyqf"
     fi
     local INSTALL_ROOT="$APP_SUPPORT/service"
     local INSTALL_EXE="$INSTALL_ROOT/$SVC_EXE_NAME"
@@ -1693,7 +1694,7 @@ do_full() {
     verify_dist_data  || { err "发布数据校验失败, 中止全构建"; return 1; }
 
     bold "========== 全构建完成 ($VARIANT) =========="
-    local setting_disp="清风输入法设置"; [[ $VARIANT == dev ]] && setting_disp="清风输入法设置开发版"
+    local setting_disp="小鹤音形设置"; [[ $VARIANT == dev ]] && setting_disp="小鹤音形设置开发版"
     local prof; prof=$([[ $VARIANT == dev ]] && echo dev-variant || echo release)
     info "产物:"
     info "  service = target/$prof/wind_input"
@@ -1716,7 +1717,7 @@ do_run() {
 }
 
 do_logs() {
-    local tag="windinput"; [[ "$VARIANT" == dev ]] && tag="windinput_dev"
+    local tag="flypyqf"; [[ "$VARIANT" == dev ]] && tag="windinput_dev"
     local pn; pn="$(app_name_for_variant)"
     bold "==> 跟踪日志 ($VARIANT, Ctrl-C 退出)"
     info "service: ~/Library/Logs/$tag.out.log | IME: log stream process==$pn"
@@ -1848,7 +1849,7 @@ x509_extensions    = v3_self
 
 [ req_distinguished_name ]
 CN = $CERT_NAME
-O  = WindInput Local
+O  = 小鹤音形 Local
 C  = CN
 
 [ v3_self ]
@@ -1913,7 +1914,7 @@ EOF
 # 把 IME (.app) + Rust 服务 (wind_input + data) [+ 可选 设置 app] 打成单个 .pkg 安装器。
 # postinstall 复用 payload 内 install_*.sh 薄包装 (re-exec dev.sh __app_install / __service_install)。
 #
-# 产物: wind_macos/dist/WindInput[Dev]-<版本>-macOS.pkg
+# 产物: wind_macos/dist/[flypyQF|WindInputDev]-<版本>-macOS.pkg
 #
 # 用法:
 #   pkg_build [release|dev]            # 用现有构建产物打包 (缺 .app 自动转构建)
@@ -1930,18 +1931,17 @@ pkg_build() {
     apply_variant "$PROFILE"
 
     local DEPLOY_DIR="$SCRIPT_DIR"   # 安装脚本/postinstall 资源与本脚本同目录 (scripts/mac)
-    local SUFFIX=""; [[ "$PROFILE" == dev ]] && SUFFIX="Dev"
-    local APP_NAME="WindInput$SUFFIX"
+    local APP_NAME="$([[ "$PROFILE" == dev ]] && echo WindInputDev || echo flypyQF)"
     local APP_BUNDLE="$MACOS_DIR/build/$APP_NAME.app"
     local SERVICE_BIN; SERVICE_BIN="$(service_bin_path)"                    # 随 universal 开关变
     local SERVICE_DATA="$DATA_SNAPSHOT"                                     # gd 产物 (变体无关)
     # 设置 app: build_setting 组装的壳 (变体名不同); 可选 (设置仓缺失则跳过)。
-    local SETTING_DISP="清风输入法设置"; [[ "$PROFILE" == dev ]] && SETTING_DISP="清风输入法设置开发版"
+    local SETTING_DISP="小鹤音形设置"; [[ "$PROFILE" == dev ]] && SETTING_DISP="小鹤音形设置开发版"
     local SETTING_EXE="wind_setting"; [[ "$PROFILE" == dev ]] && SETTING_EXE="wind_setting_dev"
     local SETTING_APP="$MACOS_DIR/build/$SETTING_DISP.app"
 
     local DIST_DIR="$MACOS_DIR/dist"
-    local PKG_ID="to.feng.windinput.installer$([[ "$PROFILE" == dev ]] && echo .dev)"
+    local PKG_ID="to.feng.windinput.installer.flypyqf$([[ "$PROFILE" == dev ]] && echo .dev)"
     # postinstall 硬编码 STAGE=…/WindInputInstaller, 故两变体共用同一暂存名 (装机时一次一个, 装完即清)。
     local STAGE_REL="Library/Application Support/WindInputInstaller"
     # dev 变体: 生成的 install_*.sh 包装脚本注入 --dev, 让 service/app 装成 dev 身份。
@@ -2119,7 +2119,7 @@ PY
         --install-location "/" \
         "$COMPONENT_PKG"
 
-    local TITLE="清风输入法$([[ "$PROFILE" == dev ]] && echo '开发版') $VERSION"
+    local TITLE="小鹤音形$([[ "$PROFILE" == dev ]] && echo '开发版') $VERSION"
     local DIST_XML="$SCRIPTS/distribution.xml"
     cat > "$DIST_XML" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -2176,12 +2176,12 @@ XML
 # ───────────────────────── 菜单 ─────────────────────────
 show_menu() {
     printf "\033[36m============================================\033[0m\n"
-    printf "\033[36m  WindInput 开发菜单 (macOS 原生)\033[0m\n"
+    printf "\033[36m  小鹤音形 开发菜单 (macOS 原生)\033[0m\n"
     printf "\033[36m============================================\033[0m\n"
     printf "\033[33m  全构建 (service + app + gen-data + 校验):\033[0m\n"
     echo   "    1    Release 全构建            d1   Dev 全构建"
     printf "\033[33m  单模块构建 (前缀 d = dev):\033[0m\n"
-    echo   "    m1   仅 app  (WindInput.app)    dm1"
+    echo   "    m1   仅 app  (flypyQF.app)    dm1"
     echo   "    m2   仅 service (wind_service)  dm2"
     echo   "    m3   仅 设置 app (wind_setting) dm3"
     printf "\033[33m  系统安装 / 卸载:\033[0m\n"

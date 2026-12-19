@@ -5,7 +5,7 @@ import WindInputKit
 // CandidatePanelHost — IMKit `.app` 内的候选框承载层 (含鼠标点选).
 //
 // 职责:
-//   1. 启动时 try open /WindInput_SHM, 启 PushClient 订阅 bridge_push.sock
+//   1. 启动时 try open /flypyQF, 启 PushClient 订阅 bridge_push.sock
 //   2. 收 CmdHostRenderFrame → snapshot SHM → CGImage → 贴 NSPanel
 //   3. 收 CmdCandidateRects → 存命中矩形, 喂 panel 供鼠标 hit-test
 //   3b. 收 CmdCandidateSkin → 皮肤区域 (系统阴影开关、不拖动区); 穿透装饰层 (OVERLAY_KIND_DECOR)
@@ -66,7 +66,7 @@ public final class CandidatePanelHost {
 
     /// 逐帧渲染的跟踪走 debug 级: 默认不落盘、插值惰性求值, 每键不再付格式化的代价;
     /// 要看时 `log stream --level debug --predicate 'category == "render"'`。
-    private static let renderLog = Logger(subsystem: "to.feng.inputmethod.WindInput", category: "render")
+    private static let renderLog = Logger(subsystem: "to.feng.inputmethod.flypyQF", category: "render")
 
     /// 当前焦点 InputController, push 通道 commit 路由目标。weak 避免保活已销毁的 controller。
     public weak var activeResponder: PushResponder?
@@ -379,10 +379,9 @@ public final class CandidatePanelHost {
 
     private func openSHMIfNeeded() {
         if reader != nil { return }
-        // SHM 名按变体后缀与 Rust wind_bridge::endpoint::shm_name 对齐 (release: /WindInput_SHM;
-        // dev: /WindInput_SHMDev), 否则两变体抢同一段或 dev 拿不到帧。服务端内部的管道后缀
-        // "_dev" 由 endpoint.rs 的 variant_suffix 映射成 "Dev"。
-        let shmName = "/WindInput_SHM\(BridgeEndpoints.variantSuffix)"
+        // SHM 名与 Rust wind_bridge::endpoint::shm_name 对齐 (release: /flypyQF;
+        // dev: /WindInputDev), 否则两变体抢同一段或 dev 拿不到帧。
+        let shmName = BridgeEndpoints.shmName
         do {
             reader = try SharedMemoryReader(name: shmName, size: 4 * 1024 * 1024)
             NSLog("CandidatePanelHost: SHM opened \(shmName)")

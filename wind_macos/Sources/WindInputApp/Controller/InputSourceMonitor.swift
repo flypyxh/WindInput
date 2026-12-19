@@ -4,7 +4,7 @@ import os
 import WindInputKit
 
 /// 切入判定的诊断日志。NSLog 的内容在统一日志里会被显示成 <private>，这里用 public 才查得了问题。
-let switchInLog = Logger(subsystem: "to.feng.inputmethod.WindInput", category: "switch-in")
+let switchInLog = Logger(subsystem: "to.feng.inputmethod.flypyQF", category: "switch-in")
 
 /// 监听系统输入源切换，维护「刚切入本输入法」标记（`SwitchInGate`）。
 ///
@@ -16,7 +16,7 @@ final class InputSourceMonitor {
     private var gate = SwitchInGate()
     private var observer: NSObjectProtocol?
     /// 本变体的输入源 ID 前缀（release 与 Debug 变体各自只认自己，同 `main.swift` 的做法）。
-    private let selfPrefix = "\(Bundle.main.bundleIdentifier ?? "to.feng.inputmethod.WindInput")."
+    private let selfPrefix = "\(Bundle.main.bundleIdentifier ?? "to.feng.inputmethod.flypyQF")."
 
     private init() {}
 

@@ -11,16 +11,16 @@
     -->
 
     <key>CFBundleIdentifier</key>
-    <string>to.feng.inputmethod.WindInput</string>
+    <string>to.feng.inputmethod.flypyQF</string>
 
-    <!-- CFBundleName 用中文「清风输入法」: 也是 .pkg 装包器向导标题的来源
+    <!-- CFBundleName 用中文「小鹤音形」: 也是 .pkg 装包器向导标题的来源
          (component pkg 标题取自主 bundle 的 CFBundleName + 版本). 不影响 IMK 注册
          (连接名走 InputMethodConnectionName, 输入源名走 mode 的 TISIconLabels). -->
     <key>CFBundleName</key>
-    <string>清风输入法</string>
+    <string>小鹤音形</string>
 
     <key>CFBundleDisplayName</key>
-    <string>清风输入法</string>
+    <string>小鹤音形</string>
 
     <key>CFBundleExecutable</key>
     <string>WindInput</string>
@@ -78,7 +78,7 @@
         - tsInputMethodCharacterRepertoireKey 必须用 ISO 15924 四字母脚本码
     -->
     <key>InputMethodConnectionName</key>
-    <string>to.feng.inputmethod.WindInput_Connection</string>
+    <string>to.feng.inputmethod.flypyQF_Connection</string>
 
     <key>InputMethodServerControllerClass</key>
     <string>WindInputController</string>
@@ -118,10 +118,10 @@
     <dict>
         <key>tsInputModeListKey</key>
         <dict>
-            <key>to.feng.inputmethod.WindInput.mode</key>
+            <key>to.feng.inputmethod.flypyQF.mode</key>
             <dict>
                 <key>TISInputSourceID</key>
-                <string>to.feng.inputmethod.WindInput.mode</string>
+                <string>to.feng.inputmethod.flypyQF.mode</string>
                 <key>TISIntendedLanguage</key>
                 <string>zh-Hans</string>
                 <key>tsInputModeCharacterRepertoireKey</key>
@@ -143,13 +143,13 @@
                 <key>TISIconLabels</key>
                 <dict>
                     <key>Primary</key>
-                    <string>清风输入法</string>
+                    <string>小鹤音形</string>
                 </dict>
             </dict>
         </dict>
         <key>tsVisibleInputModeOrderedArrayKey</key>
         <array>
-            <string>to.feng.inputmethod.WindInput.mode</string>
+            <string>to.feng.inputmethod.flypyQF.mode</string>
         </array>
     </dict>
 </dict>

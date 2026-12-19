@@ -149,24 +149,27 @@ fn runtime_dir_tmp_fallback_with_suffix() {
     unsafe { std::env::remove_var("HOME") };
     assert_eq!(
         runtime_dir("_debug"),
-        std::path::PathBuf::from("/tmp/wind_input_debug")
+        std::path::PathBuf::from("/tmp/flypyqf_debug")
     );
     assert_eq!(
         request_socket_path("_debug"),
-        std::path::PathBuf::from("/tmp/wind_input_debug/bridge.sock")
+        std::path::PathBuf::from("/tmp/flypyqf_debug/bridge.sock")
     );
     assert_eq!(
         push_socket_path("_debug"),
-        std::path::PathBuf::from("/tmp/wind_input_debug/bridge_push.sock")
+        std::path::PathBuf::from("/tmp/flypyqf_debug/bridge_push.sock")
     );
 }
 
-/// macOS（及不开 linux-host 的 Linux）：名字一字不变，Swift 那边写死的是同一个串。
+/// macOS（及不开 linux-host 的 Linux）：SHM 名 = `/` + `app_dir_name`, 与 Swift
+/// `BridgeEndpoints.shmName` 逐字一致。正式版 `/flypyQF`，dev `/WindInputDev`。
 #[cfg(not(all(target_os = "linux", ext_presenter)))]
 #[test]
 fn shm_name_has_leading_slash_and_suffix() {
-    assert_eq!(shm_name(""), "/WindInput_SHM");
-    assert_eq!(shm_name("_debug"), "/WindInput_SHM_debug");
+    assert_eq!(shm_name(""), "/flypyQF");
+    assert_eq!(shm_name("_dev"), "/WindInputDev");
+    // 未知后缀落回正式版基础名（app_dir_name 只认 _dev，其余都是 flypyQF）。
+    assert_eq!(shm_name("_debug"), "/flypyQF");
 }
 
 /// Linux 外部宿主：带 uid。样例与 addon `bridge_test`（`shmNameForUid`）逐字相同，
@@ -216,8 +219,9 @@ fn linux_shm_name_carries_uid() {
 }
 
 /// dev 变体的目录名必须是 `WindInputDev`（变体风格），不是把管道后缀 `_dev`
-/// 直接拼上去的 `WindInput_dev`。三处对齐：Swift `BridgeEndpoints.runtimeDir`、
-/// `wind_config::variant::app_dir_name()`、`scripts/mac/dev.sh` 的 `APP_SUPPORT`。
+/// 直接拼上去的 `WindInput_dev`。四处对齐：Swift `BridgeEndpoints.appDirName`、
+/// `wind_bridge::endpoint::app_dir_name`、`wind_config::variant::app_dir_name()`、
+/// `scripts/mac/dev.sh` 的 `APP_SUPPORT`。
 ///
 /// 这条曾经是真实故障：服务 bind 在 `WindInput_dev/bridge.sock`，
 /// .app 连 `WindInputDev/bridge.sock`，dev 变体的 IPC 从来没通过。
@@ -247,10 +251,11 @@ fn dev_runtime_dir_uses_app_dir_style_suffix() {
     );
 }
 
-/// 正式变体（空后缀）不受映射影响 —— 已装机用户的 socket 路径不能因这次对齐而变。
+/// 正式版（小鹤音形独立版）走 `flypyQF` 目录 —— 与清风原版的 `WindInput` 隔离,
+/// 两版可在同一台 Mac 上共存。与 Swift `BridgeEndpoints.appDirName` 一致。
 #[cfg(not(all(target_os = "linux", ext_presenter)))]
 #[test]
-fn release_runtime_dir_unchanged() {
+fn release_runtime_dir_uses_flypy_qf() {
     let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _restore = EnvRestore::capture(&["WIND_INPUT_RUNTIME_DIR", "HOME"]);
     unsafe { std::env::remove_var("WIND_INPUT_RUNTIME_DIR") };
@@ -258,7 +263,12 @@ fn release_runtime_dir_unchanged() {
 
     assert_eq!(
         runtime_dir(""),
-        std::path::PathBuf::from("/Users/tester/Library/Application Support/WindInput")
+        std::path::PathBuf::from("/Users/tester/Library/Application Support/flypyQF")
+    );
+    // 当前 fork 的 release 实际传的是 `_flypy` 管道后缀，同样落到 flypyQF。
+    assert_eq!(
+        runtime_dir("_flypy"),
+        std::path::PathBuf::from("/Users/tester/Library/Application Support/flypyQF")
     );
 }
 
@@ -269,44 +279,44 @@ fn overlay_shm_name_appends_kind_suffix() {
     use wind_ipc::protocol::overlay::*;
     assert_eq!(
         overlay_shm_name("_dev", OVERLAY_KIND_STATUS).as_deref(),
-        Some("/WindInput_SHMDev_STS")
+        Some("/WindInputDev_STS")
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOOLTIP).as_deref(),
-        Some("/WindInput_SHM_TIP")
+        Some("/flypyQF_TIP")
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOAST).as_deref(),
-        Some("/WindInput_SHM_TST")
+        Some("/flypyQF_TST")
     );
     assert_eq!(overlay_shm_name("", 0), None, "候选窗那段不归本函数");
     assert_eq!(
         overlay_shm_name("_dev", OVERLAY_KIND_MENU + 2).as_deref(),
-        Some("/WindInput_SHMDev_MN2")
+        Some("/WindInputDev_MN2")
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_MENU + OVERLAY_MENU_LEVELS).as_deref(),
-        Some("/WindInput_SHM_TB"),
+        Some("/flypyQF_TB"),
         "菜单级数上限之外紧接着是工具栏那层，不会出 _MN6"
     );
     assert_eq!(
         overlay_shm_name("_dev", OVERLAY_KIND_TOOLBAR).as_deref(),
-        Some("/WindInput_SHMDev_TB")
+        Some("/WindInputDev_TB")
     );
     assert_eq!(
         overlay_shm_name("_dev", OVERLAY_KIND_SOFTKEYBOARD).as_deref(),
-        Some("/WindInput_SHMDev_SKB")
+        Some("/WindInputDev_SKB")
     );
     assert_eq!(
         overlay_shm_name("_dev", OVERLAY_KIND_DECOR).as_deref(),
-        Some("/WindInput_SHMDev_DEC")
+        Some("/WindInputDev_DEC")
     );
 }
 
 #[cfg(not(all(target_os = "linux", ext_presenter)))]
 #[test]
 fn shm_name_maps_dev_suffix_like_socket_dir() {
-    assert_eq!(shm_name("_dev"), "/WindInput_SHMDev");
+    assert_eq!(shm_name("_dev"), "/WindInputDev");
     // POSIX shm 名上限 31 字节，映射后不得越界。
     assert!(shm_name("_dev").len() <= 31);
 }

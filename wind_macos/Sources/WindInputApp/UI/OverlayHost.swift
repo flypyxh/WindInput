@@ -30,7 +30,7 @@ final class OverlayHost: OverlayPanelDelegate {
     /// 本端刚请求打开自绘菜单（候选窗据此撤掉待报的悬停变化与重定）。
     var onMenuRequested: (() -> Void)?
 
-    private static let log = Logger(subsystem: "to.feng.inputmethod.WindInput", category: "overlay")
+    private static let log = Logger(subsystem: "to.feng.inputmethod.flypyQF", category: "overlay")
 
     private var panels: [UInt32: OverlayPanel] = [:]
     private var readers: [UInt32: SharedMemoryReader] = [:]
@@ -187,7 +187,7 @@ final class OverlayHost: OverlayPanelDelegate {
         default: tail = "_MN\(kind - OverlayKind.menu)"
         }
         // 与 Rust `wind_bridge::endpoint::overlay_shm_name` 对齐：候选窗那段 + 层后缀。
-        return "/WindInput_SHM\(BridgeEndpoints.variantSuffix)\(tail)"
+        return "\(BridgeEndpoints.shmName)\(tail)"
     }
 
     private func reader(for kind: UInt32) -> SharedMemoryReader? {

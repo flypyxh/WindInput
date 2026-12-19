@@ -5,7 +5,7 @@
      - <mode-id>: ComponentInputModeDict 中每个 mode 在 IME 切换菜单里的显示名
 */
 
-CFBundleName        = "清风输入法";
-CFBundleDisplayName = "清风输入法";
+CFBundleName        = "小鹤音形";
+CFBundleDisplayName = "小鹤音形";
 
-"to.feng.inputmethod.WindInput.mode" = "清风输入法";
+"to.feng.inputmethod.flypyQF.mode" = "小鹤音形";

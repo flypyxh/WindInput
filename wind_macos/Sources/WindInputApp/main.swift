@@ -17,9 +17,9 @@ import InputMethodKit
 let args = CommandLine.arguments
 if args.count > 1 {
     let bundleURL = Bundle.main.bundleURL as CFURL
-    // 本 .app 自身的 bundleID (release: to.feng.inputmethod.WindInput; dev: ...WindInputDev)。
+    // 本 .app 自身的 bundleID (release: to.feng.inputmethod.flypyQF; dev: ...WindInputDev)。
     // 变体共存的关键: 只认本 bundle 自己的 mode, 不把另一变体的 mode 误判为已注册。
-    let selfBundleID = Bundle.main.bundleIdentifier ?? "to.feng.inputmethod.WindInput"
+    let selfBundleID = Bundle.main.bundleIdentifier ?? "to.feng.inputmethod.flypyQF"
     let selfModeID = "\(selfBundleID).mode"
 
     func enabledModeIDs() -> Set<String> {
@@ -30,7 +30,7 @@ if args.count > 1 {
         for src in arr {
             guard let p = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) else { continue }
             let id = Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
-            // 用 "<bundleID>." 前缀精确隔离变体: "...WindInputDev.mode" 不以 "...WindInput." 开头,
+            // 用 "<bundleID>." 前缀精确隔离变体: "...WindInputDev.mode" 不以 "...flypyQF." 开头,
             // 反之亦然, 避免两变体互相把对方的 mode 当成自己已启用。
             if id.hasPrefix("\(selfBundleID).") {
                 let ep = TISGetInputSourceProperty(src, kTISPropertyInputSourceIsEnabled)
@@ -90,7 +90,7 @@ if args.count > 1 {
         WindInput.app 子命令:
           (no args)                   作为 IME 服务跑 (系统 imklaunchagent 拉起的默认路径)
           --register-input-source     调 TISRegisterInputSource 把本 .app 注册到 TIS
-          --enable-input-source [id]  调 TISEnableInputSource 启用 mode (默认 to.feng.inputmethod.WindInput)
+          --enable-input-source [id]  调 TISEnableInputSource 启用 mode (默认 to.feng.inputmethod.flypyQF)
           --select-input-source [id]  调 TISSelectInputSource 选中 mode
         """)
         exit(0)

@@ -423,19 +423,25 @@ public enum BridgeEndpoints {
     /// 超时后的冷却期 (秒): 期内带超时的连接直接抛 .timeout, 不再逐个等满超时。
     public static let requestStallCooldown: TimeInterval = 5
 
-    /// 变体后缀: dev 变体的 .app (bundleID 以 "Dev" 结尾) 用 "Dev", 与 Rust
-    /// wind_config::variant::app_dir_name() 对齐, 让 dev/release 两套 .app + 服务各用独立运行时
-    /// 目录共存, 可同时注册为两个输入法。
-    public static var variantSuffix: String {
-        (Bundle.main.bundleIdentifier?.hasSuffix("Dev") ?? false) ? "Dev" : ""
+    /// 应用目录名: 正式版 `flypyQF`(小鹤音形独立版), dev 变体 `WindInputDev`。
+    /// 与 Rust `wind_config::variant::app_dir_name()` 及 `wind_bridge::endpoint::runtime_dir`
+    /// 逐字对齐 —— macOS 的 IPC socket 与数据/缓存/日志共用 `~/Library/Application Support/<名字>/`,
+    /// 一处不一致就会出现「输入法连不上服务 / 找不到词库」。清风原版保持 `WindInput` 系列,
+    /// 本独立版用 `flypyQF`, 两套 bundleID 不同 → 不互相覆盖, 可同时注册为两个输入法。
+    public static var appDirName: String {
+        (Bundle.main.bundleIdentifier?.hasSuffix("Dev") ?? false) ? "WindInputDev" : "flypyQF"
     }
 
     public static var runtimeDir: String {
         if let env = ProcessInfo.processInfo.environment["WIND_INPUT_RUNTIME_DIR"], !env.isEmpty {
             return env
         }
-        return "\(NSHomeDirectory())/Library/Application Support/WindInput\(variantSuffix)"
+        return "\(NSHomeDirectory())/Library/Application Support/\(appDirName)"
     }
+
+    /// POSIX SHM 名: 与 Rust `wind_bridge::endpoint::shm_name` 对齐 (release `/flypyQF`;
+    /// dev `/WindInputDev`), 两变体各用一段, 候选窗不会抢同一段帧缓冲。
+    public static var shmName: String { "/\(appDirName)" }
 
     public static var requestSocket: String { "\(runtimeDir)/bridge.sock" }
     public static var pushSocket: String    { "\(runtimeDir)/bridge_push.sock" }

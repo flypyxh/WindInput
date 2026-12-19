@@ -1,6 +1,6 @@
 /* English fallback strings. */
 
-CFBundleName        = "WindInput";
-CFBundleDisplayName = "WindInput";
+CFBundleName        = "Xiaohe Yinxing";
+CFBundleDisplayName = "Xiaohe Yinxing";
 
-"to.feng.inputmethod.WindInput.mode" = "WindInput";
+"to.feng.inputmethod.flypyQF.mode" = "Xiaohe Yinxing";

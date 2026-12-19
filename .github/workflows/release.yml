@@ -96,7 +96,7 @@ jobs:
       - name: 检出 wind-setting
         uses: actions/checkout@v7
         with:
-          repository: huanfeng/wind-setting
+          repository: flypyxh/wind-setting
           path: wind-setting
 
       # windows-2022 镜像自带 VS2022(含 C++ 工具链)+ CMake + Rust(stable-msvc),
@@ -202,7 +202,7 @@ jobs:
       - name: 检出 wind-setting
         uses: actions/checkout@v7
         with:
-          repository: huanfeng/wind-setting
+          repository: flypyxh/wind-setting
           path: wind-setting
 
       - uses: dtolnay/rust-toolchain@stable
@@ -294,7 +294,7 @@ jobs:
       - name: 检出 wind-setting
         uses: actions/checkout@v7
         with:
-          repository: huanfeng/wind-setting
+          repository: flypyxh/wind-setting
           path: wind-setting
 
       # x86_64-apple-darwin 是通用二进制的另一半;缺它 dev.sh 的 cargo_build_universal 会直接失败。

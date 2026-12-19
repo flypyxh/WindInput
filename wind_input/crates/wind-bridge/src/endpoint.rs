@@ -19,7 +19,21 @@ fn variant_suffix(pipe_suffix: &str) -> &str {
     }
 }
 
-/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/WindInput{变体后缀} / Linux: $XDG_RUNTIME_DIR/flypyQF{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
+/// macOS 应用目录名（= IPC socket 目录 + POSIX SHM 名的基础）：正式版 `flypyQF`
+/// （小鹤音形独立版），dev 变体 `WindInputDev`。
+///
+/// 必须与 Swift `BridgeEndpoints.appDirName`、`wind_config::variant::app_dir_name()`
+/// 逐字一致：macOS 上 socket / 数据 / 缓存 / 日志共用 `~/Library/Application Support/<名字>/`,
+/// 一处不一致就会出现「输入法连不上服务 / 找不到词库」。清风原版保持 `WindInput` 系列,
+/// 本独立版用 `flypyQF`, 两套 bundleID 不同 → 两份输入法可共存。
+pub fn app_dir_name(pipe_suffix: &str) -> &'static str {
+    match pipe_suffix {
+        "_dev" => "WindInputDev",
+        _ => "flypyQF",
+    }
+}
+
+/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/{app_dir_name} / Linux: $XDG_RUNTIME_DIR/flypyQF{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
 ///
 /// 两段刻意用不同风格的后缀：Application Support 段是面向用户的应用目录名，
 /// /tmp 兜底段沿用管道风格的 snake 命名。
@@ -42,16 +56,16 @@ pub fn runtime_dir(suffix: &str) -> PathBuf {
     if let Some(home) = std::env::var_os("HOME")
         && !home.is_empty()
     {
-        let dir = variant_suffix(suffix);
+        let dir = app_dir_name(suffix);
         return PathBuf::from(home)
             .join("Library")
             .join("Application Support")
-            .join(format!("WindInput{dir}"));
+            .join(dir);
     }
     tmp_fallback_dir(suffix)
 }
 
-/// 无会话目录时的 /tmp 兜底。macOS：`/tmp/wind_input{管道后缀}`（不变）。
+/// 无会话目录时的 /tmp 兜底。macOS：`/tmp/flypyqf{管道后缀}`（独立版命名，与原版 `wind_input` 隔离）。
 ///
 /// Linux 外部宿主：`/tmp/flypyqf{管道后缀}-<uid>`，并由 [`ensure_runtime_dir`] 建成 0700、
 /// 校验私有。`/tmp` 人人可写：别的用户抢先建这个目录、在里面监听 socket，addon 就会把全部按键
@@ -61,7 +75,7 @@ pub fn tmp_fallback_dir(suffix: &str) -> PathBuf {
     #[cfg(all(target_os = "linux", ext_presenter))]
     return PathBuf::from(format!("/tmp/flypyqf{suffix}-{}", current_uid()));
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
-    PathBuf::from(format!("/tmp/wind_input{suffix}"))
+    PathBuf::from(format!("/tmp/flypyqf{suffix}"))
 }
 
 /// 建好运行时目录并返回其路径（Linux 外部宿主形态；服务启动、bind socket、建单例锁之前调）。
@@ -165,8 +179,8 @@ pub fn push_socket_path(suffix: &str) -> PathBuf {
 
 /// POSIX shm 名（须以 '/' 开头，长度 <=31）。
 ///
-/// 后缀与 socket 目录同源（`variant_suffix`），须与 Swift `CandidatePanelHost` 的
-/// `"/WindInput_SHM\(BridgeEndpoints.variantSuffix)"` 一致，否则候选框拿不到帧。
+/// 名字与 socket 目录同源（`app_dir_name`），须与 Swift `BridgeEndpoints.shmName`
+/// 一致，否则候选框拿不到帧。release `/flypyQF`，dev `/WindInputDev`。
 ///
 /// Linux 外部宿主形态带 uid（见 [`shm_name_for_uid`]）；macOS 不带（Swift 写死了名字，
 /// 全系统共用问题由沙箱规避）。
@@ -175,8 +189,7 @@ pub fn shm_name(suffix: &str) -> String {
     return shm_name_for_uid(suffix, current_uid());
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
     {
-        let suffix = variant_suffix(suffix);
-        let name = format!("/WindInput_SHM{suffix}");
+        let name = format!("/{}", app_dir_name(suffix));
         debug_assert!(name.len() <= 31, "shm name too long: {name}");
         name
     }
