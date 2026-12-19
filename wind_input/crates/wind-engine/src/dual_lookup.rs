@@ -129,10 +129,10 @@ impl DualTable {
                 return Some(segments.as_slice());
             }
             let bare = trim_leading_punct(part);
-            if bare != part {
-                if let Some(segments) = self.assoc_single.get(bare) {
-                    return Some(segments.as_slice());
-                }
+            if bare != part
+                && let Some(segments) = self.assoc_single.get(bare)
+            {
+                return Some(segments.as_slice());
             }
         }
         None
