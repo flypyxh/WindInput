@@ -20,7 +20,7 @@ pub const PHRASES: &str =
 pub const COMPLETION: &str =
     "# 小鹤音形 · 输入补全历史（邮箱后缀、网址等）。由程序自动维护，请勿手动修改。";
 pub const QUICK_FORMAT: &str =
-    "# 小鹤音形 · 快捷输入的个人调整（调序、停用、自定义条目）。可手动编辑。";
+    "# 小鹤音形 · 便捷输入的个人调整（调序、停用、自定义条目）。可手动编辑。";
 pub const COMMON_CHARS: &str = "# 小鹤音形 · 常用字 / 生僻字的个人调整。可手动编辑。";
 /// 字符类的用户层文件（`charsets/<key>.yaml`）。由 wind-config 渲染，那边同名常量须与这里一致。
 pub const CHARSETS: &str = "# 小鹤音形 · 字符类的个人调整。可手动编辑。";
