@@ -888,12 +888,8 @@ mod tests {
         line.push_str("&code&1&0");
         let text = format!("---\n...\n{line}\n");
         let parsed = parse_table_ex(&text, 1);
-        let table = DualTable::new_with_assoc_full(
-            parsed.rules,
-            parsed.assoc,
-            parsed.assoc_single,
-            5,
-        );
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
         let mut history = vec!["起首".to_string()];
         for (i, expected) in segs.iter().enumerate() {
             let hit = table
@@ -913,12 +909,8 @@ mod tests {
         // 用真机词条的相邻两段：？人有悲欢离合 → ，月有阴晴圆缺。
         let text = "---\n...\n明月几时有&？把酒问青天&。不知天上宫阙&，今夕是何年&，何事长向别时圆&？人有悲欢离合&，月有阴晴圆缺&，此事古难全&ohbm&1&0\n";
         let parsed = parse_table_ex(text, 1);
-        let table = DualTable::new_with_assoc_full(
-            parsed.rules,
-            parsed.assoc,
-            parsed.assoc_single,
-            5,
-        );
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
         let hit = table
             .assoc_hit(&["？人有悲欢离合".to_string()])
             .expect("中段切入应命中");
@@ -930,12 +922,8 @@ mod tests {
         // 兜底不改变最长优先：["B","A"] 仍命中累积键 "AB" → C/D。
         let text = "---\n...\nA&B&C&x&1&0\nAB&D&x&1&0\n";
         let parsed = parse_table_ex(text, 1);
-        let table = DualTable::new_with_assoc_full(
-            parsed.rules,
-            parsed.assoc,
-            parsed.assoc_single,
-            5,
-        );
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
         let hit = table
             .assoc_hit(&["B".to_string(), "A".to_string()])
             .expect("应命中");
