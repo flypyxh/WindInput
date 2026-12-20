@@ -482,7 +482,7 @@ fn draft_ui_rides_request_and_skips_disk_cache() {
     let (c, seen, held) = coord_with_fake_ui(true);
     let cache = tmp("draft");
     let ui = json!({
-        "candidate": { "font_size": 999, "per_page": 3, "layout": "vertical", "syllable_separator": " " },
+        "candidate": { "font_size": 999, "per_page": 3, "layout": "vertical", "syllable_separator": " ", "preedit_display": "candidate_top" },
         "font": { "family": "Noto Sans", "weight": "粗" },
         "comment": { "enabled": false },
         "no_such": 1,

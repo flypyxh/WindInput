@@ -25,7 +25,10 @@ fn request_carries_sample_with_labels_and_per_page() {
             _ => continue,
         }
     };
-    assert_eq!(req.preedit, PREVIEW_PREEDIT, "默认分隔符就是 '");
+    assert_eq!(
+        req.preedit, "",
+        "默认 app_inline：编码归宿主，候选窗不画编码栏"
+    );
     assert!(req.vertical);
     assert_eq!(req.scale, 1.5);
     assert_eq!(req.fit_w, None, "缺省不约束");
@@ -179,4 +182,62 @@ fn draft_map_replaces_current_value_whole() {
     // 动态注释寻址键不收（Config 里没有同名字段），也不让整份草稿失败。
     let ui: toml::Value = toml::from_str("[comment.template]\nmine = \"${code}\"\n").unwrap();
     assert!(c.candidate_preview_draft(&ui).is_ok());
+}
+
+#[test]
+fn preedit_only_for_candidate_display_modes() {
+    use wind_config::config::PreeditDisplay;
+
+    // 先钉死配置默认值，避免默认口径悄悄变化让本测试失去意义。
+    assert_eq!(
+        Config::default().ui.candidate.preedit(),
+        PreeditDisplay::AppInline,
+        "默认即 app_inline"
+    );
+
+    let fire = |display: PreeditDisplay| {
+        let mut cfg = Config::default();
+        cfg.ui.candidate.preedit_display = display.as_config().to_string();
+        let (c, rx) = Coordinator::new_headless_with_ui(cfg, None);
+        while rx.try_recv().is_ok() {}
+        let reply = c.request_candidate_preview(
+            wind_theme::Resolved::default(),
+            false,
+            1.0,
+            PreviewKind::Candidate,
+            None,
+            None,
+            None,
+            Default::default(),
+        );
+        let req = loop {
+            match rx.recv().unwrap() {
+                UiCommand::RenderCandidatePreview(r) => break r,
+                _ => continue,
+            }
+        };
+        let preedit = req.preedit.clone();
+        let _ = reply.try_send(Ok(CandidatePreviewImage {
+            width: 1,
+            height: 1,
+            png: vec![],
+        }));
+        preedit
+    };
+
+    assert_eq!(
+        fire(PreeditDisplay::AppInline),
+        "",
+        "内嵌应用光标处：候选窗不画编码栏"
+    );
+    assert_eq!(
+        fire(PreeditDisplay::CandidateTop),
+        PREVIEW_PREEDIT,
+        "候选窗顶部独立栏：仍画示例编码"
+    );
+    assert_eq!(
+        fire(PreeditDisplay::CandidateInline),
+        PREVIEW_PREEDIT,
+        "候选窗首单元内联：仍画示例编码"
+    );
 }

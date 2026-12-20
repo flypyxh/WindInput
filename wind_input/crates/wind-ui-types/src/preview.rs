@@ -7,7 +7,7 @@ use crate::{CandidateItem, ToolbarItem, ToolbarState};
 
 /// 预览渲染器版本：示例内容、排版或绘制（wind-scene / wind-ui 的候选窗管线）有改动、会让同一份
 /// 输入画出不同像素时递增。它进预览缓存键，旧图随之失效。
-pub const CANDIDATE_PREVIEW_RENDER_VERSION: u32 = 2;
+pub const CANDIDATE_PREVIEW_RENDER_VERSION: u32 = 3;
 
 /// 示例编码：拼音带音节分隔符 `'`，显示时按 `ui.candidate.syllable_separator` 换（见
 /// [`preview_preedit`]）。

@@ -172,7 +172,14 @@ impl Coordinator {
         let req = CandidatePreviewRequest {
             theme,
             kind,
-            preedit: wind_ui_types::preview_preedit(&cand.syllable_separator),
+            // app_inline（内嵌应用光标处）：编码归宿主应用输入框显示，候选窗不画编码栏。
+            // 预览按同一口径——传空 preedit，候选窗就只剩候选词（与实时窗口一致）。
+            // candidate_top / candidate_inline 仍传示例编码，画面不变。
+            preedit: if cand.preedit().in_app() {
+                String::new()
+            } else {
+                wind_ui_types::preview_preedit(&cand.syllable_separator)
+            },
             candidates,
             vertical,
             scale,
