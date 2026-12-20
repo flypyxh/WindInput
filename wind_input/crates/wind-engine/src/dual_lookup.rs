@@ -274,13 +274,19 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
             // & 行：第一个 & 前是前缀，其后到倒数第三段全是后缀段（N≥1）。
             let prefix_pattern = parts[0];
             let segment_patterns = &parts[1..parts.len() - 3];
+            // 每段段首是否为单字符可选标点块（如 `[。]`），与 segment_patterns 一一对应。
+            // 展开后段数不变，故用下标对应即可。用于「可输可不输」的可选标点兜底。
+            let lead_marks: Vec<Option<char>> = segment_patterns
+                .iter()
+                .map(|p| lead_optional_punct(p))
+                .collect();
             for (prefix, segments) in expand_amp_paths(prefix_pattern, segment_patterns) {
                 // 联想链：前缀 → 段1 → 段2 …，每一步的累积前缀是之前所有文本的拼接。
                 // 同时记相邻单段边（前一段 → 本段）：长链超过上屏历史上限、或从中间
                 // 段切入时，累积前缀拼不出来，靠它按刚上屏的一段兜底。
                 let mut cumulative = prefix.clone();
                 let mut prev = prefix.clone();
-                for seg in &segments {
+                for (i, seg) in segments.iter().enumerate() {
                     assoc.push((cumulative.clone(), seg.clone()));
                     if !seg.is_empty() {
                         assoc_single.push((prev.clone(), seg.clone()));
@@ -289,6 +295,19 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                         let bare = trim_leading_punct(&prev);
                         if !bare.is_empty() && bare != prev {
                             assoc_single.push((bare.to_string(), seg.clone()));
+                        }
+                        // 段首可选标点（如 `[。]`）可输可不输：常规展开里标点归本段
+                        // （`。正文`），用户若自己输了标点，history 里前段带标点、查不到
+                        // 上面的 key。这里额外注册「前段+标点 → 裸正文段」：不输标点
+                        // 联带标点段，输了标点联裸正文，两种都不重复标点。
+                        if let Some(Some(mark)) = lead_marks.get(i)
+                            && seg.starts_with(*mark)
+                        {
+                            let bare_seg: String = seg.chars().skip(1).collect();
+                            assoc_single.push((format!("{}{}", prev, mark), bare_seg.clone()));
+                            if !bare.is_empty() && bare != prev {
+                                assoc_single.push((format!("{}{}", bare, mark), bare_seg));
+                            }
                         }
                     }
                     cumulative.push_str(seg);
@@ -329,7 +348,7 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                             rules.push((
                                 (bare.to_string(), code.to_string()),
                                 DualRule {
-                                    suffix: rest.clone(),
+                                    suffix: rest,
                                     pos,
                                     replace,
                                     assoc: true,
@@ -423,23 +442,6 @@ fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(Str
         .collect();
     for seg_pattern in segment_patterns {
         let variants = expand_annotated(seg_pattern);
-        // 段首单字符可选标点块（如 `[。]`）：除了「标点归本段」的常规形态，
-        // 还要生成「标点挪到前段末尾、本段为裸正文」的形态。这样用户手输标点后
-        // history 命中带标点的前缀，联想出不重复标点的正文；不输则走常规形态、
-        // 联想带标点的段。两种输入都得到正确且不重复的联想内容。
-        let lead_mark: Option<char> = {
-            let chars: Vec<char> = seg_pattern.chars().collect();
-            if chars.first() == Some(&'[') {
-                let (inner, _) = read_group(&chars, 0);
-                let mut it = inner.chars();
-                match (it.next(), it.next()) {
-                    (Some(ch), None) if !ch.is_alphanumeric() => Some(ch),
-                    _ => None,
-                }
-            } else {
-                None
-            }
-        };
         let mut next = Vec::new();
         for (prefix, segments) in &paths {
             let prev = segments
@@ -453,28 +455,27 @@ fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(Str
                 let mut segs = segments.clone();
                 segs.push(unescape_segment(text));
                 next.push((prefix.clone(), segs));
-
-                // 可选标点形态：标点挪到前段尾，本段去标点。仅当本次展开选中了该标点块
-                // （text 以该标点开头）时生成，避免重复制造「两边都无标点」的组合。
-                if let Some(mark) = lead_mark
-                    && text.starts_with(mark)
-                {
-                    let bare: String = text.chars().skip(1).collect();
-                    let mut segs2 = segments.clone();
-                    let mut prefix2 = prefix.clone();
-                    if let Some(last) = segs2.last_mut() {
-                        last.push(mark);
-                    } else {
-                        prefix2.push(mark);
-                    }
-                    segs2.push(unescape_segment(&bare));
-                    next.push((prefix2, segs2));
-                }
             }
         }
         paths = next;
     }
     paths
+}
+
+/// 段首是否为单字符可选标点块（如 `[。]`），是则返回该标点字符。
+/// 仅认「pattern 以 `[` 开头、括号内恰好一个非字母数字字符」这一种，
+/// 与 `tail_punct_complementary` 的标点判定口径一致；`[词1|词2]` 等不算。
+fn lead_optional_punct(pattern: &str) -> Option<char> {
+    let chars: Vec<char> = pattern.chars().collect();
+    if chars.first() != Some(&'[') {
+        return None;
+    }
+    let (inner, _) = read_group(&chars, 0);
+    let mut it = inner.chars();
+    match (it.next(), it.next()) {
+        (Some(ch), None) if !ch.is_alphanumeric() => Some(ch),
+        _ => None,
+    }
 }
 
 /// 后段开头的单字符标点可选块与前段末尾互补。非标点块（如 `[四方|威风]`）不约束。
