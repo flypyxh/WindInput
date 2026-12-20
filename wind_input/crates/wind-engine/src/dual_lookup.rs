@@ -49,7 +49,8 @@ pub struct DualTable {
     /// 单段联想索引：`前一段` → `下一段`（来自 `&` 行的相邻段）。
     ///
     /// `assoc` 的累积前缀会随链增长而变长，超过上屏历史上限（16 条）后拼不出来就断链；
-    /// 从中间段切入时同理。这两种情况用刚上屏的一段（`history[0]`）走本索引兜底。
+    /// 从中间段切入时同理。这两种情况用最近若干条上屏拼接出的段走本索引兜底。
+    /// 拼接严格从 `history[0]` 起，不单独拿更早的一条去查（避免末段重复联想）。
     assoc_single: HashMap<String, Vec<String>>,
     history_depth: usize,
 }
@@ -122,18 +123,26 @@ impl DualTable {
                 return Some(segments.as_slice());
             }
         }
-        // 兜底：只认刚上屏的一段 history[0]，原样查、再查去掉段首连接标点后的正文。
-        // 绝不向前扫更早的历史：末段上屏后 history[0] 无下一段，若往前扫会命中链里
-        // 的前一段，把末句反复联出（「千里共婵娟」连出三次），因此这里严格 head-only。
-        let last = history.first()?;
-        if let Some(segments) = self.assoc_single.get(last) {
-            return Some(segments.as_slice());
-        }
-        let bare = trim_leading_punct(last);
-        if bare != last
-            && let Some(segments) = self.assoc_single.get(bare)
-        {
-            return Some(segments.as_slice());
+        // 兜底：`&` 链里每段都是独立起点，用户可能把某一段分多次上屏
+        // （「不应」+「有恨」→「不应有恨」）。这里从最近一次上屏 history[0] 起
+        // 往前拼 1..N 条，用拼接结果查单段索引（原文 / 去段首标点正文）。
+        // 拼接严格从 history[0] 起，绝不单独拿更早的一条去查：末段上屏后
+        // history[0] 无下一段，若向前扫会命中链中前段，把末句反复联出三次。
+        let max_single = self.history_depth.max(32).min(history.len());
+        for depth in 1..=max_single {
+            let mut prefix = String::new();
+            for part in history[..depth].iter().rev() {
+                prefix.push_str(part);
+            }
+            if let Some(segments) = self.assoc_single.get(&prefix) {
+                return Some(segments.as_slice());
+            }
+            let bare = trim_leading_punct(&prefix);
+            if bare != prefix.as_str()
+                && let Some(segments) = self.assoc_single.get(bare)
+            {
+                return Some(segments.as_slice());
+            }
         }
         None
     }
@@ -1019,5 +1028,26 @@ mod tests {
         // "B" 不是任何累积键 → 退回单段键 "B" → "C"。
         let hit = table.assoc_hit(&["B".to_string()]).expect("应命中");
         assert_eq!(hit, &["C".to_string()]);
+    }
+
+    #[test]
+    fn assoc_hit_mid_segment_split_across_commits() {
+        // 真机词条：中段「不应有恨」分两次上屏（「不应」+「有恨」）也要能联下一段。
+        // 旧兜底只查 history[0] 单条，拼不出整段 → 不联想；本用例锁住新的拼接兜底。
+        let text = "---\n...\n明月几时有&，照无眠&[。]不应有恨&，何事长向别时圆&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        let hit = table
+            .assoc_hit(&["有恨".to_string(), "不应".to_string()])
+            .expect("中段分两次上屏应命中");
+        assert_eq!(hit, &["，何事长向别时圆"]);
+        let hit = table
+            .assoc_hit(&["恨".to_string(), "有".to_string(), "不应".to_string()])
+            .expect("中段分三次上屏应命中");
+        assert_eq!(hit, &["，何事长向别时圆"]);
+        // 回归：末段上屏后仍不得回头重复联想。
+        let hist = vec!["，何事长向别时圆".to_string(), "不应".to_string()];
+        assert!(table.assoc_hit(&hist).is_none(), "末段后不得再联想");
     }
 }
