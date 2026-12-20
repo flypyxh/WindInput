@@ -7,31 +7,22 @@ use crate::{CandidateItem, ToolbarItem, ToolbarState};
 
 /// 预览渲染器版本：示例内容、排版或绘制（wind-scene / wind-ui 的候选窗管线）有改动、会让同一份
 /// 输入画出不同像素时递增。它进预览缓存键，旧图随之失效。
-pub const CANDIDATE_PREVIEW_RENDER_VERSION: u32 = 3;
+pub const CANDIDATE_PREVIEW_RENDER_VERSION: u32 = 4;
 
-/// 示例编码：拼音带音节分隔符 `'`，显示时按 `ui.candidate.syllable_separator` 换（见
+/// 示例编码：小鹤音形编码 `nih`，显示时按 `ui.candidate.syllable_separator` 换（见
 /// [`preview_preedit`]）。
-pub const PREVIEW_PREEDIT: &str = "ni'hao";
+pub const PREVIEW_PREEDIT: &str = "nih";
 
 /// 按音节分隔符显示的示例编码（`sep` 可为空串）。与实机编码栏同一换法：只换 `'`。
 pub fn preview_preedit(sep: &str) -> String {
     PREVIEW_PREEDIT.replace('\'', sep)
 }
 
-/// 示例候选（正文, 注释）：按每页候选数取前若干个，第三个带注释。改动要递增
+/// 示例候选（正文, 注释）：按每页候选数取前若干个。改动要递增
 /// [`CANDIDATE_PREVIEW_RENDER_VERSION`]（缓存键不含示例内容本身）。设置端预览（协调器）与
 /// 主题编辑器的 wasm 预览共用。
-pub const PREVIEW_CANDIDATES: [(&str, &str); 10] = [
-    ("你好", ""),
-    ("拟好", ""),
-    ("你", "wqiy"),
-    ("尼", ""),
-    ("泥", ""),
-    ("妮", ""),
-    ("倪", ""),
-    ("逆", ""),
-    ("腻", ""),
-    ("匿", ""),
+pub const PREVIEW_CANDIDATES: [(&str, &str); 1] = [
+    ("你好", "c"),
 ];
 
 /// 示例候选的前 `n` 个（钳到 1..=10），第 `i` 个的序号标签取 `label(i)`。

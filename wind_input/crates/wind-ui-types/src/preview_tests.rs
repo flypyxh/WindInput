@@ -83,11 +83,11 @@ fn fit_ratio_clamps_contain_ratio() {
 fn sample_clamps_count_and_labels_fall_back_to_digits() {
     assert_eq!(preview_candidates(0, |_| String::new()).len(), 1);
     let all = preview_candidates(99, |i| theme_index_label(&["a".into(), String::new()], i));
-    assert_eq!(all.len(), 10);
+    assert_eq!(all.len(), 1);
     let labels: Vec<_> = all.iter().map(|c| c.label.as_str()).collect();
-    assert_eq!(labels, ["a", "2", "3", "4", "5", "6", "7", "8", "9", "0"]);
-    assert_eq!(all[2].comment.as_str(), "wqiy");
-    assert_eq!(preview_preedit("'"), "ni'hao");
-    assert_eq!(preview_preedit(" "), "ni hao");
-    assert_eq!(preview_preedit(""), "nihao");
+    assert_eq!(labels, ["a"]);
+    assert_eq!(all[0].comment.as_str(), "c");
+    assert_eq!(preview_preedit("'"), "nih");
+    assert_eq!(preview_preedit(" "), "nih");
+    assert_eq!(preview_preedit(""), "nih");
 }
