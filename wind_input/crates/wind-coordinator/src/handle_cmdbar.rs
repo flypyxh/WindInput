@@ -387,8 +387,10 @@ impl ImeController for CoordIme {
         Ok(())
     }
     fn reload_config(&self) -> anyhow::Result<()> {
+        // reload_user_config：成功返回 false、读盘/解析失败返回 true（见 coordinator.rs）。
+        // 这里要在「失败」时报错——去掉原先的 `!`，否则成功反而弹「配置读取失败」。
         if let Some(c) = self.0.upgrade()
-            && !c.reload_user_config()
+            && c.reload_user_config()
         {
             anyhow::bail!("配置读取失败，沿用当前配置（详见日志）");
         }
