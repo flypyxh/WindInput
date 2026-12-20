@@ -300,12 +300,43 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                     rules.push((
                         (prefix.clone(), code.to_string()),
                         DualRule {
-                            suffix,
+                            suffix: suffix.clone(),
                             pos,
                             replace,
                             assoc: true,
                         },
                     ));
+                    // 从链中间切入时也要能用同一编码补全：为每一段建 `(段, 编码)` 键，
+                    // suffix 是「该段之后所有段」的拼接。配合词库 replace=0（追加），
+                    // 用户输入「人有悲欢离合」+ ohbm 即得「，月有阴晴圆缺…千里共婵娟。」。
+                    // 段首带连接标点的也注册去标点正文键（用户手打正文不带标点）。
+                    for (i, seg) in segments.iter().enumerate() {
+                        let rest: String = segments[i + 1..].concat();
+                        if rest.is_empty() {
+                            continue;
+                        }
+                        rules.push((
+                            (seg.clone(), code.to_string()),
+                            DualRule {
+                                suffix: rest.clone(),
+                                pos,
+                                replace,
+                                assoc: true,
+                            },
+                        ));
+                        let bare = trim_leading_punct(seg);
+                        if !bare.is_empty() && bare != seg {
+                            rules.push((
+                                (bare.to_string(), code.to_string()),
+                                DualRule {
+                                    suffix: rest.clone(),
+                                    pos,
+                                    replace,
+                                    assoc: true,
+                                },
+                            ));
+                        }
+                    }
                 }
             }
         } else {
@@ -392,6 +423,23 @@ fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(Str
         .collect();
     for seg_pattern in segment_patterns {
         let variants = expand_annotated(seg_pattern);
+        // 段首单字符可选标点块（如 `[。]`）：除了「标点归本段」的常规形态，
+        // 还要生成「标点挪到前段末尾、本段为裸正文」的形态。这样用户手输标点后
+        // history 命中带标点的前缀，联想出不重复标点的正文；不输则走常规形态、
+        // 联想带标点的段。两种输入都得到正确且不重复的联想内容。
+        let lead_mark: Option<char> = {
+            let chars: Vec<char> = seg_pattern.chars().collect();
+            if chars.first() == Some(&'[') {
+                let (inner, _) = read_group(&chars, 0);
+                let mut it = inner.chars();
+                match (it.next(), it.next()) {
+                    (Some(ch), None) if !ch.is_alphanumeric() => Some(ch),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        };
         let mut next = Vec::new();
         for (prefix, segments) in &paths {
             let prev = segments
@@ -405,6 +453,23 @@ fn expand_amp_paths(prefix_pattern: &str, segment_patterns: &[&str]) -> Vec<(Str
                 let mut segs = segments.clone();
                 segs.push(unescape_segment(text));
                 next.push((prefix.clone(), segs));
+
+                // 可选标点形态：标点挪到前段尾，本段去标点。仅当本次展开选中了该标点块
+                // （text 以该标点开头）时生成，避免重复制造「两边都无标点」的组合。
+                if let Some(mark) = lead_mark
+                    && text.starts_with(mark)
+                {
+                    let bare: String = text.chars().skip(1).collect();
+                    let mut segs2 = segments.clone();
+                    let mut prefix2 = prefix.clone();
+                    if let Some(last) = segs2.last_mut() {
+                        last.push(mark);
+                    } else {
+                        prefix2.push(mark);
+                    }
+                    segs2.push(unescape_segment(&bare));
+                    next.push((prefix2, segs2));
+                }
             }
         }
         paths = next;
@@ -1049,5 +1114,54 @@ mod tests {
         // 回归：末段上屏后仍不得回头重复联想。
         let hist = vec!["，何事长向别时圆".to_string(), "不应".to_string()];
         assert!(table.assoc_hit(&hist).is_none(), "末段后不得再联想");
+    }
+
+    #[test]
+    fn optional_punct_input_or_not_both_assoc() {
+        // 真机词条：段首 `[。]` 可选标点可输可不输。
+        // 不输标点 → 联想带标点的段；输了标点 → 联想不带标点的正文（不重复标点）。
+        let text = "---\n...\n明月几时有&？把酒问青天&[。]不知天上宫阙&，今夕是何年&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        // 前段结尾未输句号 → 联想带句号
+        let hit = table
+            .assoc_hit(&["？把酒问青天".to_string()])
+            .expect("未输句号应命中");
+        assert_eq!(hit, &["。不知天上宫阙"]);
+        // 前段结尾已输句号 → 联想不带标点的正文
+        let hit = table
+            .assoc_hit(&["？把酒问青天。".to_string()])
+            .expect("已输句号应命中");
+        assert_eq!(hit, &["不知天上宫阙"]);
+        // 手打正文（无段首标点）两种形态同样生效
+        let hit = table
+            .assoc_hit(&["把酒问青天".to_string()])
+            .expect("无标点正文应命中");
+        assert_eq!(hit, &["。不知天上宫阙"]);
+        let hit = table
+            .assoc_hit(&["把酒问青天。".to_string()])
+            .expect("带句号正文应命中");
+        assert_eq!(hit, &["不知天上宫阙"]);
+    }
+
+    #[test]
+    fn mid_chain_code_completion() {
+        // 真机词条：从链中间切入后，仍能用同一编码补全后续全部内容。
+        let text = "---\n...\n明月几时有&？把酒问青天&？人有悲欢离合&，月有阴晴圆缺&，此事古难全&[。]但愿人长久&，千里共婵娟。&ohbm&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
+        // 链首补全全部（原有行为）
+        let rule = table.hit(&["明月几时有".to_string()], "ohbm").expect("链首应补全");
+        assert_eq!(rule.suffix, "？把酒问青天？人有悲欢离合，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        // 中段补全：从「人有悲欢离合」起
+        let rule = table.hit(&["人有悲欢离合".to_string()], "ohbm").expect("中段正文应补全");
+        assert_eq!(rule.suffix, "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        // 带段首标点的原文段也能补全
+        let rule = table.hit(&["？人有悲欢离合".to_string()], "ohbm").expect("中段原文段应补全");
+        assert_eq!(rule.suffix, "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        // 末段不补全（无后续）
+        assert!(table.hit(&["，千里共婵娟。".to_string()], "ohbm").is_none());
     }
 }
