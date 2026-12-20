@@ -48,7 +48,6 @@ $CC("[按键项]", setting.open("keys"))	oaj
 $CC("[外观项]", setting.open("ui"))	owg
 $CC("[用户词库管理]", setting.open("dict", "--schema=flypy --type=user-dict"))	ock
 $CC("[快符调整管理]", setting.open("dict", "--schema=kf --type=user-dict"))	ock
-$CC("[命令短语]", setting.open("dict"))	ovt
 $CC("[高级项]", setting.open("advanced"))	ogj
 $CC("[关于项]", setting.open("about"))	ogy
 $SS("反查", "{dict.rev(clip(), 1, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), 2, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), min_len=4, format="${char}：${code_all:_}")}")	ofi
@@ -56,8 +55,8 @@ $CC("[智能标点]", config.set("input.symbol.smart_mode", "true"))	ovn
 $CC("[关闭]", config.set("input.symbol.smart_mode", "false"))	ovn
 $CC("[四码后顶]", config.set("schema.codetable.auto_commit_at_full", "false"))	odp
 $CC("[自动上屏]", config.set("schema.codetable.auto_commit_at_full", "true"))	odp
-$CC("[万能键查字]", config.set("schema.codetable.wildcard_single_only", "true"), config.set("ui.candidate.grid_categories", ""))	oiz
-$CC("[+词]", config.set("schema.codetable.wildcard_single_only", "false"), config.set("ui.candidate.grid_categories", "all, single, phrase"))	oiz
+$CC("[万能键查字]", config.set("schema.codetable.wildcard_single_only", "true"), config.set("ui.candidate.grid_categories", ""))	oic
+$CC("[+词]", config.set("schema.codetable.wildcard_single_only", "false"), config.set("ui.candidate.grid_categories", "all, single, phrase"))	oic
 $CC("[四码空码清]", config.set("schema.codetable.clear_on_empty_max", "true"))	oqm
 $CC("[不清]", config.set("schema.codetable.clear_on_empty_max", "false"))	oqm
 $CC("[浮标]", config.set("ui.status.enabled", "true"))	ofb
@@ -82,55 +81,55 @@ $CC("[关闭]", config.set("input.dual_lookup.enable", "false"))	oak
 $CC("[启用联想]", config.set("input.dual_lookup.assoc_pos", "1"))	olx
 $CC("[关闭]", config.set("input.dual_lookup.assoc_pos", "0"))	olx
 $CC("完美：切分+暗库", config.set("input.dual_lookup.enable", "true", toast="off"), wind.cli("schema set flypy engine.codetable.split_input true", ok="「切分+暗库已启用」"))	owm
-$CC("[画图]", proc.run("mspaint.exe"))	oht	windows
-$CC("[控制面板]", proc.run("control.exe"))	okv	windows
-$CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))	okv	windows
-$CC("[Word]", proc.run("winword.exe"))	owd	windows
-$CC("[Excel]", proc.run("excel.exe"))	oec	windows
-$CC("[剪贴板]", key.tap("Win+V"))	ojt	windows
-$CC("[静音开关]", key.tap("vk:0xad"))	ojy	windows
-$CC("[记事本]", proc.run("notepad.exe"))	oju	windows
-$CC("[文本编辑]", proc.run("open", "-a", "TextEdit"))	oju	darwin
-$CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "mousepad", "xed", "pluma", "deepin-editor", "featherpad", "leafpad"))	oju	linux
-$CC("[计算器]", proc.run("calc.exe"))	ojs	windows
-$CC("[计算器]", proc.run("open", "-a", "Calculator"))	ojs	darwin
-$CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))	ojs	linux
-$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oui	windows
-$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oiu	windows
-$CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))	oui	darwin
-$CC("[删行]", key.seq("Ctrl+A", "Ctrl+K"))	oiu	darwin
-$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oui	linux
-$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oiu	linux
-$CC("[码表目录]", open("${APP_DIR}\\data\\schemas\\flypy"))	omb	windows
-$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))	omb	darwin
-$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))	omb	linux
-$CC("「皮肤目录」", open("${APP_DIR}\\data\\themes"))	opf	windows
-$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))	opf	darwin
-$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))	opf	linux
-$CC("「直通词库」", open("${APP_DIR}\\data\\schemas\\flypy\\31_vt.dict.yaml"))	ovt	windows
-$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))	ovt	darwin
-$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))	ovt	linux
-$CC("「用户词库」", open("${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml"))	oyh	windows
-$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))	oyh	darwin
-$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))	oyh	linux
-$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	windows
-$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	darwin
-$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	linux
-$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\ejc.wdict.yaml", ok="二简词提示开启"))	odr	windows
-$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))	odr	darwin
-$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))	odr	linux
-$CC("「快符修改」", open("${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml"))	okf	windows
-$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))	okf	darwin
-$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))	okf	linux
-$CC("「外用户」", open("D:\\IME\\userfiles\\user.wdict.yaml"))	oyh	windows
-$CC("「外快符修改」", open("D:\\IME\\userfiles\\kf.wdict.yaml"))	okf	windows
-$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "D:\\IME\\userfiles\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "D:\\IME\\userfiles\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	windows
-$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))	oyh	darwin
-$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))	okf	darwin
-$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	darwin
-$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))	oyh	linux
-$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))	okf	linux
-$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr	linux
+$CC("[画图]", proc.run("mspaint.exe"))	oht		windows
+$CC("[控制面板]", proc.run("control.exe"))	okv		windows
+$CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))	okv		windows
+$CC("[Word]", proc.run("winword.exe"))	owd		windows
+$CC("[Excel]", proc.run("excel.exe"))	oec		windows
+$CC("[剪贴板]", key.tap("Win+V"))	ojt		windows
+$CC("[静音开关]", key.tap("vk:0xad"))	ojy		windows
+$CC("[记事本]", proc.run("notepad.exe"))	oju		windows
+$CC("[文本编辑]", proc.run("open", "-a", "TextEdit"))	oju		darwin
+$CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "mousepad", "xed", "pluma", "deepin-editor", "featherpad", "leafpad"))	oju		linux
+$CC("[计算器]", proc.run("calc.exe"))	ojs		windows
+$CC("[计算器]", proc.run("open", "-a", "Calculator"))	ojs		darwin
+$CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))	ojs		linux
+$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oui		windows
+$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oiu		windows
+$CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))	oui		darwin
+$CC("[删行]", key.seq("Ctrl+A", "Ctrl+K"))	oiu		darwin
+$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oui		linux
+$CC("[删行]", key.seq("End", "Shift+Home", "Backspace"))	oiu		linux
+$CC("[码表目录]", open("${APP_DIR}\\data\\schemas\\flypy"))	omb		windows
+$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))	omb		darwin
+$CC("[码表目录]", open("${APP_DIR}/data/schemas/flypy"))	omb		linux
+$CC("「皮肤目录」", open("${APP_DIR}\\data\\themes"))	opf		windows
+$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))	opf		darwin
+$CC("「皮肤目录」", open("${APP_DIR}/data/themes"))	opf		linux
+$CC("「直通词库」", open("${APP_DIR}\\data\\schemas\\flypy\\31_vt.dict.yaml"))	ovt		windows
+$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))	ovt		darwin
+$CC("「直通词库」", open("${APP_DIR}/data/schemas/flypy/31_vt.dict.yaml"))	ovt		linux
+$CC("「用户词库」", open("${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml"))	oyh		windows
+$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))	oyh		darwin
+$CC("「用户词库」", open("${APP_DIR}/data/schemas/flypy/user.wdict.yaml"))	oyh		linux
+$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		windows
+$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		darwin
+$CC("[导入用户]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "${APP_DIR}/data/schemas/flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		linux
+$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "D:\\IME\\userfiles\\user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "D:\\IME\\userfiles\\kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		windows
+$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		darwin
+$CC("[导入外用户]", wind.cli("dict", "import", "flypy", "$HOME/.flypy/user.wdict.yaml", "--replace"), wind.cli("dict", "import", "kf", "$HOME/.flypy/kf.wdict.yaml", "--replace", toast="off"), {on_error: "stop"})	odr		linux
+$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}\\data\\schemas\\flypy\\ejc.wdict.yaml", ok="二简词提示开启"))	odr		windows
+$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))	odr		darwin
+$CC("[二简词提示]", wind.cli("dict", "import", "flypy", "${APP_DIR}/data/schemas/flypy/ejc.wdict.yaml", ok="二简词提示开启"))	odr		linux
+$CC("「快符修改」", open("${APP_DIR}\\data\\schemas\\flypy\\kf.wdict.yaml"))	okf		windows
+$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))	okf		darwin
+$CC("「快符修改」", open("${APP_DIR}/data/schemas/flypy/kf.wdict.yaml"))	okf		linux
+$CC("「外用户」", open("D:\\IME\\userfiles\\user.wdict.yaml"))	oyh		windows
+$CC("「外快符修改」", open("D:\\IME\\userfiles\\kf.wdict.yaml"))	okf		windows
+$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))	oyh		darwin
+$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))	okf		darwin
+$CC("「外用户」", open("$HOME/.flypy/user.wdict.yaml"))	oyh		linux
+$CC("「外快符修改」", open("$HOME/.flypy/kf.wdict.yaml"))	okf		linux
 $SS("[标点]", $CC("“”", ime.pair("“", "”")), $CC("‘’", ime.pair("‘", "’")), $CC("《》", ime.pair("《", "》")), $CC("〈〉", ime.pair("〈", "〉")), $CC("（）", ime.pair("（", "）")), $CC("〔〕", ime.pair("〔", "〕")), $CC("「」", ime.pair("「", "」")), $CC("『』", ime.pair("『", "』")), $CC("【】", ime.pair("【", "】")), $CC("〖〗", ime.pair("〖", "〗")), $CC("［］", ime.pair("［", "］")), $CC("｛｝", ime.pair("｛", "｝")), "．", "。", "，", "、", "；", "：", "？", "！", "…", "—", "·", "ˉ", "ˇ", "¨", "々", "～", "‖", "∶", "＂", "＇", "｀", "｜")	ofbd	1230
 $AA("[字母]", "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ")	ofzm	1210
 $CC("[音形]", ime.schema("flypy"), ui.toast("音形已启用"))	ofa	1201
