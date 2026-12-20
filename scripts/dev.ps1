@@ -134,17 +134,17 @@ if (-not $SiblingRoot) { $SiblingRoot = [System.IO.Path]::GetFullPath("$ProductR
 $SettingDir    = Join-Path $SiblingRoot "wind-setting"   # 设置程序 (独立仓库)
 $PortableDir   = Join-Path $SiblingRoot "wind-portable"  # 绿色版启动器 (独立仓库)
 # 版本真源: 小鹤方案文件 data\schemas\flypy.schema.toml 的 version 字段。
-# 形如 v1.26.12f.136 —— 去掉前缀 v 即输入法版本号 1.26.12f.136:
-#   小鹤版本 1.26.12f + 清风版本 136, 字母 f 是版本一部分, 必须保留。
-#   数值型版本资源由 Get-VersionNumericPart 逐段剥字母, 展示串保持原样。
+# 形如 v1.26.12f.136 —— 原样作为输入法版本号（带前缀 v）, 不剥离任何字符。
+#   小鹤版本 1.26.12f + 清风版本 136, 字母 f 与前缀 v 都是版本一部分。
+#   数值型版本资源由 Get-VersionNumericPart 逐段剥非数字, 展示串保持原样。
 function Read-ProductVersion {
     $schema = Join-Path $ProductRoot "data\schemas\flypy.schema.toml"
     if (-not (Test-Path $schema)) { throw "缺少方案文件: $schema" }
     $match = Select-String -Path $schema -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
     if (-not $match) { throw "方案文件缺少 version 字段: $schema" }
     $raw = $match.Matches[0].Groups[1].Value.Trim()
-    $v = $raw -replace '^v', ''
-    if ($v -notmatch '^\d+(?:\.[0-9A-Za-z]+){1,3}$') { throw "无法识别的方案版本号: $raw" }
+    $v = $raw
+    if ($v -notmatch '^v?\d+(?:\.[0-9A-Za-z]+){1,3}$') { throw "无法识别的方案版本号: $raw" }
     return $v
 }
 $Version       = Read-ProductVersion

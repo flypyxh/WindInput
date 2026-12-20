@@ -172,7 +172,7 @@ jobs:
       - name: 交叉编译 TSF DLL (x64 + x86)
         run: |
           RAW="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' data/schemas/flypy.schema.toml | head -n 1)"
-          V="$(printf '%s' "$RAW" | sed 's/^v//')"
+          V="$RAW"   # 原样使用数据源版本号（v1.26.12f.136），不剥前缀 v
           if [ -z "$V" ]; then echo "缺少方案版本号: data/schemas/flypy.schema.toml" >&2; exit 1; fi
           make -C wind_tsf VERSION="$V"
           make -C wind_tsf x86 VERSION="$V"
