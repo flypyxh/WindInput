@@ -200,7 +200,8 @@ fn preedit_only_for_candidate_display_modes() {
         cfg.ui.candidate.preedit_display = display.as_config().to_string();
         let (c, rx) = Coordinator::new_headless_with_ui(cfg, None);
         while rx.try_recv().is_ok() {}
-        let reply = c.request_candidate_preview(
+        // 保留 Receiver 到本闭包结束，渲染端回执 try_send 才不会因接收端已 drop 而失败。
+        let _reply = c.request_candidate_preview(
             wind_theme::Resolved::default(),
             false,
             1.0,
@@ -217,7 +218,8 @@ fn preedit_only_for_candidate_display_modes() {
             }
         };
         let preedit = req.preedit.clone();
-        let _ = reply.try_send(Ok(CandidatePreviewImage {
+        // req.reply 才是渲染回执的 SyncSender；reply 是本函数拿到的 Receiver。
+        let _ = req.reply.try_send(Ok(CandidatePreviewImage {
             width: 1,
             height: 1,
             png: vec![],
