@@ -1974,7 +1974,7 @@ impl Coordinator {
             M::separator(),
             M::leaf(
                 format!(
-                    "关于 v{}{}",
+                    "关于 {}{}",
                     env!("WIND_APP_VERSION"),
                     if wind_config::variant::is_dev() {
                         " (Dev)"
