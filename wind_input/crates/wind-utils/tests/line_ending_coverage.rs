@@ -135,6 +135,33 @@ const ALLOWED: &[(&str, &str)] = &[
          归一化要复制 9.7MB 的 base.dict.yaml 并打乱 offset 语义，得换修法：\
          在失败路径上探测 CR 报错，或往读文件那层挪。见 .omc A3-9。",
     ),
+    // ---- 构建期读仓库内版本文件：不是用户可编辑的文本 ----
+    // 这 6 个 build.rs 只从本仓读 flypy.schema.toml / docs/VERSION，行尾由本仓固定为 LF；
+    // 版本解析失败会当场让构建失败（取不到就回退 0.0.0），不存在运行时静默失效。
+    (
+        "apps/extension_host/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
+    (
+        "apps/service/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
+    (
+        "apps/sync/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
+    (
+        "crates/wind-coordinator/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
+    (
+        "crates/wind-rpc/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
+    (
+        "crates/wind-sync/build.rs",
+        "构建期读本仓版本文件，非用户文件；解析异常只在构建时暴露",
+    ),
 ];
 
 /// 自己不归一化、由调用方保证的函数。

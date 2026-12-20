@@ -884,12 +884,8 @@ fn device_roster_lists_both_devices_with_self_marker() {
     assert_eq!(me["readable"], true);
     assert_eq!(me["caps"], json!(["files"]));
     assert!(["windows", "macos", "linux", "android"].contains(&me["platform"].as_str().unwrap()));
-    // 产品版本（docs/VERSION），不是同步组件 crate 的版本
-    let product = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/VERSION"),
-    )
-    .unwrap();
-    assert_eq!(me["app_version"], product.trim());
+    // 产品版本真源 = 方案文件 version（原样带 v），build.rs 注入，同运行时上报值
+    assert_eq!(me["app_version"], env!("WIND_APP_VERSION"));
     assert!(me["last_seen"].as_u64().unwrap() > 1_700_000_000);
     assert!(me["id"].as_str().unwrap().len() > 3);
 
