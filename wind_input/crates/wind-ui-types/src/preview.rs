@@ -21,9 +21,7 @@ pub fn preview_preedit(sep: &str) -> String {
 /// 示例候选（正文, 注释）：按每页候选数取前若干个。改动要递增
 /// [`CANDIDATE_PREVIEW_RENDER_VERSION`]（缓存键不含示例内容本身）。设置端预览（协调器）与
 /// 主题编辑器的 wasm 预览共用。
-pub const PREVIEW_CANDIDATES: [(&str, &str); 1] = [
-    ("你好", "c"),
-];
+pub const PREVIEW_CANDIDATES: [(&str, &str); 1] = [("你好", "c")];
 
 /// 示例候选的前 `n` 个（钳到 1..=10），第 `i` 个的序号标签取 `label(i)`。
 pub fn preview_candidates(n: usize, label: impl Fn(usize) -> String) -> Vec<CandidateItem> {
