@@ -1153,14 +1153,29 @@ mod tests {
         let table =
             DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5);
         // 链首补全全部（原有行为）
-        let rule = table.hit(&["明月几时有".to_string()], "ohbm").expect("链首应补全");
-        assert_eq!(rule.suffix, "？把酒问青天？人有悲欢离合，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        let rule = table
+            .hit(&["明月几时有".to_string()], "ohbm")
+            .expect("链首应补全");
+        assert_eq!(
+            rule.suffix,
+            "？把酒问青天？人有悲欢离合，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。"
+        );
         // 中段补全：从「人有悲欢离合」起
-        let rule = table.hit(&["人有悲欢离合".to_string()], "ohbm").expect("中段正文应补全");
-        assert_eq!(rule.suffix, "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        let rule = table
+            .hit(&["人有悲欢离合".to_string()], "ohbm")
+            .expect("中段正文应补全");
+        assert_eq!(
+            rule.suffix,
+            "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。"
+        );
         // 带段首标点的原文段也能补全
-        let rule = table.hit(&["？人有悲欢离合".to_string()], "ohbm").expect("中段原文段应补全");
-        assert_eq!(rule.suffix, "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。");
+        let rule = table
+            .hit(&["？人有悲欢离合".to_string()], "ohbm")
+            .expect("中段原文段应补全");
+        assert_eq!(
+            rule.suffix,
+            "，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。"
+        );
         // 末段不补全（无后续）
         assert!(table.hit(&["，千里共婵娟。".to_string()], "ohbm").is_none());
     }
