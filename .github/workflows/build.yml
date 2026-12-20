@@ -126,8 +126,6 @@ jobs:
   #   dist/flypyQF-Setup-<版本>-arm64.exe(+.sha256) + latest-arm64.json(片段, 待并入 x64 清单)
   build-arm64:
     name: Windows ARM64 安装包
-    # 串行排在 x64 之后：让 x64 安装包先出、先可下载；ARM64 最后构建。
-    needs: build
     runs-on: windows-2022
     timeout-minutes: 120
 
