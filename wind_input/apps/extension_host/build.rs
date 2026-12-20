@@ -8,7 +8,11 @@ use std::path::{Path, PathBuf};
 fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
     let from_schema = std::fs::read_to_string(schema).ok().and_then(|s| {
         s.lines().find_map(|l| {
-            let rest = l.trim().strip_prefix("version")?.trim_start().strip_prefix('=')?;
+            let rest = l
+                .trim()
+                .strip_prefix("version")?
+                .trim_start()
+                .strip_prefix('=')?;
             let v = rest.trim().trim_matches('"').trim();
             (!v.is_empty()).then(|| v.to_string())
         })
@@ -20,7 +24,6 @@ fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
             .filter(|s| !s.is_empty())
     })
 }
-
 
 fn main() {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -39,8 +42,8 @@ fn main() {
         return;
     }
 
-    let ver_str = read_product_version(&schema_file, &version_file)
-        .unwrap_or_else(|| "0.0.0".to_string());
+    let ver_str =
+        read_product_version(&schema_file, &version_file).unwrap_or_else(|| "0.0.0".to_string());
     let core = ver_str.split('-').next().unwrap_or("0.0.0");
     // 逐段剥非数字（v1→1、12f→12、136→136），展示串保持原样。
     let mut it = core.split('.').map(|s| {

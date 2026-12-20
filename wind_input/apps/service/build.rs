@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
     let from_schema = std::fs::read_to_string(schema).ok().and_then(|s| {
         s.lines().find_map(|l| {
-            let rest = l.trim().strip_prefix("version")?.trim_start().strip_prefix('=')?;
+            let rest = l
+                .trim()
+                .strip_prefix("version")?
+                .trim_start()
+                .strip_prefix('=')?;
             let v = rest.trim().trim_matches('"').trim();
             (!v.is_empty()).then(|| v.to_string())
         })
@@ -21,7 +25,6 @@ fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
             .filter(|s| !s.is_empty())
     })
 }
-
 
 fn main() {
     // 注入构建时间戳 + git 提交（供服务启动日志确认运行的二进制版本）。
@@ -40,8 +43,8 @@ fn main() {
 
     // 产品版本：取方案文件 version（原样带 v）注入 WIND_APP_VERSION，供 main.rs 启动日志等
     // 运行时使用。env! 对全平台求值，故在 windows-only 早返回之前发出。
-    let ver_str = read_product_version(&schema_file, &version_file)
-        .unwrap_or_else(|| "0.0.0".to_string());
+    let ver_str =
+        read_product_version(&schema_file, &version_file).unwrap_or_else(|| "0.0.0".to_string());
     println!("cargo:rustc-env=WIND_APP_VERSION={ver_str}");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

@@ -169,18 +169,36 @@ impl CandidateWindow {
             let r = self.resolve_font(f);
             (r.family, r.weight)
         });
-        let draft_opts = a.map(|a| scene::CandidateSceneOptions {
-            flip_when_above: self.scene_opts.flip_when_above,
-            swap_preedit_when_above: self.scene_opts.swap_preedit_when_above,
-            pager_in_preedit: a.pager_in_preedit,
-            pager_display: a.pager_display.clone(),
-            page_number_display: a.page_number_display.clone(),
-            min_window_width_horizontal: a.min_size[0],
-            min_window_width_vertical: a.min_size[1],
-            min_window_height_horizontal: a.min_size[2],
-            min_window_height_vertical: a.min_size[3],
-            min_rows: a.min_size[4],
-        });
+        // 预览是单候选定格：翻页栏不进图（主题/草稿即便配成 always 也只在预览里隐藏，
+        // 不改实机、不写回配置）。其余低频项照草稿/窗口当前值取，保持“预览=实机”的口径。
+        let mut preview_opts = match a {
+            Some(a) => scene::CandidateSceneOptions {
+                flip_when_above: self.scene_opts.flip_when_above,
+                swap_preedit_when_above: self.scene_opts.swap_preedit_when_above,
+                pager_in_preedit: a.pager_in_preedit,
+                pager_display: a.pager_display.clone(),
+                page_number_display: a.page_number_display.clone(),
+                min_window_width_horizontal: a.min_size[0],
+                min_window_width_vertical: a.min_size[1],
+                min_window_height_horizontal: a.min_size[2],
+                min_window_height_vertical: a.min_size[3],
+                min_rows: a.min_size[4],
+            },
+            None => scene::CandidateSceneOptions {
+                flip_when_above: self.scene_opts.flip_when_above,
+                swap_preedit_when_above: self.scene_opts.swap_preedit_when_above,
+                pager_in_preedit: self.scene_opts.pager_in_preedit,
+                pager_display: self.scene_opts.pager_display.clone(),
+                page_number_display: self.scene_opts.page_number_display.clone(),
+                min_window_width_horizontal: self.scene_opts.min_window_width_horizontal,
+                min_window_width_vertical: self.scene_opts.min_window_width_vertical,
+                min_window_height_horizontal: self.scene_opts.min_window_height_horizontal,
+                min_window_height_vertical: self.scene_opts.min_window_height_vertical,
+                min_rows: self.scene_opts.min_rows,
+            },
+        };
+        preview_opts.pager_display = ("hide".into(), "hide".into());
+        preview_opts.page_number_display = ("hide".into(), "hide".into());
         let mut inp = CandidateSceneInput {
             candidates: &req.candidates,
             preedit: &req.preedit,
@@ -189,7 +207,7 @@ impl CandidateWindow {
             selected: 0,
             hover: -1,
             page: 1,
-            total_pages: 3,
+            total_pages: 1,
             grid: None,
             vertical: req.vertical,
             rotated: false,
@@ -201,7 +219,7 @@ impl CandidateWindow {
             scale: req.scale,
             screen_extent_px: None,
             text_renderer: &self.text_renderer,
-            opts: draft_opts.as_ref().unwrap_or(&self.scene_opts),
+            opts: &preview_opts,
         };
         let clock = AnimClock {
             t: std::time::Duration::ZERO,

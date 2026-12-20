@@ -4,7 +4,11 @@ use std::path::{Path, PathBuf};
 fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
     let from_schema = std::fs::read_to_string(schema).ok().and_then(|s| {
         s.lines().find_map(|l| {
-            let rest = l.trim().strip_prefix("version")?.trim_start().strip_prefix('=')?;
+            let rest = l
+                .trim()
+                .strip_prefix("version")?
+                .trim_start()
+                .strip_prefix('=')?;
             let v = rest.trim().trim_matches('"').trim();
             (!v.is_empty()).then(|| v.to_string())
         })
@@ -16,7 +20,6 @@ fn read_product_version(schema: &Path, fallback: &Path) -> Option<String> {
             .filter(|s| !s.is_empty())
     })
 }
-
 
 fn main() {
     // 产品版本唯一真源 = WindInput/docs/VERSION（与 wind_input.exe 资源、安装包一致）,
