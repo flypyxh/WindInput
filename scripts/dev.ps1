@@ -92,7 +92,7 @@ $ErrorActionPreference = "Stop"
 # ---------- 路径 ----------
 # 目录层级: <产品仓>\scripts\dev.ps1
 #   ScriptDir   = <产品仓>\scripts
-#   ProductRoot = <产品仓>            (含 docs\VERSION、data\、.cache\ 等)
+#   ProductRoot = <产品仓>            (含 data\schemas\flypy.schema.toml、data\、.cache\ 等)
 #   ProjectRoot = <产品仓>\wind_input (Cargo workspace 根)
 $ScriptDir     = $PSScriptRoot
 $ProductRoot   = Split-Path $ScriptDir -Parent
@@ -133,7 +133,19 @@ $SiblingRoot   = Resolve-SiblingRoot $ProductRoot
 if (-not $SiblingRoot) { $SiblingRoot = [System.IO.Path]::GetFullPath("$ProductRoot\..") }
 $SettingDir    = Join-Path $SiblingRoot "wind-setting"   # 设置程序 (独立仓库)
 $PortableDir   = Join-Path $SiblingRoot "wind-portable"  # 绿色版启动器 (独立仓库)
-$Version       = (Get-Content "$ProductRoot\docs\VERSION" -Raw).Trim()
+# 版本真源: 小鹤方案文件 data\schemas\flypy.schema.toml 的 version 字段。
+# 形如 v1.26.12f.136 —— 去掉前缀 v, 把 fork 标记 f 归一为点, 末段 136 是清风版本号, 必须保留。
+function Read-ProductVersion {
+    $schema = Join-Path $ProductRoot "data\schemas\flypy.schema.toml"
+    if (-not (Test-Path $schema)) { throw "缺少方案文件: $schema" }
+    $match = Select-String -Path $schema -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if (-not $match) { throw "方案文件缺少 version 字段: $schema" }
+    $raw = $match.Matches[0].Groups[1].Value.Trim()
+    $v = ($raw -replace '^v', '') -replace '(\d)[A-Za-z]\.?(\d)', '$1.$2'
+    if ($v -notmatch '^\d+(?:\.\d+){1,3}$') { throw "无法规范化的方案版本号: $raw" }
+    return $v
+}
+$Version       = Read-ProductVersion
 $BuildDir      = "$ProductRoot\build"
 $BuildDevDir = "$ProductRoot\build_dev"
 # ---------- 目标架构 ----------
@@ -413,7 +425,7 @@ function Build-Setting ([string]$profile = "release", [string]$outdir = $null) {
     if ($profile -eq "dev") { $suffix = "_dev"; $targetDir = "debug" }
     New-Item -ItemType Directory -Path $outdir -Force | Out-Null
     Say "`n[setting] 构建 wind_setting ($profile)..."
-    $env:WIND_APP_VERSION = $Version   # 版本注入: docs/VERSION → wind-setting (与主仓统一)
+    $env:WIND_APP_VERSION = $Version   # 版本注入: 方案版本 → wind-setting (与主仓统一)
     Push-Location $SettingDir
     try {
         if ($profile -eq "dev") { cargo build @CargoTargetArgs } else { cargo build @CargoTargetArgs --release }
@@ -435,7 +447,7 @@ function Build-Portable ([string]$profile = "release", [string]$outdir = $null) 
     if (-not (Test-Path $PortableDir)) { Warn "../wind-portable 仓库不存在, 跳过便携启动器。"; return $true }
     New-Item -ItemType Directory -Path $outdir -Force | Out-Null
     Say "`n[portable] 构建 wind_portable ($profile → 单一二进制)..."
-    $env:WIND_APP_VERSION = $Version   # 版本注入: docs/VERSION → wind-portable (与主仓统一)
+    $env:WIND_APP_VERSION = $Version   # 版本注入: 方案版本 → wind-portable (与主仓统一)
     Push-Location $PortableDir
     try {
         cargo build @CargoTargetArgs --release
@@ -977,7 +989,7 @@ function Verify-DistData ([string]$outdir = $BuildDir) {
 # 全部模块 + 数据落到【产品根】build/(release) 或 build_dev/(dev)。
 # 先清空输出目录, 确保内容 == 部署到目标目录的内容, 无任何中间产物。
 # ---------- 版本变化侦测: 版本号变更时强制重建关键产物 (确定性保险) ----------
-# 产品版本唯一真源是 docs/VERSION。cargo 的 rerun-if-env-changed 与 CMake -D 已能在
+# 产品版本唯一真源是 data\schemas\flypy.schema.toml 的 version 字段。cargo 的 rerun-if-env-changed 与 CMake -D 已能在
 # 版本变化时自动重建; 此处再加一道保险: 记录上次构建版本, 一旦变化即清理最终产物
 # (Rust 最终二进制包 + TSF 的 CMake 缓存目录), 强制重新写入版本资源。仅版本真变时付代价。
 function Sync-VersionStamp {
