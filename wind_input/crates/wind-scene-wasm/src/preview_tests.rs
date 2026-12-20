@@ -54,12 +54,12 @@ fn default_theme_renders_sample_candidates() {
     assert_eq!(f.rgba.len(), (f.width * f.height * 4) as usize);
     assert!(f.width > f.height, "横排是宽条：{}x{}", f.width, f.height);
     assert!(opaque_px(&f) > 0, "窗口底色应画出");
-    for want in ["你好", "拟好", "wqiy", "ni'hao"] {
+    for want in ["你好", "c", "nih"] {
         font_of(&c, want);
     }
     assert!(
-        !c.draws.borrow().iter().any(|(t, _, _)| t == "匿"),
-        "默认 7 条，不画第 10 条"
+        !c.draws.borrow().iter().any(|(t, _, _)| t == "拟好"),
+        "示例只留一条候选"
     );
     assert_eq!(f.next_ms, None, "无皮肤无动画");
 }
@@ -111,7 +111,7 @@ fn frame_carries_hit_rects_for_items_and_pager() {
         })
         .unwrap();
     let tags: Vec<i32> = f.hits.iter().map(|h| h.tag).collect();
-    for i in 0..7 {
+    for i in 0..1 {
         assert!(tags.contains(&i), "缺候选 {i}：{tags:?}");
     }
     assert!(tags.contains(&wind_ui_types::HOVER_PAGE_NEXT), "{tags:?}");
@@ -145,7 +145,7 @@ fn frame_carries_node_rects_in_device_pixels() {
     ] {
         assert!(keys.contains(&want), "缺 {want}：{keys:?}");
     }
-    assert_eq!(keys.iter().filter(|k| **k == "item").count(), 7);
+    assert_eq!(keys.iter().filter(|k| **k == "item").count(), 1);
     let item = |f: &Frame| f.nodes.iter().find(|n| n.key == "item").unwrap().clone();
     let (a, b) = (item(&one), item(&two));
     assert!(
@@ -1026,6 +1026,12 @@ fn vertical_and_above_receipts_match_engine_geometry() {
     let o = RenderOpts {
         vertical: true,
         scale: 2.0,
+        candidates: (0..7)
+            .map(|i| CandidateOpt {
+                text: format!("候选{i}"),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
     let f = p.render(&o).unwrap();

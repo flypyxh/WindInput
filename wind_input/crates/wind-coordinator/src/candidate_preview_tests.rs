@@ -33,7 +33,7 @@ fn request_carries_sample_with_labels_and_per_page() {
     assert_eq!(req.scale, 1.5);
     assert_eq!(req.fit_w, None, "缺省不约束");
     let labels: Vec<_> = req.candidates.iter().map(|c| c.label.as_str()).collect();
-    assert_eq!(labels, ["a", "2", "3"], "主题槽位优先、空槽回落数字");
+    assert_eq!(labels, ["a"], "单候选只取主题第一个槽位标签");
     assert!(req.candidates.iter().any(|c| !c.comment.is_empty()));
     req.reply
         .try_send(Ok(CandidatePreviewImage {
