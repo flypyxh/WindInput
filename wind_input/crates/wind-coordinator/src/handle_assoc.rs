@@ -645,11 +645,13 @@ impl Coordinator {
         let pos = {
             let d = &self.rt().config.input.dual_lookup;
             if !d.enable {
+                tracing::info!("[DIAG-dual] maybe_enter_dual_assoc: enable=false -> false");
                 return false;
             }
             d.assoc_pos
         };
         if pos == 0 {
+            tracing::info!("[DIAG-dual] maybe_enter_dual_assoc: assoc_pos=0 -> false");
             return false;
         }
         let history = self.recent_commits_snapshot();
@@ -657,6 +659,12 @@ impl Coordinator {
         let (segments, replace, depth) = self
             .engine_mgr
             .dual_lookup_assoc_hit_replace(&schema_id, &history);
+        let hist_lens: Vec<usize> = history.iter().take(4).map(|s| s.chars().count()).collect();
+        let hist_has_at = history.iter().take(4).any(|s| s == "@");
+        tracing::info!(
+            "[DIAG-dual] maybe_enter_dual_assoc: pos={} schema={} hist_lens={:?} hist_has_at={} hit_segs={} depth={} replace={}",
+            pos, schema_id, hist_lens, hist_has_at, segments.len(), depth, replace
+        );
         if segments.is_empty() {
             return false;
         }
