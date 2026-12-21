@@ -2586,8 +2586,8 @@ impl MessageHandler for Coordinator {
                     // 符号上屏后触发双检联想（如 `@&qq.com&&1&0`：打 @ 联想 qq.com）。
                     // 此时上方已 clear 缓冲/候选、push 标点进 history，符合 maybe_enter_dual_assoc 契约。
                     // 未命中（segments 空）时函数返回 false，行为与原来完全一致。
-                    if self.maybe_enter_dual_assoc(state) {
-                        self.notify_ui_update(state);
+                    if self.maybe_enter_dual_assoc(&mut state) {
+                        self.notify_ui_update(&state);
                         return self.commit_then_new_composition(
                             out,
                             self.assoc_composition().to_string(),
