@@ -3333,6 +3333,12 @@ impl Coordinator {
         let body = self.overlay_effective_body(state, buffer).to_string();
         state.preedit = format!("{prefix}{}{body}", state.committed_text);
         state.overlay_body = body;
+        // quick_mix（ModeKind::Mix）走本函数而非 Special 分支：word_inline 档下
+        // 同样要把组合区从「引导符+编码」换成高亮候选词（去引导符）。临拼 TempPinyin
+        // 保持原有 overlay 形态不动。
+        if matches!(state.active, Some(ModeKind::Mix(_))) && self.preedit_word_inline() {
+            self.apply_word_inline_preedit(state);
+        }
     }
 
     /// 按当前高亮候选类型重算 `state.preedit`（混输高亮跟随）。含已转换前缀（逐步转换）拼接。
