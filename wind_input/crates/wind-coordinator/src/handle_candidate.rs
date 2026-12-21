@@ -3369,19 +3369,18 @@ impl Coordinator {
         // 只覆盖主路码表（本函数此处 `state.active` 为 None/AuxCode，特殊/临拼/mix 已在上面 return，
         // 天然回落为编码显示）。无候选或词为空（Effect 候选）时保留编码形态，避免组合区空白。
         // 退格仍逐码删：它作用于 input_buffer，下一次候选刷新会重新走到这里换上新首选词。
-        if self.preedit_word_inline() {
-            if let Some(text) = state
+        if self.preedit_word_inline()
+            && let Some(text) = state
                 .candidates
                 .get(self.highlighted_global_index(state))
                 .map(|c| c.text.as_str())
                 .filter(|t| !t.is_empty())
-            {
-                state.preedit = if state.committed_text.is_empty() {
-                    text.to_string()
-                } else {
-                    format!("{}{}", state.committed_text, text)
-                };
-            }
+        {
+            state.preedit = if state.committed_text.is_empty() {
+                text.to_string()
+            } else {
+                format!("{}{}", state.committed_text, text)
+            };
         }
     }
 
