@@ -2794,15 +2794,25 @@ impl Coordinator {
             this.notify_ui_update(state);
             KeyAction::UpdateComposition { text: d, caret_pos }
         };
-        let commit_text = |this: &Self, state: &mut State, t: String| -> KeyAction {
-            this.exit_mix_mode(state);
-            this.notify_ui_hide();
-            if t.is_empty() {
-                KeyAction::ClearComposition
-            } else {
-                Self::commit_action(t, true)
-            }
-        };
+        let commit_text =
+            |this: &Self, state: &mut State, t: String, try_assoc: bool| -> KeyAction {
+                this.exit_mix_mode(state);
+                // mix 引导上屏（如 ;m → @）也要能触发双检联想：调用点在 push_commit_history 之后，
+                // history 已写入本次上屏文本、缓冲与候选已由 exit_mix_mode 清空，符合契约。
+                // try_assoc 仅对「已入 history 的非空上屏」为 true（空格/回车上屏原码），
+                // 与普通拼音选词、符号直输两出口同构；未命中时行为与原逻辑完全一致。
+                if try_assoc && !t.is_empty() && this.maybe_enter_dual_assoc(state) {
+                    this.notify_ui_update(state);
+                    return this
+                        .commit_then_new_composition(t, this.assoc_composition().to_string());
+                }
+                this.notify_ui_hide();
+                if t.is_empty() {
+                    KeyAction::ClearComposition
+                } else {
+                    Self::commit_action(t, true)
+                }
+            };
         // 进入键二次按下（缓冲空 + 无已转换前缀）：按中英标点配置上屏该符号并退出。必须前置于下方
         // 数字透镜，否则 `;` 等会被当表达式字符吞进缓冲。顺带武装智能符号：时限内再按同键即换英文形
         // （`;` → `；` → `;`），press2 的拦截在 try_activate_mode 开头。
@@ -2876,7 +2886,7 @@ impl Coordinator {
                 // 见 `guide_to_return`。
                 let space_policy = self.space_empty_code_policy();
                 if space_policy == crate::coordinator::SpaceEmptyCodePolicy::Clear {
-                    return commit_text(self, state, String::new());
+                    return commit_text(self, state, String::new(), false);
                 }
                 let guide = Self::guide_to_return(&state.mix_prefix, &state.committed_text);
                 // committed 段已在各次选词记过，此处只记本次实际上屏的原码避免重复。
@@ -2899,13 +2909,13 @@ impl Coordinator {
                     out
                 };
                 self.append_empty_code_space(state, space_policy, &mut out);
-                commit_text(self, state, out)
+                commit_text(self, state, out, true)
             }
             keymap::VK_RETURN => {
                 // clear 模式：整段放弃，不上屏任何内容（含已选词的 committed_text）。须先于下方各分支，
                 // 否则「打了码再回车」会走非空缓冲路径上屏原码。
                 if self.enter_clears_composition() {
-                    return commit_text(self, state, String::new());
+                    return commit_text(self, state, String::new(), false);
                 }
                 // 空缓冲（只按了模式键、无已转换前缀）：commit 模式上屏模式键符号本身
                 // （原样不转换，如 ;）。
@@ -2918,9 +2928,9 @@ impl Coordinator {
                             -1,
                             wind_store::stats::CommitSource::Punctuation,
                         );
-                        return commit_text(self, state, sym);
+                        return commit_text(self, state, sym, false);
                     }
-                    return commit_text(self, state, String::new());
+                    return commit_text(self, state, String::new(), false);
                 }
                 // 非空缓冲：上屏「引导字母 + 已转换前缀 + 缓冲原文」（;nihao → nihao）。字母引导键归还那个
                 // 字母，判据与临拼回车、切中英文共用，见 `guide_to_return`。
@@ -2945,7 +2955,7 @@ impl Coordinator {
                 } else {
                     out
                 };
-                commit_text(self, state, out)
+                commit_text(self, state, out, true)
             }
             _ => {
                 let shift = data.modifiers & MOD_SHIFT != 0;
@@ -3226,7 +3236,7 @@ impl Coordinator {
                         let code = format!("{guide}{}", state.mix_buffer);
                         match self.punct_empty_code_policy_for(state, &code) {
                             PunctEmptyCodePolicy::ClearNoInput => {
-                                return commit_text(self, state, String::new());
+                                return commit_text(self, state, String::new(), false);
                             }
                             PunctEmptyCodePolicy::Clear => String::new(),
                             PunctEmptyCodePolicy::Commit => {
