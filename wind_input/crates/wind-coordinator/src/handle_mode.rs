@@ -2228,6 +2228,14 @@ impl Coordinator {
                 out
             };
             self.exit_mix_mode(state);
+            // mix 选候选上屏（如 ;m → @）也要触发双检联想，与普通拼音选词、符号直输两出口同构。
+            // 调用点在记账之后：history 已由 record_selection_cand_in/push_commit_history_cand 写入，
+            // 缓冲与候选已由 exit_mix_mode 清空，符合 maybe_enter_dual_assoc 的调用契约。
+            // 未命中时行为与原逻辑完全一致；assoc_pos=0 时函数直接返回 false，不受影响。
+            if self.maybe_enter_dual_assoc(state) {
+                self.notify_ui_update(state);
+                return self.commit_then_new_composition(out, self.assoc_composition().to_string());
+            }
             self.notify_ui_hide();
             Self::commit_action(out, true)
         }

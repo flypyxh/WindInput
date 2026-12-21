@@ -140,6 +140,12 @@ custom_enabled = true
     "`",
     "`",
 ]
+"@" = [
+    "@",
+    "@",
+    "@",
+    "@",
+]
 # 131增
 [input.spacing]
 cjk_latin = false
