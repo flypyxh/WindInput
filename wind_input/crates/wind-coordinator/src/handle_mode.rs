@@ -2876,9 +2876,10 @@ impl Coordinator {
                     if !state.committed_segs.is_empty() {
                         return self.pop_mix_seg(state, &refresh);
                     }
-                    self.exit_mix_mode(state);
-                    self.notify_ui_hide();
-                    KeyAction::ClearComposition
+                    // 删空 buffer 不再立即退出：保留引导符一拍，交由 refresh 按现有配置写
+                    // 空 buffer 形态（注入重复上屏候选等）。下一次退格在本函数开头
+                    // （本就空 buffer 且 backward）才 exit。
+                    refresh(self, state)
                 } else {
                     refresh(self, state)
                 }

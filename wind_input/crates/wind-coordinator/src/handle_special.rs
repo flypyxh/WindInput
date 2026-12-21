@@ -660,7 +660,10 @@ impl Coordinator {
                         ed.delete()
                     }
                 };
-                if state.special_buffer.is_empty() && (removed || backward) {
+                // 本就空 buffer 且退格没删到字符 = 上一拍已删空，这次退格才退出模式清引导符。
+                // 删空那一拍（removed=true）不再退出，落到下面 else if removed 只刷新，
+                // 空 buffer 的候选/preedit 由 update_special_candidates 按现有配置写。
+                if state.special_buffer.is_empty() && backward && !removed {
                     self.exit_special_mode(state);
                     self.notify_ui_hide();
                     KeyAction::ClearComposition
