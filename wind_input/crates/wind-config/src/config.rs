@@ -6047,6 +6047,7 @@ pub struct UiCandidateConfig {
     /// - "app_inline"（默认）：编码内嵌应用光标处，候选窗不显示 preedit 栏
     /// - "candidate_top"：候选窗顶部独立 preedit 栏
     /// - "candidate_inline"：编码作为候选窗首单元内联
+    /// - "word_inline"：首选词内嵌应用光标处（组合区显示高亮候选的词，而非编码；**实验档**）
     ///
     /// 后两种依赖候选窗，宿主自绘候选的场合（TSF UI-less 全屏游戏 / SDL、D3D 独占全屏）自动降级为
     /// `app_inline`，否则编码无处显示。见 `wind-coordinator` 的 `preedit_uses_placeholder` 及
@@ -6304,6 +6305,9 @@ pub enum PreeditDisplay {
     CandidateTop,
     /// 编码作为候选窗首单元内联。
     CandidateInline,
+    /// 首选词内嵌应用光标处：组合区显示高亮候选的词文本，而非编码。实验档，
+    /// 只覆盖主路码表；退格仍逐码删（内部删码、显示随之换首选词），上屏后正常回删。
+    WordInline,
 }
 
 impl PreeditDisplay {
@@ -6312,6 +6316,7 @@ impl PreeditDisplay {
         match s.trim().to_ascii_lowercase().as_str() {
             "candidate_top" => Self::CandidateTop,
             "candidate_inline" => Self::CandidateInline,
+            "word_inline" => Self::WordInline,
             _ => Self::AppInline,
         }
     }
@@ -6322,12 +6327,13 @@ impl PreeditDisplay {
             Self::AppInline => "app_inline",
             Self::CandidateTop => "candidate_top",
             Self::CandidateInline => "candidate_inline",
+            Self::WordInline => "word_inline",
         }
     }
 
     /// 是否内嵌应用（候选窗不显示 preedit）。
     pub fn in_app(self) -> bool {
-        matches!(self, Self::AppInline)
+        matches!(self, Self::AppInline | Self::WordInline)
     }
 
     /// 是否编码内联候选首单元（对应旧 preedit_embedded）。
@@ -6340,7 +6346,8 @@ impl PreeditDisplay {
         match self {
             Self::AppInline => Self::CandidateTop,
             Self::CandidateTop => Self::CandidateInline,
-            Self::CandidateInline => Self::AppInline,
+            Self::CandidateInline => Self::WordInline,
+            Self::WordInline => Self::AppInline,
         }
     }
 
@@ -6350,6 +6357,7 @@ impl PreeditDisplay {
             Self::AppInline => "编码:内嵌应用",
             Self::CandidateTop => "编码:候选顶部",
             Self::CandidateInline => "编码:候选内联",
+            Self::WordInline => "首选词:内嵌光标处",
         }
     }
 }

@@ -3126,6 +3126,11 @@ impl Coordinator {
     /// 统一普通输入与 overlay 两条路径（各自的前缀 / 主体来源不同，见两个 `*_caret_parts`）。
     /// 与 `state.preedit` 同源，故可安全用于 `&state.preedit[..n]` 切片。
     pub(crate) fn ui_caret_bytes(&self, state: &State) -> usize {
+        // word_inline 档：显示串是词而非编码，光标落词尾（与 composition_caret 一致），
+        // 不再按 buffer→body 映射换算，否则插入符会落到词中间。
+        if self.preedit_word_inline() {
+            return state.preedit.len();
+        }
         match Self::overlay_caret_parts(state) {
             Some((prefix, buffer, body, cursor)) => {
                 preedit_cursor::caret_display_bytes(&prefix, buffer, body, cursor)
@@ -3262,6 +3267,12 @@ impl Coordinator {
     /// 二者都以 `committed_text` 为前缀、`effective_preedit_body` 为主体，故 caret 与所发的
     /// 组合区文本恒对齐（高亮在拼音↔码表候选间移动导致主体在拆分串↔原始码间切换时亦然）。
     pub(crate) fn composition_caret(&self, state: &State) -> u32 {
+        // "首选词内嵌光标处"（word_inline）档：组合区显示的是词而非编码，光标恒落词尾
+        // （整词处于待上屏态，不做码内编辑）。此时 buffer→body 的位置映射不再成立，
+        // 直接按显示串全长折算 UTF-16；其余档位沿用编码形态的 caret 换算。
+        if self.preedit_word_inline() {
+            return state.preedit.encode_utf16().count() as u32;
+        }
         preedit_cursor::caret_utf16(
             &state.committed_text,
             &state.input_buffer,
@@ -3354,6 +3365,24 @@ impl Coordinator {
         } else {
             format!("{}{}", state.committed_text, body)
         };
+        // "首选词内嵌光标处"（word_inline）档：把组合区正文从编码形态换成当前高亮候选的词。
+        // 只覆盖主路码表（本函数此处 `state.active` 为 None/AuxCode，特殊/临拼/mix 已在上面 return，
+        // 天然回落为编码显示）。无候选或词为空（Effect 候选）时保留编码形态，避免组合区空白。
+        // 退格仍逐码删：它作用于 input_buffer，下一次候选刷新会重新走到这里换上新首选词。
+        if self.preedit_word_inline() {
+            if let Some(text) = state
+                .candidates
+                .get(self.highlighted_global_index(state))
+                .map(|c| c.text.as_str())
+                .filter(|t| !t.is_empty())
+            {
+                state.preedit = if state.committed_text.is_empty() {
+                    text.to_string()
+                } else {
+                    format!("{}{}", state.committed_text, text)
+                };
+            }
+        }
     }
 
     /// overlay 候选模式的导航分派：码表型（特殊/临拼，及无表达式来源的 mix）`-`/`=` 作翻页；

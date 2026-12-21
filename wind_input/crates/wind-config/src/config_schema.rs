@@ -626,7 +626,12 @@ static REGISTRY: &[ConfigField] = &[
     f("ui.candidate.layout", Enum(&["horizontal", "vertical"])),
     f(
         "ui.candidate.preedit_display",
-        Enum(&["app_inline", "candidate_top", "candidate_inline"]),
+        Enum(&[
+            "app_inline",
+            "candidate_top",
+            "candidate_inline",
+            "word_inline",
+        ]),
     ),
     f("ui.candidate.syllable_separator", Str),
     f("ui.candidate.hide_window", Bool),

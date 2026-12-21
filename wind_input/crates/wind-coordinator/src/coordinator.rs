@@ -6973,6 +6973,16 @@ impl Coordinator {
             .unwrap_or(true)
     }
 
+    /// 当前是否为「首选词内嵌光标处」（word_inline）档。组合区显示高亮候选的词而非编码，
+    /// 光标落词尾、不做码内编辑。与 `preedit_in_app_effective` 读同一把锁，恒嵌应用、
+    /// 候选窗不画编码栏；宿主压制/无内联预编辑时由 `preedit_in_app_effective` 统一降级。
+    pub(crate) fn preedit_word_inline(&self) -> bool {
+        self.preedit_display
+            .lock()
+            .map(|m| *m == PreeditDisplay::WordInline)
+            .unwrap_or(false)
+    }
+
     /// 循环切换编码显示方式（内嵌应用 → 候选顶部 → 候选内联 → ...），下发 UI 并持久化。
     fn cmd_toggle_preedit(&self) {
         let mode = {
