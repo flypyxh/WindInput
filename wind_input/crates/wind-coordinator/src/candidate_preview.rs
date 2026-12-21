@@ -172,17 +172,12 @@ impl Coordinator {
         let req = CandidatePreviewRequest {
             theme,
             kind,
-            // app_inline（内嵌应用光标处）：编码归宿主应用输入框显示，候选窗不画编码栏。
+            // app_inline / word_inline（编码或首选词归宿主应用光标处显示）：候选窗不画编码栏。
             // 预览按同一口径——传空 preedit，候选窗就只剩候选词（与实时窗口一致）。
+            // word_inline 的「小鹤你好」效果由设置端在 PNG 框外叠的富文本呈现（见
+            // wind-setting appearance_preview.rs），core 候选窗 PNG 不画它。
             // candidate_top / candidate_inline 仍传示例编码，画面不变。
-            // word_inline（首选词内嵌光标处）：组合区显示的是高亮候选的词文本而非编码，
-            // 预览顶部栏改画首选词（词尾光标），与另三档拉开差异。
-            preedit: if cand.preedit() == wind_config::config::PreeditDisplay::WordInline {
-                candidates
-                    .first()
-                    .map(|c| c.text.clone())
-                    .unwrap_or_default()
-            } else if cand.preedit().in_app() {
+            preedit: if cand.preedit().in_app() {
                 String::new()
             } else {
                 wind_ui_types::preview_preedit(&cand.syllable_separator)

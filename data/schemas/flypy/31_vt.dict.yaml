@@ -32,7 +32,9 @@ $CC("[中英标点]", key.seq("ctrl+."))	ovy
 $CC("[全半角]", ime.toggle("fullshape"))	oqb
 $CC("[简繁]", ime.toggle("s2t"))	ojf
 $CC("[横竖候选]", ime.toggle("layout"))	ohu
-$CC("[嵌入编码]", ime.toggle("preedit"))	oqr
+$CC("[嵌入编码]", config.set("ui.candidate.preedit_display", "app_inline"))	oqr
+$CC("[嵌入首选]", config.set("ui.candidate.preedit_display", "word_inline"))	oqr
+$CC("[传统]", config.set("ui.candidate.preedit_display", "candidate_inline"))	oqr
 $CC("[换肤]", ime.theme_cycle())	ohf
 $CC("[清风]", ime.theme("清风-蓝"))	ohf
 $CC("[小鹤]", ime.theme("小鹤-蓝"))	ohf
