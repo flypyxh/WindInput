@@ -6156,6 +6156,7 @@ impl EngineManager {
         let mut rules = Vec::new();
         let mut assoc = Vec::new();
         let mut assoc_single = Vec::new();
+        let mut assoc_replace = Vec::new();
         let mut history_depth = 0usize;
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
@@ -6168,17 +6169,16 @@ impl EngineManager {
             rules.extend(parsed.rules);
             assoc.extend(parsed.assoc);
             assoc_single.extend(parsed.assoc_single);
+            assoc_replace.extend(parsed.assoc_replace);
             history_depth = history_depth.max(spec.history_depth);
         }
         if rules.is_empty() && assoc.is_empty() {
             return None;
         }
-        Some(Arc::new(DualTable::new_with_assoc_full(
-            rules,
-            assoc,
-            assoc_single,
-            history_depth,
-        )))
+        Some(Arc::new(
+            DualTable::new_with_assoc_full(rules, assoc, assoc_single, history_depth)
+                .with_assoc_replace(assoc_replace),
+        ))
     }
 
     /// 双检命中查询；方案没配表或没命中都返回 `None`。
@@ -6220,6 +6220,17 @@ impl EngineManager {
     pub fn dual_lookup_assoc_hit(&self, schema_id: &str, history: &[String]) -> Vec<String> {
         self.dual_lookup_table(schema_id)
             .and_then(|t| t.assoc_hit(history).map(|s| s.to_vec()))
+            .unwrap_or_default()
+    }
+
+    /// 同 [`Self::dual_lookup_assoc_hit`]，额外返回是否 `replace=1` 与命中深度。
+    pub fn dual_lookup_assoc_hit_replace(
+        &self,
+        schema_id: &str,
+        history: &[String],
+    ) -> (Vec<String>, bool, usize) {
+        self.dual_lookup_table(schema_id)
+            .and_then(|t| t.assoc_hit_replace(history))
             .unwrap_or_default()
     }
 

@@ -19,7 +19,7 @@
 //! 规则按 `(前缀, 编码)` 建索引；联想链按累积前缀建索引；同键由调用方按表 `priority`
 //! 覆盖（高者胜、败者完全隐藏）。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// 一条已展开的双检规则。
@@ -52,6 +52,9 @@ pub struct DualTable {
     /// 从中间段切入时同理。这两种情况用最近若干条上屏拼接出的段走本索引兜底。
     /// 拼接严格从 `history[0]` 起，不单独拿更早的一条去查（避免末段重复联想）。
     assoc_single: HashMap<String, Vec<String>>,
+    /// 联想边中 `replace=1` 的 `(命中键, 段)` 集合：联想候选上屏时据此回删前缀。
+    /// 与 `assoc`/`assoc_single` 平行，默认空，经 [`Self::with_assoc_replace`] 注入。
+    assoc_replace: HashSet<(String, String)>,
     history_depth: usize,
 }
 
@@ -95,8 +98,15 @@ impl DualTable {
             rules: grouped,
             assoc: group_edges(assoc),
             assoc_single: group_edges(assoc_single),
+            assoc_replace: HashSet::new(),
             history_depth,
         }
+    }
+
+    /// 注入 `replace=1` 的联想边集合（由 [`parse_table_ex`] 产出）。
+    pub fn with_assoc_replace(mut self, edges: Vec<(String, String)>) -> Self {
+        self.assoc_replace = edges.into_iter().collect();
+        self
     }
 
     pub fn rule_count(&self) -> usize {
@@ -142,6 +152,40 @@ impl DualTable {
                 && let Some(segments) = self.assoc_single.get(bare)
             {
                 return Some(segments.as_slice());
+            }
+        }
+        None
+    }
+
+    /// 同 [`Self::assoc_hit`]，但额外返回命中边是否 `replace=1` 与命中历史深度。
+    /// 回删长度由调用方按 `depth` 从「实际上屏形态」快照求和（同 `hit_with_depth` 口径）。
+    pub fn assoc_hit_replace(&self, history: &[String]) -> Option<(Vec<String>, bool, usize)> {
+        let max = self.history_depth.max(32).min(history.len());
+        for depth in (1..=max).rev() {
+            let mut prefix = String::new();
+            for part in history[..depth].iter().rev() {
+                prefix.push_str(part);
+            }
+            if let Some(segments) = self.assoc.get(&prefix) {
+                let rep = segments
+                    .iter()
+                    .any(|s| self.assoc_replace.contains(&(prefix.clone(), s.clone())));
+                return Some((segments.clone(), rep, depth));
+            }
+        }
+        let max_single = self.history_depth.max(32).min(history.len());
+        for depth in 1..=max_single {
+            let mut prefix = String::new();
+            for part in history[..depth].iter().rev() {
+                prefix.push_str(part);
+            }
+            for key in [prefix.as_str(), trim_leading_punct(&prefix)] {
+                if let Some(segments) = self.assoc_single.get(key) {
+                    let rep = segments
+                        .iter()
+                        .any(|s| self.assoc_replace.contains(&(key.to_string(), s.clone())));
+                    return Some((segments.clone(), rep, depth));
+                }
             }
         }
         None
@@ -212,6 +256,8 @@ pub struct ParsedTable {
     pub assoc: Vec<(String, String)>,
     /// `&` 行产出的单段边：`(前一段, 下一段)`，供长链/中段切入兜底。
     pub assoc_single: Vec<(String, String)>,
+    /// `replace=1` 的联想边 `(命中键, 段)`，与 `assoc`/`assoc_single` 平行。
+    pub assoc_replace: Vec<(String, String)>,
 }
 
 /// 解析一张双检表文件。YAML 头 `...` 之后才是正文；行首 `#` 是注释，遇到独占一行的
@@ -222,6 +268,7 @@ pub fn parse_table_file_ex(path: &Path, default_pos: usize) -> ParsedTable {
             rules: Vec::new(),
             assoc: Vec::new(),
             assoc_single: Vec::new(),
+            assoc_replace: Vec::new(),
         };
     };
     parse_table_ex(&content, default_pos)
@@ -245,6 +292,7 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
     let mut rules: Vec<((String, String), DualRule)> = Vec::new();
     let mut assoc: Vec<(String, String)> = Vec::new();
     let mut assoc_single: Vec<(String, String)> = Vec::new();
+    let mut assoc_replace: Vec<(String, String)> = Vec::new();
     for raw in body.lines() {
         let line = raw.trim_end_matches('\r');
         if line.trim() == "# no comment" {
@@ -288,13 +336,22 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                 let mut prev = prefix.clone();
                 for (i, seg) in segments.iter().enumerate() {
                     assoc.push((cumulative.clone(), seg.clone()));
+                    if replace {
+                        assoc_replace.push((cumulative.clone(), seg.clone()));
+                    }
                     if !seg.is_empty() {
                         assoc_single.push((prev.clone(), seg.clone()));
+                        if replace {
+                            assoc_replace.push((prev.clone(), seg.clone()));
+                        }
                         // 用户手打段正文时不带段首的连接标点，正文也注册一份 key，
                         // 保证从中段任意一句切入都能联下一段。
                         let bare = trim_leading_punct(&prev);
                         if !bare.is_empty() && bare != prev {
                             assoc_single.push((bare.to_string(), seg.clone()));
+                            if replace {
+                                assoc_replace.push((bare.to_string(), seg.clone()));
+                            }
                         }
                         // 段首可选标点（如 `[。]`）可输可不输：常规展开里标点归本段
                         // （`。正文`），用户若自己输了标点，history 里前段带标点、查不到
@@ -305,8 +362,14 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
                         {
                             let bare_seg: String = seg.chars().skip(1).collect();
                             assoc_single.push((format!("{}{}", prev, mark), bare_seg.clone()));
+                            if replace {
+                                assoc_replace.push((format!("{}{}", prev, mark), bare_seg.clone()));
+                            }
                             if !bare.is_empty() && bare != prev {
-                                assoc_single.push((format!("{}{}", bare, mark), bare_seg));
+                                assoc_single.push((format!("{}{}", bare, mark), bare_seg.clone()));
+                                if replace {
+                                    assoc_replace.push((format!("{}{}", bare, mark), bare_seg));
+                                }
                             }
                         }
                     }
@@ -360,7 +423,28 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
             }
         } else {
             // # 行：多前缀简写 × 单后缀，同名可选块前后互补。
+            // 空编码不再整行丢弃：按联想语义建「前缀→后缀」边（如 `笑#🤣##1#1`）。
+            // 有编码时维持原编码双检语义不变。
             if code.is_empty() {
+                let suffix_pattern = parts[parts.len() - 4];
+                let prefix_patterns = &parts[..parts.len() - 4];
+                let suffixes = expand_annotated(suffix_pattern);
+                let mut prefixes: Vec<Expanded> = Vec::new();
+                for pattern in prefix_patterns {
+                    prefixes.extend(expand_annotated(pattern));
+                }
+                for (prefix, pre_marks) in &prefixes {
+                    for (suffix, suf_marks) in &suffixes {
+                        if !blocks_complementary(pre_marks, suf_marks) {
+                            continue;
+                        }
+                        assoc.push((prefix.clone(), suffix.clone()));
+                        assoc_single.push((prefix.clone(), suffix.clone()));
+                        if replace {
+                            assoc_replace.push((prefix.clone(), suffix.clone()));
+                        }
+                    }
+                }
                 continue;
             }
             let suffix_pattern = parts[parts.len() - 4];
@@ -392,6 +476,7 @@ pub fn parse_table_ex(content: &str, default_pos: usize) -> ParsedTable {
         rules,
         assoc,
         assoc_single,
+        assoc_replace,
     }
 }
 
@@ -1179,5 +1264,59 @@ mod tests {
         );
         // 末段不补全（无后续）
         assert!(table.hit(&["，千里共婵娟。".to_string()], "ohbm").is_none());
+    }
+
+    #[test]
+    fn hash_line_empty_code_builds_assoc_edge() {
+        let text = "---\n...\n笑#🤣##1#1\n";
+        let parsed = parse_table_ex(text, 1);
+        assert!(parsed.rules.is_empty(), "空编码不产编码规则");
+        assert!(parsed.assoc.iter().any(|(p, s)| p == "笑" && s == "🤣"));
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5)
+                .with_assoc_replace(parsed.assoc_replace);
+        let (segs, rep, depth) = table
+            .assoc_hit_replace(&["笑".to_string()])
+            .expect("应命中");
+        assert_eq!(segs, vec!["🤣".to_string()]);
+        assert!(rep, "replace=1 应带出");
+        assert_eq!(depth, 1);
+    }
+
+    #[test]
+    fn amp_line_empty_code_assoc_carries_replace() {
+        let text = "---\n...\n笑&🤣&&1&1\n";
+        let parsed = parse_table_ex(text, 1);
+        assert!(parsed.rules.is_empty());
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5)
+                .with_assoc_replace(parsed.assoc_replace);
+        let (segs, rep, _) = table
+            .assoc_hit_replace(&["笑".to_string()])
+            .expect("应命中");
+        assert_eq!(segs, vec!["🤣".to_string()]);
+        assert!(rep, "& 行 replace=1 应带出");
+
+        let text = "---\n...\n@&qq.com&&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5)
+                .with_assoc_replace(parsed.assoc_replace);
+        let (segs, rep, _) = table.assoc_hit_replace(&["@".to_string()]).expect("应命中");
+        assert_eq!(segs, vec!["qq.com".to_string()]);
+        assert!(!rep, "replace=0 不应带出");
+    }
+
+    #[test]
+    fn assoc_replace_does_not_leak_to_plain_assoc_lines() {
+        let text = "---\n...\n明月几时有&？把酒问青天&&1&0\n";
+        let parsed = parse_table_ex(text, 1);
+        let table =
+            DualTable::new_with_assoc_full(parsed.rules, parsed.assoc, parsed.assoc_single, 5)
+                .with_assoc_replace(parsed.assoc_replace);
+        let (_, rep, _) = table
+            .assoc_hit_replace(&["明月几时有".to_string()])
+            .expect("应命中");
+        assert!(!rep, "replace=0 的诗句链不应标记替换");
     }
 }

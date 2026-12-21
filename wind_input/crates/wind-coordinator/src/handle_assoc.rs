@@ -654,10 +654,24 @@ impl Coordinator {
         }
         let history = self.recent_commits_snapshot();
         let schema_id = self.engine_mgr.active_schema_id();
-        let segments = self.engine_mgr.dual_lookup_assoc_hit(&schema_id, &history);
+        let (segments, replace, depth) = self
+            .engine_mgr
+            .dual_lookup_assoc_hit_replace(&schema_id, &history);
         if segments.is_empty() {
             return false;
         }
+        // replace=1：回删长度取命中前缀的「实际上屏形态」（简繁转换后），按 UTF-16 单元计，
+        // 与编码双检 handle_candidate.rs 的 backward_len 口径一致。
+        let backward_len: u32 = if replace {
+            let shown = self.recent_shown_snapshot();
+            shown
+                .iter()
+                .take(depth)
+                .map(|s| s.encode_utf16().count() as u32)
+                .sum()
+        } else {
+            0
+        };
         let cfg = self.assoc_config();
         state.clear_comment_flips();
         let mut candidates: Vec<Candidate> = Vec::new();
@@ -679,6 +693,8 @@ impl Coordinator {
             // 联想段本身带标点，上屏后要写历史才能推进下一段。
             dual_assoc: true,
             id: format!("dual_assoc:{}", i),
+            // replace=1：上屏时回删已匹配前缀；非替换候选为 0（纯追加，行为不变）。
+            replace_backward: backward_len,
             ..Default::default()
         }));
         state.candidates = candidates;

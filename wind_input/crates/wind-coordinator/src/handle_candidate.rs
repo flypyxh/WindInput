@@ -3905,7 +3905,9 @@ impl Coordinator {
             // 双检联想优先于全局联想：开关在 `[input.dual_lookup] assoc_pos`，与全局
             // `association.kind` 解耦。选中首位空白项 = 用户要打空格，此处不再续链。
             // 命中即进联想态返回；未命中再走下面的全局联想。
-            if !dual_blank && self.maybe_enter_dual_assoc(state) {
+            // replace=1 的联想候选上屏即终止：回删前缀、插 emoji，不再续链。
+            // 否则（replace_backward=0）维持原行为，继续按累积前缀联下一段。
+            if !dual_blank && cand.replace_backward == 0 && self.maybe_enter_dual_assoc(state) {
                 self.notify_ui_update(state);
                 return self.commit_then_new_composition(out, self.assoc_composition().to_string());
             }
