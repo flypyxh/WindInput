@@ -663,7 +663,13 @@ impl Coordinator {
         let hist_has_at = history.iter().take(4).any(|s| s == "@");
         tracing::info!(
             "[DIAG-dual] maybe_enter_dual_assoc: pos={} schema={} hist_lens={:?} hist_has_at={} hit_segs={} depth={} replace={}",
-            pos, schema_id, hist_lens, hist_has_at, segments.len(), depth, replace
+            pos,
+            schema_id,
+            hist_lens,
+            hist_has_at,
+            segments.len(),
+            depth,
+            replace
         );
         if segments.is_empty() {
             return false;
