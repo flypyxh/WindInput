@@ -2228,12 +2228,6 @@ impl Coordinator {
                 out
             };
             self.exit_mix_mode(state);
-            tracing::info!(
-                "[DIAG-dual] mix_select_at 出口: out_is_at={} out_len={} recordable={}",
-                out == "@",
-                out.chars().count(),
-                recordable
-            );
             // mix 选候选上屏（如 ;m → @）也要触发双检联想，与普通拼音选词、符号直输两出口同构。
             // 调用点在记账之后：history 已由 record_selection_cand_in/push_commit_history_cand 写入，
             // 缓冲与候选已由 exit_mix_mode 清空，符合 maybe_enter_dual_assoc 的调用契约。
@@ -2784,12 +2778,6 @@ impl Coordinator {
     /// mix 模式按键处理，按透镜统一管线（见 [`MixLens`]）。每键顺序：控制键 → ①输入字符 → ②翻页/高亮
     /// → ③本透镜选词键 → ④配置二三候选键 → ⑤其它标点顶屏。
     pub(crate) fn handle_mix_key(&self, state: &mut State, data: &KeyEventData) -> KeyAction {
-        tracing::info!(
-            "[DIAG-dual] handle_mix_key: vk={} buf_len={} committed_len={}",
-            data.key_code,
-            state.mix_buffer.chars().count(),
-            state.committed_text.chars().count()
-        );
         // Ctrl/Alt 组合守卫：必须最先——否则下方 ① 会把 `Ctrl+E` 的字母当字面输入收走。
         if let Some(act) = self.overlay_ctrl_alt_guard(
             state,
@@ -2816,12 +2804,6 @@ impl Coordinator {
         };
         let commit_text =
             |this: &Self, state: &mut State, t: String, try_assoc: bool| -> KeyAction {
-                tracing::info!(
-                    "[DIAG-dual] commit_text 闭包: t_is_at={} t_len={} try_assoc={}",
-                    t == "@",
-                    t.chars().count(),
-                    try_assoc
-                );
                 this.exit_mix_mode(state);
                 // mix 引导上屏（如 ;m → @）也要能触发双检联想：调用点在 push_commit_history 之后，
                 // history 已写入本次上屏文本、缓冲与候选已由 exit_mix_mode 清空，符合契约。

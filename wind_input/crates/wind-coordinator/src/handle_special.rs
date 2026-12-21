@@ -350,6 +350,14 @@ impl Coordinator {
             wind_store::stats::CommitSource::SpecialMode,
         );
         self.exit_special_mode(state);
+        // 快符上屏（如 ;m → @）也要触发双检联想，与符号直输/普通选词出口同构。
+        // 记账已由 record_special_selection 完成，exit_special_mode 不清上屏历史；
+        // 此处缓冲/候选已空、active=None，满足联想态不变式。
+        if self.maybe_enter_dual_assoc(state) {
+            self.notify_ui_update(state);
+            let assoc_comp = self.assoc_composition().to_string();
+            return self.commit_then_new_composition(cand.text, assoc_comp);
+        }
         self.notify_ui_hide();
         Self::commit_action(cand.text, true)
     }
@@ -589,6 +597,12 @@ impl Coordinator {
             wind_store::stats::CommitSource::SpecialMode,
         );
         self.exit_special_mode(state);
+        // 快符选候选上屏（如 ;m → @ 空格上屏）同样触发双检联想，与自动上屏臂同构。
+        if self.maybe_enter_dual_assoc(state) {
+            self.notify_ui_update(state);
+            let assoc_comp = self.assoc_composition().to_string();
+            return self.commit_then_new_composition(cand.text, assoc_comp);
+        }
         self.notify_ui_hide();
         Self::commit_action(cand.text, true)
     }
