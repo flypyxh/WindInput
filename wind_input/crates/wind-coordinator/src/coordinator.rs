@@ -5856,6 +5856,9 @@ impl Coordinator {
                         .any(|c| c.meta.preedit_split.is_some())
             }
             Some(ModeKind::TempPinyin | ModeKind::Mix(_)) => true,
+            // word_inline 档：特殊引导模式高亮切换同样要把组合区词换成新高亮候选，
+            // 纳入跟随（其余档位维持原样，不随高亮重算）。
+            Some(ModeKind::Special(_) | ModeKind::RareChar) if self.preedit_word_inline() => true,
             Some(
                 ModeKind::TempEnglish
                 | ModeKind::Url

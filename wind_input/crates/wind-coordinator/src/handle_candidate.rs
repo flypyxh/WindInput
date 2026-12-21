@@ -3114,6 +3114,11 @@ impl Coordinator {
 
     /// overlay 模式组合区光标的 TSF 位置（UTF-16 单元）。非 overlay 时回退为串尾。
     pub(crate) fn overlay_caret(&self, state: &State) -> u32 {
+        // "首选词内嵌光标处"（word_inline）档：特殊引导模式组合区显示的是词而非编码，
+        // 光标恒落词尾（同 composition_caret）。此时 special_buffer→body 的映射不再成立。
+        if self.preedit_word_inline() {
+            return state.preedit.encode_utf16().count() as u32;
+        }
         match Self::overlay_caret_parts(state) {
             Some((prefix, buffer, body, cursor)) => {
                 preedit_cursor::caret_utf16(&prefix, buffer, body, cursor)
@@ -3332,9 +3337,10 @@ impl Coordinator {
 
     /// 按当前高亮候选类型重算 `state.preedit`（混输高亮跟随）。含已转换前缀（逐步转换）拼接。
     /// 普通模式走 [`Self::effective_preedit_body`]；临拼 / mix 走各自的 overlay 形态
-    /// （[`Self::sync_overlay_preedit_to_highlight`]）。其余 overlay 各自维护 preedit，这里什么都不做
-    /// ——按普通模式重算会把编码栏改写成 `committed_text + input_buffer`，在那些模式下就是清空
-    /// （分类标签点击 `grid_click_tab` 不分模式调本函数）。
+    /// （[`Self::sync_overlay_preedit_to_highlight`]）；特殊引导模式（Special/RareChar）只在
+    /// word_inline 档按高亮候选换词（去引导符），其余档位维持原形态。其余 overlay 各自维护
+    /// preedit，这里什么都不做——按普通模式重算会把编码栏改写成 `committed_text + input_buffer`，
+    /// 在那些模式下就是清空（分类标签点击 `grid_click_tab` 不分模式调本函数）。
     ///
     /// 辅助码（`AuxCode`）例外，同普通模式：它叠在主路缓冲上，部分上屏后由 `update_candidates`
     /// 按主路重建组合区（已转换前缀 + 剩余编码），辅码前缀随后才拼上去。
@@ -3345,13 +3351,19 @@ impl Coordinator {
                 self.sync_overlay_preedit_to_highlight(state);
                 return;
             }
+            // 特殊引导模式（生僻字 / 符号日期金额 / 快符）：非 word_inline 档维持"引导符+编码"
+            // 原样；word_inline 档按高亮候选换词（去引导符），与其余档位彻底分流。
+            Some(ModeKind::Special(_) | ModeKind::RareChar) => {
+                if self.preedit_word_inline() {
+                    self.apply_word_inline_preedit(state);
+                }
+                return;
+            }
             Some(
                 ModeKind::TempEnglish
                 | ModeKind::Url
                 | ModeKind::Email
                 | ModeKind::Unicode
-                | ModeKind::Special(_)
-                | ModeKind::RareChar
                 | ModeKind::Reverse,
             ) => return,
         }
@@ -3365,16 +3377,26 @@ impl Coordinator {
         } else {
             format!("{}{}", state.committed_text, body)
         };
-        // "首选词内嵌光标处"（word_inline）档：把组合区正文从编码形态换成当前高亮候选的词。
-        // 只覆盖主路码表（本函数此处 `state.active` 为 None/AuxCode，特殊/临拼/mix 已在上面 return，
-        // 天然回落为编码显示）。无候选或词为空（Effect 候选）时保留编码形态，避免组合区空白。
-        // 退格仍逐码删：它作用于 input_buffer，下一次候选刷新会重新走到这里换上新首选词。
-        if self.preedit_word_inline()
-            && let Some(text) = state
-                .candidates
-                .get(self.highlighted_global_index(state))
-                .map(|c| c.text.as_str())
-                .filter(|t| !t.is_empty())
+        // "首选词内嵌光标处"（word_inline）档：主路码表按高亮候选换词
+        // （特殊引导模式走同一个 helper，临拼 / mix 保留各自 overlay 形态）。
+        self.apply_word_inline_preedit(state);
+    }
+
+    /// "首选词内嵌光标处"（word_inline）档：把 `state.preedit` 换成当前高亮候选的词文本。
+    /// 主路（None/AuxCode）与特殊引导模式（Special/RareChar）共用；后者调用前已把 preedit
+    /// 置为"引导符+编码"，这里改成纯词文本（去掉引导符），与档位语义一致。
+    /// 无候选或词为空（Effect 候选）时不改写，保留原形态避免组合区空白。已转换前缀
+    /// （`committed_text`，如双检联想前的文本）照旧拼在词前。
+    /// 退格仍逐码删：作用于各自的 buffer，下一次候选刷新重新走到这里换上新首选词。
+    pub(crate) fn apply_word_inline_preedit(&self, state: &mut State) {
+        if !self.preedit_word_inline() {
+            return;
+        }
+        if let Some(text) = state
+            .candidates
+            .get(self.highlighted_global_index(state))
+            .map(|c| c.text.as_str())
+            .filter(|t| !t.is_empty())
         {
             state.preedit = if state.committed_text.is_empty() {
                 text.to_string()

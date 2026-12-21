@@ -512,6 +512,9 @@ impl Coordinator {
                 })
                 .cloned();
         }
+        // 组合区本函数开头置为"引导符+编码"；word_inline 档按高亮候选换成纯词文本（去引导符）。
+        // 一码即上屏的 auto_commit 已在上面 return，自然看不到；有后续的候选停留在此换词。
+        self.apply_word_inline_preedit(state);
         None
     }
 
