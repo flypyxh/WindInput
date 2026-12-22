@@ -213,6 +213,11 @@ struct SentenceOutput {
     pool: Vec<Candidate>,
     /// 名次 1 的编码单元切分串（`ConvertResult::preedit_codetable`）。无整句时为空。
     split: String,
+    /// 本次确实产出了首选层整句解：协调器据此收敛「已被整句吸收的码表首选」。
+    primary_applied: bool,
+    /// 当前码位（整句末段码）的次选干预位，来自 `base_order > 0` 的词库层。
+    /// 按 `;` 锚定进整句、继续组合；没有次选时为 None。
+    anchor_candidate: Option<Candidate>,
 }
 
 /// 码表引擎
@@ -411,7 +416,7 @@ impl CodeTableEngine {
         let (show_n, pool_k) = self.sentence_counts();
         let nbest = show_n > 1 || pool_k > 1;
         for (i, r) in decoder
-            .decode_nbest(input, &self.dm, pool_k)
+            .decode_nbest_primary(input, &self.dm, pool_k)
             .into_iter()
             .enumerate()
         {
@@ -445,6 +450,7 @@ impl CodeTableEngine {
                     // ⚠️ 只在 N-best 开着时带：带了它协调器就会在高亮移动时重算组合区，默认 1/1
                     // 下那会让组合区随方向键在切分形态与原始码之间来回变——不是这次要改的行为。
                     preedit_split: (nbest && !split.is_empty()).then(|| split.into()),
+                    sentence_seg_texts: (!r.seg_texts.is_empty()).then(|| r.seg_texts.clone()),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -454,6 +460,33 @@ impl CodeTableEngine {
             }
             if rank <= show_n {
                 out.shown.push(cand);
+            }
+        }
+        if !out.shown.is_empty() {
+            out.primary_applied = true;
+            // 当前码位 = 整句末段码（无手动分隔符时即整串的最后一段）。
+            let seg_code = input.split(SPLIT_SEPARATOR).last().unwrap_or(input);
+            if !seg_code.is_empty() {
+                for hit in self.dm.search(seg_code, super::sentence::MAX_HOMOGRAPHS) {
+                    // 只取次选层的第一条；首选已被整句吸收（见 convert 的收敛）。
+                    if hit.base_order <= 0 || out.shown.iter().any(|c| c.text == hit.text) {
+                        continue;
+                    }
+                    out.anchor_candidate = Some(Candidate {
+                        text: hit.text,
+                        code: seg_code.to_string(),
+                        weight: hit.weight,
+                        base_order: hit.base_order,
+                        natural_order: hit.natural_order,
+                        source: CandidateSource::CodeTable,
+                        meta: wind_candidate::CandidateMeta {
+                            is_sentence_anchor_candidate: true,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    });
+                    break;
+                }
             }
         }
         out
@@ -924,7 +957,15 @@ impl Engine for CodeTableEngine {
         // 的方案忽略权重，整句排不到前面去（同拼音侧 step ②）。
         let sentence = self.decode_sentence(input, &candidates);
         let sentence_split = sentence.split;
+        if sentence.primary_applied {
+            // 整句收敛：码表首选已被整句首选吸收，不再单列；fl / yj 次选保留在池中，
+            // 由协调器按需以「次选干预位」放到第 2 位供 `;` 锚定。
+            candidates.retain(|c| c.base_order > 0);
+        }
         candidates.splice(0..0, sentence.shown);
+        if let Some(anchor) = sentence.anchor_candidate {
+            candidates.insert(1, anchor);
+        }
 
         // 逆切分：恰好满码长且空码时，把这串码切成两段拼接成组合候选。append 而非 insert(0)：
         // 默认档下列表本就为空，`NoExact` 档下自然排在既有候选之后；沉底由协调器
