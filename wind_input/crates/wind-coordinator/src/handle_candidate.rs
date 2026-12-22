@@ -4127,6 +4127,14 @@ impl Coordinator {
         let idx = start + (num - 1);
         if idx < end {
             let cand = state.candidates[idx].clone();
+            // 整句态第 2 位的次选干预位：数字 `2` 与分号选重同样锚定进整句、继续组合，
+            // 编码区以末尾 `;` 表达；否则照常上屏第 2 位（无次选时即整句 #2）。
+            if num == 2
+                && cand.meta.is_sentence_anchor_candidate
+                && let Some(act) = self.anchor_sentence_candidate(state, &cand)
+            {
+                return act;
+            }
             // 数字键页内位置 = num-1（候选首选率统计）。
             return self.commit_selected(state, &cand, (num - 1) as i32);
         }
