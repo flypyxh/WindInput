@@ -3,8 +3,8 @@
 //! 从 coordinator.rs 拆出（同 crate 内 `impl Coordinator` 块，组织性重构，无逻辑变更）。
 
 use crate::coordinator::{
-    CommittedSeg, Coordinator, DEFERRED_COMPOSITION_FALLBACK_MS, InputOutcome, State,
-    now_unix_secs, punct_char,
+    CommittedSeg, Coordinator, DEFERRED_COMPOSITION_FALLBACK_MS, InputOutcome, SentenceAnchor,
+    State, now_unix_secs, punct_char,
 };
 use crate::pipeline::ModeKind;
 use crate::preedit_cursor;
