@@ -803,11 +803,11 @@ impl CodeSentenceDecoder {
                 return;
             }
             out.push(SentenceResult {
+                seg_texts: vec![text.clone()],
                 text,
                 words: r.words,
                 log_prob: r.log_prob,
                 boundary: if len <= 64 { r.boundary | 1 } else { 0 },
-                seg_texts: vec![text.clone()],
             });
         };
         // 最优解若是「一个码表词条覆盖整串」，整串就是个词，不该再拿次优解冒充整句。
