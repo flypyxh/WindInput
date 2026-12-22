@@ -228,21 +228,19 @@ pub(crate) fn place_sentence_block(candidates: &mut Vec<Candidate>, show: usize)
     *candidates = block;
 }
 
-/// 编码区用末尾分号表达「此串含 `;` 锚定的次选段」：去掉锚点段前后那对 `'`，
-/// 在显示串末尾加 `;`。缓冲里仍保留 `'` 作引擎硬切分边界，只改显示层，不写汉字进编码区。
+/// 编码区把锚点段前的 `'` 去掉、其后闭合的 `'` 显示成 `;`，使锚点位置一眼可见：
+/// `nikj'a'hz` → `nikja;hz`。缓存里仍保留 `'` 作引擎硬切分边界，只改显示层，不写汉字进编码区。
 fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
     let needle = format!("'{anchor_code}'");
-    let base = if let Some(pos) = display.rfind(&needle) {
-        format!(
-            "{}{}{}",
-            &display[..pos],
-            anchor_code,
-            &display[pos + needle.len()..]
-        )
-    } else {
-        display.to_string()
+    let Some(pos) = display.rfind(&needle) else {
+        return display.to_string();
     };
-    format!("{base};")
+    let mut out = String::with_capacity(display.len());
+    out.push_str(&display[..pos]);
+    out.push_str(anchor_code);
+    out.push(';');
+    out.push_str(&display[pos + needle.len()..]);
+    out
 }
 
 /// 整句切换键：把显示窗口在整句池里向后滚一格并回卷，换掉候选里露出的整句。
@@ -6101,15 +6099,12 @@ mod mark_sentence_anchor_in_display_tests {
 
     #[test]
     fn continues_typing_after_anchor() {
-        assert_eq!(
-            mark_sentence_anchor_in_display("nikj'a'abcd", "a"),
-            "nikjaabcd;"
-        );
+        assert_eq!(mark_sentence_anchor_in_display("nikj'a'hz", "a"), "nikja;hz");
     }
 
     #[test]
-    fn no_anchor_boundary_appends_semicolon() {
-        assert_eq!(mark_sentence_anchor_in_display("nikja", "a"), "nikja;");
+    fn no_anchor_boundary_keeps_display() {
+        assert_eq!(mark_sentence_anchor_in_display("nikja", "a"), "nikja");
     }
 }
 
