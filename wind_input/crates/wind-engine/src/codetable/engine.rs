@@ -415,6 +415,10 @@ impl CodeTableEngine {
         }
         let (show_n, pool_k) = self.sentence_counts();
         let nbest = show_n > 1 || pool_k > 1;
+        // 名次 1 解法的 Viterbi 切分位（各编码单元起点 bitmask），用于定位当前码位。
+        // ⚠️ 不能读 `out.shown[0].boundary`：码表候选的 `boundary` 恒为 0（拼音音节边界的域），
+        // 真正的切分位在 `SentenceResult::boundary` 上。
+        let mut first_boundary = 0u64;
         for (i, r) in decoder
             .decode_nbest_primary(input, &self.dm, pool_k)
             .into_iter()
@@ -424,6 +428,7 @@ impl CodeTableEngine {
             let split = r.split_code(input);
             if rank == 1 {
                 out.split = split.clone();
+                first_boundary = r.boundary;
             }
             let cand = Candidate {
                 text: r.text,
@@ -466,8 +471,8 @@ impl CodeTableEngine {
             out.primary_applied = true;
             // 当前码位 = 名次 1 整句解法的最后一段编码。
             // 不能拿 input 直接按 `'` 切：组合区里的 `'` 可能只是 Viterbi 切分的显示分隔符，
-            // 输入缓冲中并没有它；用实际切分位 boundary 才同时覆盖自动切分与手动分隔符。
-            let seg_code = sentence_last_seg_code(input, out.shown[0].boundary);
+            // 输入缓冲中并没有它；用名次 1 解法自己的切分位才同时覆盖自动切分与手动分隔符。
+            let seg_code = sentence_last_seg_code(input, first_boundary);
             if !seg_code.is_empty() {
                 for hit in self.dm.search(seg_code, super::sentence::MAX_HOMOGRAPHS) {
                     // 只取次选层的第一条；首选已被整句吸收（见 convert 的收敛）。
@@ -1188,7 +1193,13 @@ mod sentence_last_seg_code_tests {
 
     #[test]
     fn auto_split_boundary_takes_last_seg() {
+        assert_eq!(sentence_last_seg_code("nikja", 0b10001), "a");
         assert_eq!(sentence_last_seg_code("nikjd", 0b10001), "d");
+    }
+
+    #[test]
+    fn manual_separator_with_boundary_takes_last_seg() {
+        assert_eq!(sentence_last_seg_code("nikj'a", 0b100000), "a");
     }
 
     #[test]
