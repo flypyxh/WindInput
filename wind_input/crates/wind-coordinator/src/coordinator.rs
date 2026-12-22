@@ -376,6 +376,19 @@ pub(crate) struct CommittedSeg {
     pub(crate) learn: Option<(String, u64)>,
 }
 
+/// 整句态下用户用分号钉住的次选锚点。
+///
+/// 锚点消耗的编码仍留在 `input_buffer` 中，但它的前一位插了 `SPLIT_SEPARATOR`（`'`）作硬边界，
+/// 使引擎把锚点段与前后整句段分开解码；锚点段的文本固定为 `text`，由协调器在候选后处理时
+/// 替换掉引擎对该段的首选解读。这样锚点始终处于组合态、不碰 TSF 已上屏文本，可无损回删。
+#[derive(Debug, Clone)]
+pub(crate) struct SentenceAnchor {
+    /// 锚点段消耗的编码（同时是下一次退格撤销锚点时要恢复的尾段）。
+    pub(crate) code: String,
+    /// 用户钉住的次选文本。
+    pub(crate) text: String,
+}
+
 /// 临拼 / mix 文本透镜从引擎结果取的编码栏形态（见 `State::overlay_forms`），各字段同主路
 /// `preedit_split_body` / `preedit_fp_body` / `preedit_abbrev_body`。空串 = 无此形态。
 #[derive(Debug, Clone, Default)]
@@ -552,6 +565,8 @@ pub(crate) struct State {
     /// 窗口为 0 时的候选列表快照，第一次切换时拍下；每次切换从它重建（见
     /// `cycle_sentence_window`）。与 `sentence_pool` 同生命周期。
     pub(crate) sentence_base: Vec<Candidate>,
+    /// 整句态下分号锚定的次选段；`None` = 没有锚点。缓冲不再含对应 `'<code>` 时惰性失效。
+    pub(crate) sentence_anchor: Option<SentenceAnchor>,
     /// 出简让全用：本次输入中各级简码位的首选，下标 0/1/2 = 码长 1/2/3。值为
     /// `(该级的码, 首选文本)`，记的是用户实际看到的那条（已过滤、调频、候选调整）。
     ///
@@ -2680,6 +2695,7 @@ impl Coordinator {
                 sentence_pool: Vec::new(),
                 sentence_window: 0,
                 sentence_base: Vec::new(),
+                sentence_anchor: None,
                 shortcode_tops: [const { None }; 3],
                 expanded_group: None,
                 candidates: Vec::new(),
