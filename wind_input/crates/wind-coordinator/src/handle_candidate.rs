@@ -6103,7 +6103,7 @@ mod mark_sentence_anchor_in_display_tests {
     fn continues_typing_after_anchor() {
         assert_eq!(
             mark_sentence_anchor_in_display("nikj'a'abcd", "a"),
-            "nikjabcd;"
+            "nikjaabcd;"
         );
     }
 
