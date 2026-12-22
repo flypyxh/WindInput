@@ -129,6 +129,15 @@ pub struct CandidateMeta {
     /// `${correct_pinyin}` 直接用它，不另行切分。
     #[serde(skip)]
     pub hint_syllables: Vec<String>,
+    /// 整句态下「当前码位次选干预位」标记：按 `;` 锚定进整句、继续组合，而不是直接上屏。
+    ///
+    /// 只服务整句态第 2 位的识别；单字模式恒 false，不参与排序、造词与词频记账。
+    #[serde(default, skip)]
+    pub is_sentence_anchor_candidate: bool,
+    /// 整句解按 `SPLIT_SEPARATOR` 切成的各段文本，与 `input_buffer.split('\'')` 段序一一对应
+    /// （空段为空串）。锚点段文本由协调器据此替换，免去重算段边界。
+    #[serde(default, skip)]
+    pub sentence_seg_texts: Option<Vec<String>>,
 }
 
 /// 命令栏动作
