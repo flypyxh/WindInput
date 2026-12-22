@@ -401,6 +401,16 @@ impl CodeTableEngine {
     /// 同混输 `in_code_len_opts()` 的判据）；整串无精确解（对齐 librime `table_translator`，
     /// 否则同一个词以两种身份进列表）。
     ///
+/// 取整句解法最后一段编码：`boundary` 为各编码单元起点的 bitmask，最高位即末段起点。
+/// 含手动分隔符时 `boundary` 同样含各段起点；超长输入（boundary 为 0）退化为按 `'` 切。
+fn sentence_last_seg_code(input: &str, boundary: u64) -> &str {
+    if boundary == 0 {
+        return input.rsplit(SPLIT_SEPARATOR).next().unwrap_or(input);
+    }
+    let start = (63 - boundary.leading_zeros()) as usize;
+    input.get(start..).unwrap_or(input)
+}
+
     /// 返回露在候选里的整句（按名次）、切换键用的池子、名次 1 的切分串。
     fn decode_sentence(&self, input: &str, candidates: &[Candidate]) -> SentenceOutput {
         let mut out = SentenceOutput::default();
@@ -464,8 +474,10 @@ impl CodeTableEngine {
         }
         if !out.shown.is_empty() {
             out.primary_applied = true;
-            // 当前码位 = 整句末段码（无手动分隔符时即整串的最后一段）。
-            let seg_code = input.split(SPLIT_SEPARATOR).next_back().unwrap_or(input);
+            // 当前码位 = 名次 1 整句解法的最后一段编码。
+            // 不能拿 input 直接按 `'` 切：组合区里的 `'` 可能只是 Viterbi 切分的显示分隔符，
+            // 输入缓冲中并没有它；用实际切分位 boundary 才同时覆盖自动切分与手动分隔符。
+            let seg_code = sentence_last_seg_code(input, out.shown[0].boundary);
             if !seg_code.is_empty() {
                 for hit in self.dm.search(seg_code, super::sentence::MAX_HOMOGRAPHS) {
                     // 只取次选层的第一条；首选已被整句吸收（见 convert 的收敛）。
@@ -1169,3 +1181,23 @@ impl ExtendedEngine for CodeTableEngine {
 #[cfg(test)]
 #[path = "engine_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod sentence_last_seg_code_tests {
+    use super::sentence_last_seg_code;
+
+    #[test]
+    fn auto_split_boundary_takes_last_seg() {
+        assert_eq!(sentence_last_seg_code("nikjd", 0b10001), "d");
+    }
+
+    #[test]
+    fn manual_separator_boundary_takes_last_seg() {
+        assert_eq!(sentence_last_seg_code("nikj'd", 0b100000), "d");
+    }
+
+    #[test]
+    fn zero_boundary_falls_back_to_separator() {
+        assert_eq!(sentence_last_seg_code("nikj'd", 0), "d");
+    }
+}
