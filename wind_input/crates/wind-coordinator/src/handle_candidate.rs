@@ -2554,7 +2554,7 @@ impl Coordinator {
                 .input_buffer
                 .split('\'')
                 .nth(a.seg_idx)
-                .map_or(true, |seg| !seg.starts_with(&a.code))
+                .is_none_or(|seg| !seg.starts_with(&a.code))
         }) {
             state.sentence_anchor = None;
         }
@@ -2791,7 +2791,6 @@ impl Coordinator {
         state.input_cursor_pos = state.input_buffer.len();
         state.sentence_anchor = Some(crate::coordinator::SentenceAnchor {
             code: cand.code.clone(),
-            text: cand.text.clone(),
             seg_idx,
             prefix_texts,
         });
