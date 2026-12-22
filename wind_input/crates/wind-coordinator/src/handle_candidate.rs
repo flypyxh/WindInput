@@ -243,11 +243,20 @@ fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
     out
 }
 
-/// 锚定态下只屏蔽与任一锚点同码的次选干预位（回删到锚点段时避免重复叠加分隔符），
-/// 续打码位的新次选干预位必须保留，否则整句锚定只能用一次。
-fn retain_sentence_anchor_candidates(candidates: &mut Vec<Candidate>, anchor_codes: &[String]) {
+/// 锚定态下只屏蔽「末段就是已锚点段」时同码的次选干预位（回删到锚点段时避免重复叠加分隔符）。
+/// 引擎只为 `input_buffer` 最后一个硬边界段生成次选干预位；锚点段已闭合为 `'<code>'`，
+/// 续打的新段即使码与旧锚点完全相同（如 `keyivj;` 后续打 `vj`），也必须保留其次选。
+fn retain_sentence_anchor_candidates(
+    candidates: &mut Vec<Candidate>,
+    anchors: &[SentenceAnchor],
+    segs_len: usize,
+) {
+    let last_seg = segs_len.saturating_sub(1);
     candidates.retain(|c| {
-        !(c.meta.is_sentence_anchor_candidate && anchor_codes.iter().any(|code| code == &c.code))
+        !(c.meta.is_sentence_anchor_candidate
+            && anchors
+                .iter()
+                .any(|a| a.seg_idx == last_seg && a.code == c.code))
     });
 }
 
@@ -2869,8 +2878,7 @@ impl Coordinator {
                 *split = marked.into();
             }
         }
-        let anchor_codes: Vec<String> = anchors.iter().map(|a| a.code.clone()).collect();
-        retain_sentence_anchor_candidates(&mut state.candidates, &anchor_codes);
+        retain_sentence_anchor_candidates(&mut state.candidates, anchors, segs.len());
         let mut marked = if state.preedit_codetable_body.is_empty() {
             state.input_buffer.clone()
         } else {
@@ -6200,9 +6208,27 @@ mod sentence_anchor_tests {
             anchor_cand("k", "可以"),
             anchor_cand("hc", "好"),
         ];
-        retain_sentence_anchor_candidates(&mut cands, &["k".to_string()]);
+        // 锚点段在 seg_idx=1，末段是 seg_idx=2 的 "hc"。
+        retain_sentence_anchor_candidates(&mut cands, &[anchor("k", 1, "可以")], 3);
         assert_eq!(cands.len(), 2);
         assert_eq!(cands[1].code, "hc");
+        assert!(cands[1].meta.is_sentence_anchor_candidate);
+    }
+
+    #[test]
+    fn keeps_same_code_when_it_reappears_in_a_later_segment() {
+        // keyivj; 之后续打 vj：锚点 "vj" 在 seg_idx=1，末段 seg_idx=2 又是 "vj"，
+        // 次选「直接」必须照常出现。
+        let mut cands = vec![
+            Candidate {
+                text: "可以直接告诉我这是可以占".into(),
+                ..Default::default()
+            },
+            anchor_cand("vj", "直接"),
+        ];
+        retain_sentence_anchor_candidates(&mut cands, &[anchor("vj", 1, "直接")], 3);
+        assert_eq!(cands.len(), 2);
+        assert_eq!(cands[1].code, "vj");
         assert!(cands[1].meta.is_sentence_anchor_candidate);
     }
 }
