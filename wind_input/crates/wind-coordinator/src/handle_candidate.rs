@@ -228,12 +228,17 @@ pub(crate) fn place_sentence_block(candidates: &mut Vec<Candidate>, show: usize)
     *candidates = block;
 }
 
-/// 编码区用末尾分号表达「此串含 `;` 锚定的次选段」：去掉锚点段前的 `'`，
+/// 编码区用末尾分号表达「此串含 `;` 锚定的次选段」：去掉锚点段前后那对 `'`，
 /// 在显示串末尾加 `;`。缓冲里仍保留 `'` 作引擎硬切分边界，只改显示层，不写汉字进编码区。
 fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
-    let needle = format!("'{anchor_code}");
+    let needle = format!("'{anchor_code}'");
     let base = if let Some(pos) = display.rfind(&needle) {
-        format!("{}{}", &display[..pos], &display[pos + 1..])
+        format!(
+            "{}{}{}",
+            &display[..pos],
+            anchor_code,
+            &display[pos + needle.len()..]
+        )
     } else {
         display.to_string()
     };
@@ -2542,13 +2547,15 @@ impl Coordinator {
         state.sentence_pool.clear();
         state.sentence_window = 0;
         state.sentence_base.clear();
-        // 锚点随缓冲失效：缓冲被清空 / Esc / 切模式 / 上屏后不再含 `'<code>`，惰性清理，
+        // 锚点随缓冲失效：缓冲被清空 / Esc / 切模式 / 上屏后锚点段不再以 `code` 开头，惰性清理，
         // 不必在十几个清缓冲点逐一复位。
-        if state
-            .sentence_anchor
-            .as_ref()
-            .is_some_and(|a| !state.input_buffer.contains(&format!("'{}", a.code)))
-        {
+        if state.sentence_anchor.as_ref().is_some_and(|a| {
+            state
+                .input_buffer
+                .split('\'')
+                .nth(a.seg_idx)
+                .map_or(true, |seg| !seg.starts_with(&a.code))
+        }) {
             state.sentence_anchor = None;
         }
         if state.input_buffer.is_empty() {
@@ -2744,8 +2751,8 @@ impl Coordinator {
             .map(|n| n as usize - 1)
     }
 
-    /// 把整句态下第 2 位的次选干预位钉成锚点：锚点段编码留在缓冲里，前插 `'` 作硬边界，
-    /// 锚点文本记进 `State::sentence_anchor`，刷新候选后仍留在组合态。
+    /// 把整句态下第 2 位的次选干预位钉成锚点：锚点段编码前后各插 `'` 作硬边界，
+    /// 使续打的新码另起一段、不再改变已固定的前缀；前缀文本与段序号记进 `State::sentence_anchor`。
     ///
     /// 返回 `None` = 不满足锚定条件（调用方回落为普通上屏）。
     pub(crate) fn anchor_sentence_candidate(
@@ -2760,12 +2767,33 @@ impl Coordinator {
             return None;
         }
         let quote_pos = state.input_buffer.len() - cand.code.len();
+        let seg_idx = state.input_buffer[..quote_pos].matches('\'').count() + 1;
+        // 锚定时拍下整句 #1 的 0..=seg_idx 段文本作为固定前缀，续打只改后续段。
+        let mut prefix_texts = state
+            .candidates
+            .iter()
+            .find(|c| c.is_sentence && c.sentence_rank == 1)
+            .and_then(|c| c.meta.sentence_seg_texts.clone())
+            .unwrap_or_default();
+        prefix_texts.truncate(seg_idx + 1);
+        while prefix_texts.len() < seg_idx {
+            prefix_texts.push(String::new());
+        }
+        if prefix_texts.len() == seg_idx {
+            prefix_texts.push(cand.text.clone());
+        } else {
+            prefix_texts[seg_idx] = cand.text.clone();
+        }
         state.input_buffer.insert(quote_pos, '\'');
+        let tail_pos = quote_pos + 1 + cand.code.len();
+        state.input_buffer.insert(tail_pos, '\'');
         state.input_buffer_cased.clear();
         state.input_cursor_pos = state.input_buffer.len();
         state.sentence_anchor = Some(crate::coordinator::SentenceAnchor {
             code: cand.code.clone(),
             text: cand.text.clone(),
+            seg_idx,
+            prefix_texts,
         });
         self.update_candidates(state);
         let display = state.preedit.clone();
@@ -2777,18 +2805,16 @@ impl Coordinator {
         })
     }
 
-    /// 退格撤销最后一个整句次选锚点：删掉锚点段前的 `'`，还原为普通整句态。
+    /// 退格撤销最后一个整句次选锚点：仅当缓冲恰以 `'<code>'` 结尾（后续码已退净）时
+    /// 删掉前后一对 `'`，还原为普通整句态；否则先由普通 Backspace 退掉后续码。
     pub(crate) fn undo_sentence_anchor(&self, state: &mut State) -> Option<KeyAction> {
         let anchor = state.sentence_anchor.clone()?;
-        let quote_pos = state
-            .input_buffer
-            .len()
-            .checked_sub(anchor.code.len() + 1)?;
-        if state.input_buffer.as_bytes().get(quote_pos) != Some(&b'\'')
-            || !state.input_buffer[quote_pos + 1..].ends_with(&anchor.code)
-        {
+        let suffix = format!("'{}'", anchor.code);
+        if !state.input_buffer.ends_with(&suffix) {
             return None;
         }
+        let quote_pos = state.input_buffer.len() - suffix.len();
+        state.input_buffer.remove(state.input_buffer.len() - 1);
         state.input_buffer.remove(quote_pos);
         state.input_buffer_cased.clear();
         state.sentence_anchor = None;
@@ -2803,19 +2829,23 @@ impl Coordinator {
         })
     }
 
-    /// 把锚点文本钉进整句候选：按 `SPLIT_SEPARATOR` 的段序替换锚点段，
-    /// 使整句 #1 / #2 显示用户选的次选，而非引擎对该段的首选解读。
-    /// 编码区不写入汉字，只把锚点段前的 `'` 显示成 `;`（见 `mark_sentence_anchor_in_display`）。
+    /// 把锚点段及之前所有段的固定文本钉进整句候选：续打只影响锚点段之后的新段，
+    /// 之前已选的次选与整句前缀不会被重算成首选。
+    /// 编码区不写入汉字，只以末尾 `;` 表达锚定态（见 `mark_sentence_anchor_in_display`）。
     /// 已锚定后移除次选干预位，避免同一个锚点被重复触发、叠加分隔符。
     fn apply_sentence_anchor(&self, state: &mut State) {
         let Some(anchor) = state.sentence_anchor.clone() else {
             return;
         };
         let segs: Vec<&str> = state.input_buffer.split('\'').collect();
-        let Some(seg_idx) = segs.iter().position(|s| *s == anchor.code) else {
+        let seg_idx = anchor.seg_idx;
+        if segs.len() <= seg_idx
+            || anchor.prefix_texts.len() != seg_idx + 1
+            || !segs[seg_idx].starts_with(&anchor.code)
+        {
             state.sentence_anchor = None;
             return;
-        };
+        }
         for c in &mut state.candidates {
             if !c.is_sentence {
                 continue;
@@ -2823,10 +2853,10 @@ impl Coordinator {
             let Some(ref mut texts) = c.meta.sentence_seg_texts else {
                 continue;
             };
-            if texts.len() != segs.len() || texts[seg_idx].is_empty() {
+            if texts.len() != segs.len() {
                 continue;
             }
-            texts[seg_idx] = anchor.text.clone();
+            texts[..=seg_idx].copy_from_slice(&anchor.prefix_texts);
             c.text = texts.concat();
             if let Some(ref mut split) = c.meta.preedit_split {
                 *split = mark_sentence_anchor_in_display(split, &anchor.code).into();
@@ -6061,18 +6091,18 @@ mod mark_sentence_anchor_in_display_tests {
     use super::mark_sentence_anchor_in_display;
 
     #[test]
-    fn drops_anchor_quote_and_appends_trailing_semicolon() {
-        assert_eq!(mark_sentence_anchor_in_display("nikj'a", "a"), "nikja;");
+    fn drops_anchor_quotes_and_appends_trailing_semicolon() {
+        assert_eq!(mark_sentence_anchor_in_display("nikj'a'", "a"), "nikja;");
     }
 
     #[test]
     fn keeps_auto_split_quotes() {
-        assert_eq!(mark_sentence_anchor_in_display("n'ikj'a", "a"), "n'ikja;");
+        assert_eq!(mark_sentence_anchor_in_display("n'ikj'a'", "a"), "n'ikja;");
     }
 
     #[test]
     fn continues_typing_after_anchor() {
-        assert_eq!(mark_sentence_anchor_in_display("nikj'ab", "a"), "nikjab;");
+        assert_eq!(mark_sentence_anchor_in_display("nikj'a'abcd", "a"), "nikjabcd;");
     }
 
     #[test]
