@@ -243,10 +243,27 @@ fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
     out
 }
 
-/// 锚定态下只屏蔽与当前锚点同码的次选干预位（退格回到锚点段时避免重复锚定），
+/// 锚定态下只屏蔽与任一锚点同码的次选干预位（回删到锚点段时避免重复叠加分隔符），
 /// 续打码位的新次选干预位必须保留，否则整句锚定只能用一次。
-fn retain_sentence_anchor_candidate(candidates: &mut Vec<Candidate>, anchor_code: &str) {
-    candidates.retain(|c| !(c.meta.is_sentence_anchor_candidate && c.code == anchor_code));
+fn retain_sentence_anchor_candidates(candidates: &mut Vec<Candidate>, anchor_codes: &[String]) {
+    candidates.retain(|c| {
+        !(c.meta.is_sentence_anchor_candidate && anchor_codes.iter().any(|code| code == &c.code))
+    });
+}
+
+/// 把各锚点段的固定文本钉进整句段文本数组；段数与缓冲分段不一致时返回 false（本条候选不处理）。
+/// 锚点段序号在插入硬边界 `'` 后确定，与 `input_buffer.split('\'')` 段序一一对应，
+/// 因此即使锚定前整串无手动 `'`、`seg_texts` 只有 1 段，锚定后也能准确替换末段首选而不叠加。
+fn apply_anchor_texts(texts: &mut [String], segs_len: usize, anchors: &[SentenceAnchor]) -> bool {
+    if texts.len() != segs_len {
+        return false;
+    }
+    for a in anchors {
+        if let Some(t) = texts.get_mut(a.seg_idx) {
+            *t = a.text.clone();
+        }
+    }
+    true
 }
 
 /// 整句切换键：把显示窗口在整句池里向后滚一格并回卷，换掉候选里露出的整句。
@@ -2553,15 +2570,13 @@ impl Coordinator {
         state.sentence_base.clear();
         // 锚点随缓冲失效：缓冲被清空 / Esc / 切模式 / 上屏后锚点段不再以 `code` 开头，惰性清理，
         // 不必在十几个清缓冲点逐一复位。
-        if state.sentence_anchor.as_ref().is_some_and(|a| {
+        state.sentence_anchor.retain(|a| {
             state
                 .input_buffer
                 .split('\'')
                 .nth(a.seg_idx)
-                .is_none_or(|seg| !seg.starts_with(&a.code))
-        }) {
-            state.sentence_anchor = None;
-        }
+                .is_some_and(|seg| seg.starts_with(&a.code))
+        });
         if state.input_buffer.is_empty() {
             state.has_more = false;
             state.candidate_input.clear();
@@ -2756,7 +2771,7 @@ impl Coordinator {
     }
 
     /// 把整句态下第 2 位的次选干预位钉成锚点：锚点段编码前后各插 `'` 作硬边界，
-    /// 使续打的新码另起一段、不再改变已固定的前缀；前缀文本与段序号记进 `State::sentence_anchor`。
+    /// 使续打的新码另起一段、不再改变已固定的前缀；段序号与次选文本记进 `State::sentence_anchor`。
     ///
     /// 返回 `None` = 不满足锚定条件（调用方回落为普通上屏）。
     pub(crate) fn anchor_sentence_candidate(
@@ -2772,32 +2787,18 @@ impl Coordinator {
         }
         let quote_pos = state.input_buffer.len() - cand.code.len();
         let seg_idx = state.input_buffer[..quote_pos].matches('\'').count() + 1;
-        // 锚定时拍下整句 #1 的 0..=seg_idx 段文本作为固定前缀，续打只改后续段。
-        let mut prefix_texts = state
-            .candidates
-            .iter()
-            .find(|c| c.is_sentence && c.sentence_rank == 1)
-            .and_then(|c| c.meta.sentence_seg_texts.clone())
-            .unwrap_or_default();
-        prefix_texts.truncate(seg_idx + 1);
-        while prefix_texts.len() < seg_idx {
-            prefix_texts.push(String::new());
-        }
-        if prefix_texts.len() == seg_idx {
-            prefix_texts.push(cand.text.clone());
-        } else {
-            prefix_texts[seg_idx] = cand.text.clone();
-        }
         state.input_buffer.insert(quote_pos, '\'');
         let tail_pos = quote_pos + 1 + cand.code.len();
         state.input_buffer.insert(tail_pos, '\'');
         state.input_buffer_cased.clear();
         state.input_cursor_pos = state.input_buffer.len();
-        state.sentence_anchor = Some(crate::coordinator::SentenceAnchor {
-            code: cand.code.clone(),
-            seg_idx,
-            prefix_texts,
-        });
+        state
+            .sentence_anchor
+            .push(crate::coordinator::SentenceAnchor {
+                code: cand.code.clone(),
+                seg_idx,
+                text: cand.text.clone(),
+            });
         self.update_candidates(state);
         let display = state.preedit.clone();
         let caret_pos = self.composition_caret(state);
@@ -2811,7 +2812,7 @@ impl Coordinator {
     /// 退格撤销最后一个整句次选锚点：仅当缓冲恰以 `'<code>'` 结尾（后续码已退净）时
     /// 删掉前后一对 `'`，还原为普通整句态；否则先由普通 Backspace 退掉后续码。
     pub(crate) fn undo_sentence_anchor(&self, state: &mut State) -> Option<KeyAction> {
-        let anchor = state.sentence_anchor.clone()?;
+        let anchor = state.sentence_anchor.last().cloned()?;
         let suffix = format!("'{}'", anchor.code);
         if !state.input_buffer.ends_with(&suffix) {
             return None;
@@ -2820,7 +2821,7 @@ impl Coordinator {
         state.input_buffer.remove(state.input_buffer.len() - 1);
         state.input_buffer.remove(quote_pos);
         state.input_buffer_cased.clear();
-        state.sentence_anchor = None;
+        state.sentence_anchor.pop();
         state.input_cursor_pos = state.input_buffer.len();
         self.update_candidates(state);
         let display = state.preedit.clone();
@@ -2832,23 +2833,23 @@ impl Coordinator {
         })
     }
 
-    /// 把锚点段及之前所有段的固定文本钉进整句候选：续打只影响锚点段之后的新段，
+    /// 把每个锚点段的固定文本钉进整句候选：续打只影响最后一个锚点段之后的新段，
     /// 之前已选的次选与整句前缀不会被重算成首选。
-    /// 编码区不写入汉字，只以末尾 `;` 表达锚定态（见 `mark_sentence_anchor_in_display`）。
-    /// 已锚定后移除次选干预位，避免同一个锚点被重复触发、叠加分隔符。
+    /// 编码区不写入汉字，只以每个锚点段闭合 `'` → `;` 表达锚定态（见 `mark_sentence_anchor_in_display`）。
+    /// 已锚定后仅屏蔽同码次选干预位，新码位的次选照常出现。
     fn apply_sentence_anchor(&self, state: &mut State) {
-        let Some(anchor) = state.sentence_anchor.clone() else {
-            return;
-        };
-        let segs: Vec<&str> = state.input_buffer.split('\'').collect();
-        let seg_idx = anchor.seg_idx;
-        if segs.len() <= seg_idx
-            || anchor.prefix_texts.len() != seg_idx + 1
-            || !segs[seg_idx].starts_with(&anchor.code)
-        {
-            state.sentence_anchor = None;
+        if state.sentence_anchor.is_empty() {
             return;
         }
+        let segs: Vec<&str> = state.input_buffer.split('\'').collect();
+        state.sentence_anchor.retain(|a| {
+            segs.get(a.seg_idx)
+                .is_some_and(|seg| seg.starts_with(&a.code))
+        });
+        if state.sentence_anchor.is_empty() {
+            return;
+        }
+        let anchors = &state.sentence_anchor;
         for c in &mut state.candidates {
             if !c.is_sentence {
                 continue;
@@ -2856,22 +2857,29 @@ impl Coordinator {
             let Some(ref mut texts) = c.meta.sentence_seg_texts else {
                 continue;
             };
-            if texts.len() != segs.len() {
+            if !apply_anchor_texts(texts, segs.len(), anchors) {
                 continue;
             }
-            texts[..=seg_idx].clone_from_slice(&anchor.prefix_texts);
             c.text = texts.concat();
             if let Some(ref mut split) = c.meta.preedit_split {
-                *split = mark_sentence_anchor_in_display(split, &anchor.code).into();
+                let mut marked = split.to_string();
+                for a in anchors {
+                    marked = mark_sentence_anchor_in_display(&marked, &a.code);
+                }
+                *split = marked.into();
             }
         }
-        retain_sentence_anchor_candidate(&mut state.candidates, &anchor.code);
-        let body = if state.preedit_codetable_body.is_empty() {
+        let anchor_codes: Vec<String> = anchors.iter().map(|a| a.code.clone()).collect();
+        retain_sentence_anchor_candidates(&mut state.candidates, &anchor_codes);
+        let mut marked = if state.preedit_codetable_body.is_empty() {
             state.input_buffer.clone()
         } else {
             state.preedit_codetable_body.clone()
         };
-        state.preedit_codetable_body = mark_sentence_anchor_in_display(&body, &anchor.code);
+        for a in anchors {
+            marked = mark_sentence_anchor_in_display(&marked, &a.code);
+        }
+        state.preedit_codetable_body = marked;
     }
 
     /// 选中「当前页第 `offset` 项」（0=首选），按当前活跃模式派发到各自的选中出口。越界返回 `None`，
@@ -6132,11 +6140,20 @@ mod pin_at_offered_tests {
 }
 
 #[cfg(test)]
-mod retain_sentence_anchor_candidate_tests {
-    use super::retain_sentence_anchor_candidate;
+mod sentence_anchor_tests {
+    use super::{apply_anchor_texts, retain_sentence_anchor_candidates};
+    use crate::coordinator::SentenceAnchor;
     use wind_candidate::{Candidate, CandidateMeta};
 
-    fn anchor(code: &str, text: &str) -> Candidate {
+    fn anchor(code: &str, seg_idx: usize, text: &str) -> SentenceAnchor {
+        SentenceAnchor {
+            code: code.into(),
+            seg_idx,
+            text: text.into(),
+        }
+    }
+
+    fn anchor_cand(code: &str, text: &str) -> Candidate {
         Candidate {
             code: code.to_string(),
             text: text.to_string(),
@@ -6149,16 +6166,41 @@ mod retain_sentence_anchor_candidate_tests {
     }
 
     #[test]
+    fn replaces_last_segment_without_duplicating_primary() {
+        // womfk 锚定 k 的次选「可以」后，引擎按硬边界解出 ["我们", "可", ""]
+        let mut texts = vec!["我们".into(), "可".into(), String::new()];
+        let anchors = vec![anchor("k", 1, "可以")];
+        assert!(apply_anchor_texts(&mut texts, 3, &anchors));
+        assert_eq!(texts.concat(), "我们可以");
+    }
+
+    #[test]
+    fn keeps_earlier_anchor_when_typing_more() {
+        let mut texts = vec!["你看".into(), "啊".into(), "好".into()];
+        let anchors = vec![anchor("a", 1, "啊")];
+        assert!(apply_anchor_texts(&mut texts, 3, &anchors));
+        assert_eq!(texts.concat(), "你看啊好");
+    }
+
+    #[test]
+    fn multiple_anchors_are_all_pinned() {
+        let mut texts = vec!["我们".into(), "可以".into(), "安装".into(), String::new()];
+        let anchors = vec![anchor("k", 1, "可以"), anchor("a", 2, "安装")];
+        assert!(apply_anchor_texts(&mut texts, 4, &anchors));
+        assert_eq!(texts.concat(), "我们可以安装");
+    }
+
+    #[test]
     fn drops_only_same_code_and_keeps_new_anchor_candidate() {
         let mut cands = vec![
             Candidate {
-                text: "比如你看啊安装好了".into(),
+                text: "我们可以".into(),
                 ..Default::default()
             },
-            anchor("a", "啊"),
-            anchor("hc", "好"),
+            anchor_cand("k", "可以"),
+            anchor_cand("hc", "好"),
         ];
-        retain_sentence_anchor_candidate(&mut cands, "a");
+        retain_sentence_anchor_candidates(&mut cands, &["k".to_string()]);
         assert_eq!(cands.len(), 2);
         assert_eq!(cands[1].code, "hc");
         assert!(cands[1].meta.is_sentence_anchor_candidate);
