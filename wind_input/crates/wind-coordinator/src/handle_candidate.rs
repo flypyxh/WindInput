@@ -212,10 +212,18 @@ pub(crate) fn place_sentence_block(candidates: &mut Vec<Candidate>, show: usize)
     if show <= 1 || candidates.iter().filter(|c| in_block(c)).count() < 2 {
         return;
     }
-    let (mut block, rest): (Vec<Candidate>, Vec<Candidate>) = std::mem::take(candidates)
+    let (mut block, mut rest): (Vec<Candidate>, Vec<Candidate>) = std::mem::take(candidates)
         .into_iter()
         .partition(|c| in_block(c));
     block.sort_by_key(|c| c.sentence_rank);
+    // 次选干预位恒留在第 2 位（整句 #1 之后、整句 #2 之前），不随整句块前置被挤到后面。
+    if let Some(pos) = rest
+        .iter()
+        .position(|c| c.meta.is_sentence_anchor_candidate)
+    {
+        let anchor = rest.remove(pos);
+        block.insert(1.min(block.len()), anchor);
+    }
     block.extend(rest);
     *candidates = block;
 }
@@ -2522,6 +2530,15 @@ impl Coordinator {
         state.sentence_pool.clear();
         state.sentence_window = 0;
         state.sentence_base.clear();
+        // 锚点随缓冲失效：缓冲被清空 / Esc / 切模式 / 上屏后不再含 `'<code>`，惰性清理，
+        // 不必在十几个清缓冲点逐一复位。
+        if state
+            .sentence_anchor
+            .as_ref()
+            .is_some_and(|a| !state.input_buffer.contains(&format!("'{}", a.code)))
+        {
+            state.sentence_anchor = None;
+        }
         if state.input_buffer.is_empty() {
             state.has_more = false;
             state.candidate_input.clear();
@@ -2556,6 +2573,7 @@ impl Coordinator {
         };
         let t0 = std::time::Instant::now();
         let (engine_count, outcome) = self.build_candidates_at_cursor(state, limit);
+        self.apply_sentence_anchor(state);
         let t_build = t0.elapsed();
         // 引导字母的「重复上屏」：输入恰为单个引导字母时，把最近一次上屏内容注入候选顶部。
         // 资格判定见 `leading_letter_repeat_text`。传当前帧是否已有候选：隐式来源只填空帧，
@@ -2712,6 +2730,101 @@ impl Coordinator {
         self.session_action_for(key_code, false, true)?
             .candidate_ordinal()
             .map(|n| n as usize - 1)
+    }
+
+    /// 把整句态下第 2 位的次选干预位钉成锚点：锚点段编码留在缓冲里，前插 `'` 作硬边界，
+    /// 锚点文本记进 `State::sentence_anchor`，刷新候选后仍留在组合态。
+    ///
+    /// 返回 `None` = 不满足锚定条件（调用方回落为普通上屏）。
+    pub(crate) fn anchor_sentence_candidate(
+        &self,
+        state: &mut State,
+        cand: &Candidate,
+    ) -> Option<KeyAction> {
+        if !cand.meta.is_sentence_anchor_candidate || cand.code.is_empty() {
+            return None;
+        }
+        if !state.input_buffer.ends_with(&cand.code) {
+            return None;
+        }
+        let quote_pos = state.input_buffer.len() - cand.code.len();
+        state.input_buffer.insert(quote_pos, '\'');
+        state.input_buffer_cased.clear();
+        state.input_cursor_pos = state.input_buffer.len();
+        state.sentence_anchor = Some(crate::coordinator::SentenceAnchor {
+            code: cand.code.clone(),
+            text: cand.text.clone(),
+        });
+        self.update_candidates(state);
+        let display = state.preedit.clone();
+        let caret_pos = self.composition_caret(state);
+        self.notify_ui_update(state);
+        Some(KeyAction::UpdateComposition {
+            caret_pos,
+            text: display,
+        })
+    }
+
+    /// 退格撤销最后一个整句次选锚点：删掉锚点段前的 `'`，还原为普通整句态。
+    pub(crate) fn undo_sentence_anchor(&self, state: &mut State) -> Option<KeyAction> {
+        let anchor = state.sentence_anchor.clone()?;
+        let quote_pos = state
+            .input_buffer
+            .len()
+            .checked_sub(anchor.code.len() + 1)?;
+        if state.input_buffer.as_bytes().get(quote_pos) != Some(&b'\'')
+            || !state.input_buffer[quote_pos + 1..].ends_with(&anchor.code)
+        {
+            return None;
+        }
+        state.input_buffer.remove(quote_pos);
+        state.input_buffer_cased.clear();
+        state.sentence_anchor = None;
+        state.input_cursor_pos = state.input_buffer.len();
+        self.update_candidates(state);
+        let display = state.preedit.clone();
+        let caret_pos = self.composition_caret(state);
+        self.notify_ui_update(state);
+        Some(KeyAction::UpdateComposition {
+            caret_pos,
+            text: display,
+        })
+    }
+
+    /// 把锚点文本钉进整句候选与编码栏：按 `SPLIT_SEPARATOR` 的段序替换锚点段，
+    /// 使整句 #1 / #2 与组合区都显示用户选的次选，而非引擎对该段的首选解读。
+    fn apply_sentence_anchor(&self, state: &mut State) {
+        let Some(anchor) = state.sentence_anchor.clone() else {
+            return;
+        };
+        let segs: Vec<&str> = state.input_buffer.split('\'').collect();
+        let Some(seg_idx) = segs.iter().position(|s| *s == anchor.code) else {
+            state.sentence_anchor = None;
+            return;
+        };
+        for c in &mut state.candidates {
+            if !c.is_sentence {
+                continue;
+            }
+            let Some(ref mut texts) = c.meta.sentence_seg_texts else {
+                continue;
+            };
+            if texts.len() != segs.len() || texts[seg_idx].is_empty() {
+                continue;
+            }
+            texts[seg_idx] = anchor.text.clone();
+            c.text = texts.concat();
+        }
+        let body = if state.preedit_codetable_body.is_empty() {
+            state.input_buffer.clone()
+        } else {
+            state.preedit_codetable_body.clone()
+        };
+        let mut body_segs: Vec<String> = body.split('\'').map(|s| s.to_string()).collect();
+        if body_segs.len() == segs.len() {
+            body_segs[seg_idx] = anchor.text.clone();
+            state.preedit_codetable_body = body_segs.join("");
+        }
     }
 
     /// 选中「当前页第 `offset` 项」（0=首选），按当前活跃模式派发到各自的选中出口。越界返回 `None`，
