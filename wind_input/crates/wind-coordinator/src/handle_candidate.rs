@@ -228,6 +228,20 @@ pub(crate) fn place_sentence_block(candidates: &mut Vec<Candidate>, show: usize)
     *candidates = block;
 }
 
+/// 编码区用分号表达「该段由 `;` 锚定的次选参与组句」：把显示串中锚点段前的 `'`
+/// 替换成 `;`。缓冲里仍保留 `'` 作引擎的硬切分边界，只改显示层，不把汉字写进编码区。
+fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
+    let suffix = format!("'{anchor_code}");
+    let Some(pos) = display.rfind(&suffix) else {
+        return display.to_string();
+    };
+    let mut out = String::with_capacity(display.len());
+    out.push_str(&display[..pos]);
+    out.push(';');
+    out.push_str(&display[pos + 1..]);
+    out
+}
+
 /// 整句切换键：把显示窗口在整句池里向后滚一格并回卷，换掉候选里露出的整句。
 ///
 /// 返回换完后窗口第一条的下标（供调用方落高亮）；池子不足两条、或候选里没有露出的整句时
@@ -2791,8 +2805,10 @@ impl Coordinator {
         })
     }
 
-    /// 把锚点文本钉进整句候选与编码栏：按 `SPLIT_SEPARATOR` 的段序替换锚点段，
-    /// 使整句 #1 / #2 与组合区都显示用户选的次选，而非引擎对该段的首选解读。
+    /// 把锚点文本钉进整句候选：按 `SPLIT_SEPARATOR` 的段序替换锚点段，
+    /// 使整句 #1 / #2 显示用户选的次选，而非引擎对该段的首选解读。
+    /// 编码区不写入汉字，只把锚点段前的 `'` 显示成 `;`（见 `mark_sentence_anchor_in_display`）。
+    /// 已锚定后移除次选干预位，避免同一个锚点被重复触发、叠加分隔符。
     fn apply_sentence_anchor(&self, state: &mut State) {
         let Some(anchor) = state.sentence_anchor.clone() else {
             return;
@@ -2814,17 +2830,19 @@ impl Coordinator {
             }
             texts[seg_idx] = anchor.text.clone();
             c.text = texts.concat();
+            if let Some(ref mut split) = c.meta.preedit_split {
+                *split = mark_sentence_anchor_in_display(split, &anchor.code);
+            }
         }
+        state
+            .candidates
+            .retain(|c| !c.meta.is_sentence_anchor_candidate);
         let body = if state.preedit_codetable_body.is_empty() {
             state.input_buffer.clone()
         } else {
             state.preedit_codetable_body.clone()
         };
-        let mut body_segs: Vec<String> = body.split('\'').map(|s| s.to_string()).collect();
-        if body_segs.len() == segs.len() {
-            body_segs[seg_idx] = anchor.text.clone();
-            state.preedit_codetable_body = body_segs.join("");
-        }
+        state.preedit_codetable_body = mark_sentence_anchor_in_display(&body, &anchor.code);
     }
 
     /// 选中「当前页第 `offset` 项」（0=首选），按当前活跃模式派发到各自的选中出口。越界返回 `None`，
@@ -6031,6 +6049,26 @@ pub(crate) fn cut_position(
 #[cfg(test)]
 #[path = "handle_candidate_mobile_limit_tests.rs"]
 mod mobile_limit_tests;
+
+#[cfg(test)]
+mod mark_sentence_anchor_in_display_tests {
+    use super::mark_sentence_anchor_in_display;
+
+    #[test]
+    fn replaces_quote_before_anchor_code_with_semicolon() {
+        assert_eq!(mark_sentence_anchor_in_display("nikj'a", "a"), "nikj;a");
+    }
+
+    #[test]
+    fn keeps_auto_split_quotes() {
+        assert_eq!(mark_sentence_anchor_in_display("n'ikj'a", "a"), "n'ikj;a");
+    }
+
+    #[test]
+    fn no_anchor_boundary_keeps_display() {
+        assert_eq!(mark_sentence_anchor_in_display("nikja", "a"), "nikja");
+    }
+}
 
 #[cfg(test)]
 mod pin_at_offered_tests {
