@@ -319,13 +319,29 @@ impl Coordinator {
         let screen = screen_verb
             || (matches!(key_code, keymap::VK_PRIOR | keymap::VK_NEXT)
                 && self.rt().config.ui.candidate.grid_pageupdown_screen);
-        if screen {
-            self.grid_page(state, down)
-        } else if down && self.rt().config.ui.candidate.grid_page_skip_numbered {
+        let skip_numbered = down && self.rt().config.ui.candidate.grid_page_skip_numbered;
+        // 翻屏键（如 `]`）在跳过带序号行开启、且带序号行全落在当前可见区内时，
+        // 也先逐行跳到第一行无序号行；再按才整屏翻到下一屏。可见区装不下带序号行时
+        // 不逐行跳（否则 `grid_follow` 会把上一屏的行顶到首行）。
+        if skip_numbered && (!screen || self.grid_screen_should_skip_numbered(state)) {
             self.grid_scroll_past_numbered(state)
+        } else if screen {
+            self.grid_page(state, down)
         } else {
             self.grid_scroll(state, down)
         }
+    }
+
+    /// 翻屏键是否应先执行「跳过带序号行」：高亮仍在带序号行内，且这些行全部落在当前可见区里
+    /// （跳过去不会让 `grid_top` 前移、把上一屏的行顶到首行）。
+    fn grid_screen_should_skip_numbered(&self, state: &State) -> bool {
+        let Some(top) = state.grid_top else {
+            return false;
+        };
+        let rows = self.grid_rows();
+        let pp = self.page_size(state).max(1);
+        let span = self.grid_index_span(state).div_ceil(pp).max(1);
+        state.current_page < top + span && span < rows
     }
 
     /// 逐行翻页键的「跳过带序号的行」：一次下滚到第一行没带序号的行（带号的行数随
