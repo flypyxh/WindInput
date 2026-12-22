@@ -387,6 +387,10 @@ pub(crate) struct SentenceAnchor {
     pub(crate) code: String,
     /// 用户钉住的次选文本。
     pub(crate) text: String,
+    /// 锚点段在 `input_buffer.split('\'')` 中的段序号；续打后段码延长，位置不变。
+    pub(crate) seg_idx: usize,
+    /// 锚点段及之前各段的固定文本（锚定时的整句 #1 前缀段）；续打只改后续段，不改这里。
+    pub(crate) prefix_texts: Vec<String>,
 }
 
 /// 临拼 / mix 文本透镜从引擎结果取的编码栏形态（见 `State::overlay_forms`），各字段同主路
@@ -565,7 +569,7 @@ pub(crate) struct State {
     /// 窗口为 0 时的候选列表快照，第一次切换时拍下；每次切换从它重建（见
     /// `cycle_sentence_window`）。与 `sentence_pool` 同生命周期。
     pub(crate) sentence_base: Vec<Candidate>,
-    /// 整句态下分号锚定的次选段；`None` = 没有锚点。缓冲不再含对应 `'<code>` 时惰性失效。
+    /// 整句态下分号锚定的次选段；`None` = 没有锚点。缓冲不再含对应 `'<code>'` 闭合段时惰性失效。
     pub(crate) sentence_anchor: Option<SentenceAnchor>,
     /// 出简让全用：本次输入中各级简码位的首选，下标 0/1/2 = 码长 1/2/3。值为
     /// `(该级的码, 首选文本)`，记的是用户实际看到的那条（已过滤、调频、候选调整）。
