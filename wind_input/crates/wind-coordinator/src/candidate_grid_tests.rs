@@ -2040,3 +2040,34 @@ fn mix_free_and_english_lenses_do_not_expand() {
     assert_eq!(c.state.lock().unwrap().mix_buffer, "He");
     assert_eq!(mix_lens_expands(&c), (MixLens::English, false));
 }
+
+/// 用户把 `]`（`page_screen_next`）设为翻页键、4 行可见、带序号 2 行：
+/// 开启跳过带序号行时，第一次按 `]` 先跳到本页第 3 行（不整屏翻），再按才整屏翻到下一屏。
+#[test]
+fn screen_verb_skips_numbered_rows_when_visible() {
+    let mut cfg = wind_config::Config::default();
+    cfg.input.default.chinese_mode = true;
+    cfg.ui.candidate.grid_expand = true;
+    cfg.ui.candidate.grid_expand_advance = false;
+    cfg.ui.candidate.grid_page_skip_numbered = true;
+    cfg.ui.candidate.grid_rows = 4;
+    cfg.ui.candidate.per_page = 5;
+    cfg.ui.candidate.grid_index_fill = "cells".into();
+    cfg.keys
+        .session_actions
+        .insert("rbracket".into(), "page_screen_next".into());
+    let (c, _rx) = Coordinator::new_headless_with_ui(cfg, None);
+    c.debug_mark_coords_ready();
+    seed(&c, 5 * 12);
+
+    c.handle_key_event(&key(keymap::VK_RBRACKET)); // 首按只展开
+    assert_eq!(view(&c), (0, 0, Some(0)));
+    c.handle_key_event(&key(keymap::VK_RBRACKET));
+    assert_eq!(
+        view(&c),
+        (2, 0, Some(0)),
+        "先跳过带号的两行，落到本页第 3 行"
+    );
+    c.handle_key_event(&key(keymap::VK_RBRACKET));
+    assert_eq!(view(&c), (6, 0, Some(4)), "再按才整屏翻到下一屏");
+}
