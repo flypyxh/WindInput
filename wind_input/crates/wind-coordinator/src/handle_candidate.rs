@@ -6099,7 +6099,10 @@ mod mark_sentence_anchor_in_display_tests {
 
     #[test]
     fn continues_typing_after_anchor() {
-        assert_eq!(mark_sentence_anchor_in_display("nikj'a'hz", "a"), "nikja;hz");
+        assert_eq!(
+            mark_sentence_anchor_in_display("nikj'a'hz", "a"),
+            "nikja;hz"
+        );
     }
 
     #[test]
