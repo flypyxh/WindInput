@@ -228,18 +228,16 @@ pub(crate) fn place_sentence_block(candidates: &mut Vec<Candidate>, show: usize)
     *candidates = block;
 }
 
-/// 编码区用分号表达「该段由 `;` 锚定的次选参与组句」：把显示串中锚点段前的 `'`
-/// 替换成 `;`。缓冲里仍保留 `'` 作引擎的硬切分边界，只改显示层，不把汉字写进编码区。
+/// 编码区用末尾分号表达「此串含 `;` 锚定的次选段」：去掉锚点段前的 `'`，
+/// 在显示串末尾加 `;`。缓冲里仍保留 `'` 作引擎硬切分边界，只改显示层，不写汉字进编码区。
 fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
-    let suffix = format!("'{anchor_code}");
-    let Some(pos) = display.rfind(&suffix) else {
-        return display.to_string();
+    let needle = format!("'{anchor_code}");
+    let base = if let Some(pos) = display.rfind(&needle) {
+        format!("{}{}", &display[..pos], &display[pos + 1..])
+    } else {
+        display.to_string()
     };
-    let mut out = String::with_capacity(display.len());
-    out.push_str(&display[..pos]);
-    out.push(';');
-    out.push_str(&display[pos + 1..]);
-    out
+    format!("{base};")
 }
 
 /// 整句切换键：把显示窗口在整句池里向后滚一格并回卷，换掉候选里露出的整句。
@@ -2831,7 +2829,7 @@ impl Coordinator {
             texts[seg_idx] = anchor.text.clone();
             c.text = texts.concat();
             if let Some(ref mut split) = c.meta.preedit_split {
-                *split = mark_sentence_anchor_in_display(split, &anchor.code);
+                *split = mark_sentence_anchor_in_display(split, &anchor.code).into();
             }
         }
         state
@@ -6055,18 +6053,23 @@ mod mark_sentence_anchor_in_display_tests {
     use super::mark_sentence_anchor_in_display;
 
     #[test]
-    fn replaces_quote_before_anchor_code_with_semicolon() {
-        assert_eq!(mark_sentence_anchor_in_display("nikj'a", "a"), "nikj;a");
+    fn drops_anchor_quote_and_appends_trailing_semicolon() {
+        assert_eq!(mark_sentence_anchor_in_display("nikj'a", "a"), "nikja;");
     }
 
     #[test]
     fn keeps_auto_split_quotes() {
-        assert_eq!(mark_sentence_anchor_in_display("n'ikj'a", "a"), "n'ikj;a");
+        assert_eq!(mark_sentence_anchor_in_display("n'ikj'a", "a"), "n'ikja;");
     }
 
     #[test]
-    fn no_anchor_boundary_keeps_display() {
-        assert_eq!(mark_sentence_anchor_in_display("nikja", "a"), "nikja");
+    fn continues_typing_after_anchor() {
+        assert_eq!(mark_sentence_anchor_in_display("nikj'ab", "a"), "nikjab;");
+    }
+
+    #[test]
+    fn no_anchor_boundary_appends_semicolon() {
+        assert_eq!(mark_sentence_anchor_in_display("nikja", "a"), "nikja;");
     }
 }
 
