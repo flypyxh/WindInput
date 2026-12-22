@@ -70,8 +70,8 @@ $CC("[关闭]", config.set("input.punct.smart_after_digit", "false"))	osz
 $CC("[安装目录]", open("${APP_DIR}"))	oav
 $CC("[关闭自用词库]", wind.cli("schema dict disable flypy yh", ok="「自用词库」关闭"))	ozy
 $CC("[启用]", wind.cli("schema dict enable flypy yh", ok="「自用词库」开启"))	ozy
-$CC("[整句模式]", wind.cli("schema set flypy engine.codetable.sentence_input true", ok="整句已启用"), wind.cli("schema dict disable flypy yj xz", toast="off"))	ovj
-$CC("[关闭]", wind.cli("schema set flypy engine.codetable.sentence_input false", ok="整句已关闭"), wind.cli("schema dict enable flypy yj xz", toast="off"))	ovj
+$CC("[整句模式]", wind.cli("schema set flypy engine.codetable.sentence_input true", ok="整句已启用"), wind.cli("schema dict disable flypy xz", toast="off"))	ovj
+$CC("[关闭]", wind.cli("schema set flypy engine.codetable.sentence_input false", ok="整句已关闭"), wind.cli("schema dict enable flypy xz", toast="off"))	ovj
 $CC("[候选字号]", config.set("ui.candidate.font_size", "0.0"))	ohz
 $CC("[20]", config.set("ui.candidate.font_size", "20.0"))	ohz
 $CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
