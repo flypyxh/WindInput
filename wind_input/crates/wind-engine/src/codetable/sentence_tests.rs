@@ -6,16 +6,27 @@ use wind_dict::layer::{DictLayer, LayerType};
 ///
 /// 本模块的判据全在「码长关系 + 权重量纲」上，手写词条才能把一简/二简/全码的结构摆清楚；
 /// 真实词库会把判据淹没在噪声里（且 worktree 未必有 build_dev/data）。
-struct MemLayer(Vec<(String, String, i32)>);
+struct MemLayer {
+    entries: Vec<(String, String, i32)>,
+    base_order: i32,
+}
 
 impl MemLayer {
     fn new(entries: &[(&str, &str, i32)]) -> Self {
-        Self(
-            entries
+        Self {
+            entries: entries
                 .iter()
                 .map(|(c, t, w)| (c.to_string(), t.to_string(), *w))
                 .collect(),
-        )
+            base_order: 0,
+        }
+    }
+
+    fn with_base_order(entries: &[(&str, &str, i32)], base_order: i32) -> Self {
+        Self {
+            base_order,
+            ..Self::new(entries)
+        }
     }
 }
 
@@ -26,9 +37,12 @@ impl DictLayer for MemLayer {
     fn layer_type(&self) -> LayerType {
         LayerType::System
     }
+    fn base_order(&self) -> i32 {
+        self.base_order
+    }
     fn search(&self, code: &str, limit: usize) -> Vec<Candidate> {
         let mut v: Vec<Candidate> = self
-            .0
+            .entries
             .iter()
             .filter(|(c, _, _)| c == code)
             .map(|(c, t, w)| Candidate {
@@ -44,7 +58,7 @@ impl DictLayer for MemLayer {
     }
     fn search_prefix(&self, prefix: &str, limit: usize) -> Vec<Candidate> {
         let mut v: Vec<Candidate> = self
-            .0
+            .entries
             .iter()
             .filter(|(c, _, _)| c.starts_with(prefix) && c != prefix)
             .map(|(c, t, w)| Candidate {
@@ -59,7 +73,7 @@ impl DictLayer for MemLayer {
         v
     }
     fn for_each_entry(&self, f: &mut dyn FnMut(&str, &str, i32)) {
-        for (c, t, w) in &self.0 {
+        for (c, t, w) in &self.entries {
             f(c, t, *w);
         }
     }
@@ -577,4 +591,33 @@ fn empty_and_non_ascii_input_is_rejected() {
     let dm = dm();
     assert!(decoder().decode("", &dm).is_none());
     assert!(decoder().decode("工作", &dm).is_none());
+}
+
+#[test]
+fn primary_only_build_nodes_excludes_secondary_layer() {
+    // 整句默认只在首选编码层（`base_order == 0`）组合：fl / yj 次选不能自动投票。
+    // 需要次选时由协调器用分号锚定进分段，不走这里的自动建格。
+    let dm = DictManager::new();
+    dm.register_layer(Box::new(MemLayer::with_base_order(
+        &[("rh", "让", 7000)],
+        0,
+    )));
+    dm.register_layer(Box::new(MemLayer::with_base_order(
+        &[("rh", "饶", 7000)],
+        1,
+    )));
+    dm.register_layer(Box::new(MemLayer::with_base_order(
+        &[("rh", "扰", 7000)],
+        2,
+    )));
+
+    let d = decoder();
+    let primary = d.build_nodes("rh", &dm, true);
+    let texts: Vec<&str> = primary[2].iter().map(|n| n.word.as_str()).collect();
+    assert_eq!(texts, vec!["让"], "首选层解码只应看到 base_order=0 的词");
+
+    let all = d.build_nodes("rh", &dm, false);
+    let mut all_texts: Vec<&str> = all[2].iter().map(|n| n.word.as_str()).collect();
+    all_texts.sort_unstable();
+    assert_eq!(all_texts, vec!["让", "扰", "饶"], "全层解码仍保留次选");
 }
