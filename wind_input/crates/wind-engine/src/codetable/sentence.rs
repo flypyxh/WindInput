@@ -74,7 +74,7 @@ const SHORT_CODE_TAIL_PENALTY: f64 = std::f64::consts::LN_2;
 ///
 /// 取 8 而不是 librime 的 1~2：`dm.search(code, N)` 按码表 weight（层级带）取前 N，而打分用真实
 /// 词频。筛选与排序不在同一个量纲上时筛选口必须放宽，否则真实高频的那条在筛选时就丢了。
-const MAX_HOMOGRAPHS: usize = 8;
+pub(crate) const MAX_HOMOGRAPHS: usize = 8;
 
 /// 词典组词表收几个词：拼音词库里按词频取前 N 个多字词。
 ///
@@ -387,6 +387,9 @@ pub struct SentenceResult {
     pub log_prob: f64,
     /// 各编码单元的起始位 bitmask（相对输入串起点）。供 preedit 显示切分形态。
     pub boundary: u64,
+    /// 按 `SPLIT_SEPARATOR` 切段后的各段文本，与 `input.split('\'')` 段序一一对应（空段为空串）。
+    /// 供协调器把用户锚定的次选文本钉进对应段，不必重算段边界。
+    pub seg_texts: Vec<String>,
 }
 
 /// 组合区切分显示用的分隔符。
@@ -679,7 +682,7 @@ impl CodeSentenceDecoder {
 
     /// 建词图：逐跨度 `(p, q)` 查词典。跨度数 ≤ `len × max_code_length`，每跨度一次精确查询，
     /// 与拼音整句同量级。
-    fn build_nodes(&self, input: &str, dm: &DictManager) -> Vec<Vec<WordNode>> {
+    fn build_nodes(&self, input: &str, dm: &DictManager, primary_only: bool) -> Vec<Vec<WordNode>> {
         let bytes = input.len();
         let mut nodes: Vec<Vec<WordNode>> = vec![Vec::new(); bytes + 1];
         let compose = self.freq_table(dm).filter(|f| !f.compose.is_empty());
@@ -691,6 +694,11 @@ impl CodeSentenceDecoder {
             for q in (p + 1)..=(p + self.max_code_length).min(bytes) {
                 let code = &input[p..q];
                 for mut hit in dm.search(code, MAX_HOMOGRAPHS) {
+                    // 整句默认只在首选编码层组合：fl / yj 次选不参与自动投票，
+                    // 需要时用分号把当前码位的次选锚定进来（见协调器 sentence_anchor）。
+                    if primary_only && hit.base_order > 0 {
+                        continue;
+                    }
                     // 特殊语法词条整句里不能求值也不能执行动作，拼进去就是把源码当文本。例外：
                     // 纯文本直通 `$CC("标签", type("字"))` 解析期已定，按「字」当普通词条用；其余剔除，
                     // 剔光的段视同无码。打分仍按词库原文（词频/简码索引以原文为键），打完分再换文本。
@@ -753,15 +761,38 @@ impl CodeSentenceDecoder {
     /// 不挂模型的 N-best 补位（与名次 1 同文的跳过）。输入含分隔符时只出一条：段间组合是乘积级的，
     /// 且用户敲分隔符本就是在消歧。
     pub fn decode_nbest(&self, input: &str, dm: &DictManager, k: usize) -> Vec<SentenceResult> {
+        self.decode_inner(input, dm, k, false)
+    }
+
+    /// 只在首选编码层（`base_order == 0`）组合的 N-best 解码，供整句态使用。
+    pub fn decode_nbest_primary(
+        &self,
+        input: &str,
+        dm: &DictManager,
+        k: usize,
+    ) -> Vec<SentenceResult> {
+        self.decode_inner(input, dm, k, true)
+    }
+
+    fn decode_inner(
+        &self,
+        input: &str,
+        dm: &DictManager,
+        k: usize,
+        primary_only: bool,
+    ) -> Vec<SentenceResult> {
         if input.is_empty() || !input.is_ascii() {
             return Vec::new();
         }
         if input.contains(SPLIT_SEPARATOR) {
-            return self.decode_with_separators(input, dm).into_iter().collect();
+            return self
+                .decode_with_separators(input, dm, primary_only)
+                .into_iter()
+                .collect();
         }
         let k = k.max(1);
         let len = input.len();
-        let nodes = self.build_nodes(input, dm);
+        let nodes = self.build_nodes(input, dm, primary_only);
         let mut out: Vec<SentenceResult> = Vec::new();
         let take = |r: ViterbiResult, out: &mut Vec<SentenceResult>| {
             if !self.accepts(&r, len) {
@@ -776,6 +807,7 @@ impl CodeSentenceDecoder {
                 words: r.words,
                 log_prob: r.log_prob,
                 boundary: if len <= 64 { r.boundary | 1 } else { 0 },
+                seg_texts: vec![text.clone()],
             });
         };
         // 最优解若是「一个码表词条覆盖整串」，整串就是个词，不该再拿次优解冒充整句。
@@ -824,8 +856,14 @@ impl CodeSentenceDecoder {
     }
 
     /// 含手动分隔符的输入：各段独立解码后拼接。
-    fn decode_with_separators(&self, input: &str, dm: &DictManager) -> Option<SentenceResult> {
+    fn decode_with_separators(
+        &self,
+        input: &str,
+        dm: &DictManager,
+        primary_only: bool,
+    ) -> Option<SentenceResult> {
         let mut words: Vec<String> = Vec::new();
+        let mut seg_texts: Vec<String> = Vec::new();
         let mut log_prob = 0.0f64;
         let mut boundary = 0u64;
         let expressible = input.len() <= 64;
@@ -837,16 +875,19 @@ impl CodeSentenceDecoder {
         for seg in input.split(SPLIT_SEPARATOR) {
             if seg.is_empty() {
                 // 连续分隔符 / 首尾分隔符：跳过。用户多敲一下不该让整句失败。
+                // 仍留一个空位，保证 seg_texts 与 input.split('\'') 段序对齐。
+                seg_texts.push(String::new());
                 offset += 1;
                 continue;
             }
-            let r = self.decode_segment(seg, dm)?;
+            let r = self.decode_segment(seg, dm, primary_only)?;
             longest_seg = longest_seg.max(seg.len());
             if expressible {
                 // 段内 boundary 相对段起点，左移到全串空间；段起点本身也是一个切分点。
                 boundary |= r.boundary << offset;
                 boundary |= 1 << offset;
             }
+            seg_texts.push(r.words.concat());
             words.extend(r.words);
             log_prob += r.log_prob;
             offset += seg.len() + 1; // +1 = 被 split 吃掉的那个分隔符
@@ -862,6 +903,7 @@ impl CodeSentenceDecoder {
             words,
             log_prob,
             boundary: if expressible { boundary } else { 0 },
+            seg_texts,
         })
     }
 
@@ -869,8 +911,13 @@ impl CodeSentenceDecoder {
     ///
     /// 判据是 `log_prob.is_finite()` 而不是 `words.is_empty()`：[`ViterbiDecoder::decode`] 在终点
     /// 不可达时会从最远可达位置回溯出一条部分路径，`log_prob` 此时为 `-inf`。
-    fn decode_segment(&self, seg: &str, dm: &DictManager) -> Option<ViterbiResult> {
-        let nodes = self.build_nodes(seg, dm);
+    fn decode_segment(
+        &self,
+        seg: &str,
+        dm: &DictManager,
+        primary_only: bool,
+    ) -> Option<ViterbiResult> {
+        let nodes = self.build_nodes(seg, dm, primary_only);
         let viterbi = self.tables.grammar_viterbi().unwrap_or(&self.viterbi);
         let r = viterbi.decode(&nodes, seg.len());
         r.log_prob.is_finite().then_some(r)
