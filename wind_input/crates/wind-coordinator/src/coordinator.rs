@@ -376,7 +376,7 @@ pub(crate) struct CommittedSeg {
     pub(crate) learn: Option<(String, u64)>,
 }
 
-/// 整句态下用户用分号钉住的次选锚点。
+/// 整句态下用户用分号钉住的一个次选锚点段。
 ///
 /// 锚点消耗的编码仍留在 `input_buffer` 中，但它的前一位插了 `SPLIT_SEPARATOR`（`'`）作硬边界，
 /// 使引擎把锚点段与前后整句段分开解码；锚点段的文本固定为 `text`，由协调器在候选后处理时
@@ -387,8 +387,8 @@ pub(crate) struct SentenceAnchor {
     pub(crate) code: String,
     /// 锚点段在 `input_buffer.split('\'')` 中的段序号；续打后段码延长，位置不变。
     pub(crate) seg_idx: usize,
-    /// 锚点段及之前各段的固定文本（锚定时的整句 #1 前缀段）；续打只改后续段，不改这里。
-    pub(crate) prefix_texts: Vec<String>,
+    /// 锚点段的固定文本（替换引擎按首选层对该段的解读）。
+    pub(crate) text: String,
 }
 
 /// 临拼 / mix 文本透镜从引擎结果取的编码栏形态（见 `State::overlay_forms`），各字段同主路
@@ -567,8 +567,9 @@ pub(crate) struct State {
     /// 窗口为 0 时的候选列表快照，第一次切换时拍下；每次切换从它重建（见
     /// `cycle_sentence_window`）。与 `sentence_pool` 同生命周期。
     pub(crate) sentence_base: Vec<Candidate>,
-    /// 整句态下分号锚定的次选段；`None` = 没有锚点。缓冲不再含对应 `'<code>'` 闭合段时惰性失效。
-    pub(crate) sentence_anchor: Option<SentenceAnchor>,
+    /// 整句态下分号锚定的次选段栈（按锚定顺序）；空 = 没有锚点。
+    /// 缓冲不再含对应 `'<code>'` 闭合段时惰性失效，退格按栈顶逐段撤销。
+    pub(crate) sentence_anchor: Vec<SentenceAnchor>,
     /// 出简让全用：本次输入中各级简码位的首选，下标 0/1/2 = 码长 1/2/3。值为
     /// `(该级的码, 首选文本)`，记的是用户实际看到的那条（已过滤、调频、候选调整）。
     ///
@@ -2697,7 +2698,7 @@ impl Coordinator {
                 sentence_pool: Vec::new(),
                 sentence_window: 0,
                 sentence_base: Vec::new(),
-                sentence_anchor: None,
+                sentence_anchor: Vec::new(),
                 shortcode_tops: [const { None }; 3],
                 expanded_group: None,
                 candidates: Vec::new(),
