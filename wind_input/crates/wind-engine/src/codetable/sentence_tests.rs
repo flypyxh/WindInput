@@ -619,5 +619,5 @@ fn primary_only_build_nodes_excludes_secondary_layer() {
     let all = d.build_nodes("rh", &dm, false);
     let mut all_texts: Vec<&str> = all[2].iter().map(|n| n.word.as_str()).collect();
     all_texts.sort_unstable();
-    assert_eq!(all_texts, vec!["让", "扰", "饶"], "全层解码仍保留次选");
+    assert_eq!(all_texts, vec!["扰", "让", "饶"], "全层解码仍保留次选");
 }
