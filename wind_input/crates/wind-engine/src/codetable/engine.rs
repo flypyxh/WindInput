@@ -401,16 +401,6 @@ impl CodeTableEngine {
     /// 同混输 `in_code_len_opts()` 的判据）；整串无精确解（对齐 librime `table_translator`，
     /// 否则同一个词以两种身份进列表）。
     ///
-    /// 取整句解法最后一段编码：`boundary` 为各编码单元起点的 bitmask，最高位即末段起点。
-    /// 含手动分隔符时 `boundary` 同样含各段起点；超长输入（boundary 为 0）退化为按 `'` 切。
-    fn sentence_last_seg_code(input: &str, boundary: u64) -> &str {
-        if boundary == 0 {
-            return input.rsplit(SPLIT_SEPARATOR).next().unwrap_or(input);
-        }
-        let start = (63 - boundary.leading_zeros()) as usize;
-        input.get(start..).unwrap_or(input)
-    }
-
     /// 返回露在候选里的整句（按名次）、切换键用的池子、名次 1 的切分串。
     fn decode_sentence(&self, input: &str, candidates: &[Candidate]) -> SentenceOutput {
         let mut out = SentenceOutput::default();
@@ -1176,6 +1166,16 @@ impl ExtendedEngine for CodeTableEngine {
     fn handle_empty_code(&self, _input: &str) -> (bool, bool, String) {
         (true, false, String::new())
     }
+}
+
+/// 取整句解法最后一段编码：`boundary` 为各编码单元起点的 bitmask，最高位即末段起点。
+/// 含手动分隔符时 `boundary` 同样含各段起点；超长输入（boundary 为 0）退化为按 `'` 切。
+fn sentence_last_seg_code(input: &str, boundary: u64) -> &str {
+    if boundary == 0 {
+        return input.rsplit(SPLIT_SEPARATOR).next().unwrap_or(input);
+    }
+    let start = (63 - boundary.leading_zeros()) as usize;
+    input.get(start..).unwrap_or(input)
 }
 
 #[cfg(test)]
