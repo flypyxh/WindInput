@@ -465,7 +465,7 @@ impl CodeTableEngine {
         if !out.shown.is_empty() {
             out.primary_applied = true;
             // 当前码位 = 整句末段码（无手动分隔符时即整串的最后一段）。
-            let seg_code = input.split(SPLIT_SEPARATOR).last().unwrap_or(input);
+            let seg_code = input.split(SPLIT_SEPARATOR).next_back().unwrap_or(input);
             if !seg_code.is_empty() {
                 for hit in self.dm.search(seg_code, super::sentence::MAX_HOMOGRAPHS) {
                     // 只取次选层的第一条；首选已被整句吸收（见 convert 的收敛）。
