@@ -385,8 +385,6 @@ pub(crate) struct CommittedSeg {
 pub(crate) struct SentenceAnchor {
     /// 锚点段消耗的编码（同时是下一次退格撤销锚点时要恢复的尾段）。
     pub(crate) code: String,
-    /// 用户钉住的次选文本。
-    pub(crate) text: String,
     /// 锚点段在 `input_buffer.split('\'')` 中的段序号；续打后段码延长，位置不变。
     pub(crate) seg_idx: usize,
     /// 锚点段及之前各段的固定文本（锚定时的整句 #1 前缀段）；续打只改后续段，不改这里。
