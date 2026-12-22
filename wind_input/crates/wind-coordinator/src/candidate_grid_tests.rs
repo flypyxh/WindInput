@@ -2069,5 +2069,13 @@ fn screen_verb_skips_numbered_rows_when_visible() {
         "先跳过带号的两行，落到本页第 3 行"
     );
     c.handle_key_event(&key(keymap::VK_RBRACKET));
-    assert_eq!(view(&c), (6, 0, Some(4)), "再按才整屏翻到下一屏");
+    assert_eq!(
+        view(&c),
+        (4, 0, Some(4)),
+        "再按整屏翻到下一屏，高亮落在下一屏第一行而不是第三行"
+    );
+    c.handle_key_event(&key(keymap::VK_RBRACKET));
+    assert_eq!(view(&c), (6, 0, Some(4)), "下一屏再跳过带号的两行");
+    c.handle_key_event(&key(keymap::VK_RBRACKET));
+    assert_eq!(view(&c), (8, 0, Some(8)), "再整屏翻到第三屏首行");
 }

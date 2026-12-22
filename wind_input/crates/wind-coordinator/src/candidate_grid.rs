@@ -420,6 +420,11 @@ impl Coordinator {
             } else {
                 (top + rows).min(last.saturating_sub(rows - 1)).max(top)
             };
+            // 跳过带序号行时高亮可能停在可见区中间（如先逐行跳到本页第 3 行），
+            // 此时整屏翻若仍按 `current_page + rows` 落点，下一屏高亮会落在第 3 行、
+            // 甚至落到带序号的行上。改为把高亮落到新可见区首行，使「跳过带号行 →
+            // 下一屏首行」交替进行；未开跳过时维持相对位置不变。
+            let page = if skip_numbered { new_top } else { page };
             (page, new_top)
         } else {
             if state.current_page == 0 {
