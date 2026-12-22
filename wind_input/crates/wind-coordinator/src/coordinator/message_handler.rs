@@ -1756,7 +1756,9 @@ impl MessageHandler for Coordinator {
                 // Backspace：分步撤销——有已转换段则先把最后一段退回拼音（你→ni，码并回剩余
                 // 缓冲前部、重转），否则删光标前一个字符。
                 // 段回退优先于光标（不看光标位置，对齐 Go handleBackspace 的分支顺序）。
-                if let Some(act) = self.collapse_expanded_group(&mut state) {
+                if let Some(act) = self.undo_sentence_anchor(&mut state) {
+                    act
+                } else if let Some(act) = self.collapse_expanded_group(&mut state) {
                     act
                 } else if let Some(act) = self.pop_keypad_lock(&mut state) {
                     // 九宫格左栏锁定过读法：先撤最后锁的那一段。锁定一定晚于已上屏的段
@@ -1989,6 +1991,14 @@ impl MessageHandler for Coordinator {
                     let idx = start + offset;
                     if idx < end {
                         let cand = state.candidates[idx].clone();
+                        // 整句态第 2 位若为次选干预位，`;` 锚定进整句、继续组合；
+                        // 否则照常上屏第 2 位（无次选时即整句 #2）。
+                        if offset == 1
+                            && cand.meta.is_sentence_anchor_candidate
+                            && let Some(act) = self.anchor_sentence_candidate(&mut state, &cand)
+                        {
+                            return act;
+                        }
                         return self.commit_selected(&mut state, &cand, offset as i32);
                     }
                 }
@@ -2208,6 +2218,12 @@ impl MessageHandler for Coordinator {
                         let idx = start + offset;
                         if idx < end {
                             let cand = state.candidates[idx].clone();
+                            if offset == 1
+                                && cand.meta.is_sentence_anchor_candidate
+                                && let Some(act) = self.anchor_sentence_candidate(&mut state, &cand)
+                            {
+                                return act;
+                            }
                             return self.commit_selected(&mut state, &cand, offset as i32);
                         }
                         // E. 越界：记下触发键字符，延后到模式触发判定之后再按 overflow 策略处理
