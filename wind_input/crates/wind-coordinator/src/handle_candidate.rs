@@ -2856,7 +2856,7 @@ impl Coordinator {
             if texts.len() != segs.len() {
                 continue;
             }
-            texts[..=seg_idx].copy_from_slice(&anchor.prefix_texts);
+            texts[..=seg_idx].clone_from_slice(&anchor.prefix_texts);
             c.text = texts.concat();
             if let Some(ref mut split) = c.meta.preedit_split {
                 *split = mark_sentence_anchor_in_display(split, &anchor.code).into();
