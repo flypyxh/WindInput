@@ -6208,8 +6208,8 @@ mod sentence_anchor_tests {
             anchor_cand("k", "可以"),
             anchor_cand("hc", "好"),
         ];
-        // 锚点段在 seg_idx=1，末段是 seg_idx=2 的 "hc"。
-        retain_sentence_anchor_candidates(&mut cands, &[anchor("k", 1, "可以")], 3);
+        // 末段就是锚点段本身（seg_idx=1，共 2 段）时，同码干预位应屏蔽，避免重复锚定。
+        retain_sentence_anchor_candidates(&mut cands, &[anchor("k", 1, "可以")], 2);
         assert_eq!(cands.len(), 2);
         assert_eq!(cands[1].code, "hc");
         assert!(cands[1].meta.is_sentence_anchor_candidate);
