@@ -243,6 +243,12 @@ fn mark_sentence_anchor_in_display(display: &str, anchor_code: &str) -> String {
     out
 }
 
+/// 锚定态下只屏蔽与当前锚点同码的次选干预位（退格回到锚点段时避免重复锚定），
+/// 续打码位的新次选干预位必须保留，否则整句锚定只能用一次。
+fn retain_sentence_anchor_candidate(candidates: &mut Vec<Candidate>, anchor_code: &str) {
+    candidates.retain(|c| !(c.meta.is_sentence_anchor_candidate && c.code == anchor_code));
+}
+
 /// 整句切换键：把显示窗口在整句池里向后滚一格并回卷，换掉候选里露出的整句。
 ///
 /// 返回换完后窗口第一条的下标（供调用方落高亮）；池子不足两条、或候选里没有露出的整句时
@@ -2859,9 +2865,7 @@ impl Coordinator {
                 *split = mark_sentence_anchor_in_display(split, &anchor.code).into();
             }
         }
-        state
-            .candidates
-            .retain(|c| !c.meta.is_sentence_anchor_candidate);
+        retain_sentence_anchor_candidate(&mut state.candidates, &anchor.code);
         let body = if state.preedit_codetable_body.is_empty() {
             state.input_buffer.clone()
         } else {
@@ -6124,5 +6128,39 @@ mod pin_at_offered_tests {
             assert!(pin_at_offered(Some(t)), "{t:?}");
         }
         assert!(pin_at_offered(None));
+    }
+}
+
+#[cfg(test)]
+mod retain_sentence_anchor_candidate_tests {
+    use super::retain_sentence_anchor_candidate;
+    use wind_candidate::{Candidate, CandidateMeta};
+
+    fn anchor(code: &str, text: &str) -> Candidate {
+        Candidate {
+            code: code.to_string(),
+            text: text.to_string(),
+            meta: CandidateMeta {
+                is_sentence_anchor_candidate: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn drops_only_same_code_and_keeps_new_anchor_candidate() {
+        let mut cands = vec![
+            Candidate {
+                text: "比如你看啊安装好了".into(),
+                ..Default::default()
+            },
+            anchor("a", "啊"),
+            anchor("hc", "好"),
+        ];
+        retain_sentence_anchor_candidate(&mut cands, "a");
+        assert_eq!(cands.len(), 2);
+        assert_eq!(cands[1].code, "hc");
+        assert!(cands[1].meta.is_sentence_anchor_candidate);
     }
 }
