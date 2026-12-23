@@ -1,4 +1,4 @@
-name: Build WindInput
+name: Build FlyPY
 
 on:
   push:
@@ -95,7 +95,7 @@ jobs:
       - name: 上传便携包
         uses: actions/upload-artifact@v4
         with:
-          name: WindInput-Portable
+          name: FlyPY-Portable
           path: WindInput/dist/*.zip
           if-no-files-found: error
           retention-days: 90
