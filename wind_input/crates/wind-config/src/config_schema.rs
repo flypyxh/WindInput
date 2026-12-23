@@ -664,6 +664,7 @@ static REGISTRY: &[ConfigField] = &[
         LayoutEnum(&["", "show", "hide"]),
     ),
     f("ui.candidate.max_chars", Int),
+    f("ui.candidate.truncate_keep_tail", Int),
     f("ui.candidate.min_window_width_horizontal", Int),
     f("ui.candidate.min_window_width_vertical", Int),
     f("ui.candidate.min_window_height_horizontal", Int),
@@ -702,7 +703,7 @@ static REGISTRY: &[ConfigField] = &[
     f("ui.candidate.double_click_screenshot", Bool),
     f(
         "ui.candidate.position_mode",
-        Enum(&["follow_caret", "fixed"]),
+        Enum(&["follow_caret", "fixed", "follow_toolbar"]),
     ),
     f("ui.candidate.offset_x", Int),
     f("ui.candidate.offset_y", Int),

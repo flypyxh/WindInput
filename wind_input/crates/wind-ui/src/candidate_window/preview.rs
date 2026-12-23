@@ -183,6 +183,7 @@ impl CandidateWindow {
                 min_window_height_horizontal: a.min_size[2],
                 min_window_height_vertical: a.min_size[3],
                 min_rows: a.min_size[4],
+                truncate_keep_tail: self.scene_opts.truncate_keep_tail,
             },
             None => scene::CandidateSceneOptions {
                 flip_when_above: self.scene_opts.flip_when_above,
@@ -195,6 +196,7 @@ impl CandidateWindow {
                 min_window_height_horizontal: self.scene_opts.min_window_height_horizontal,
                 min_window_height_vertical: self.scene_opts.min_window_height_vertical,
                 min_rows: self.scene_opts.min_rows,
+                truncate_keep_tail: self.scene_opts.truncate_keep_tail,
             },
         };
         preview_opts.pager_display = ("hide".into(), "hide".into());
@@ -812,3 +814,4 @@ mod tests {
         );
     }
 }
+
