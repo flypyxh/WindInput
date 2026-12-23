@@ -306,7 +306,7 @@ impl EvalContext for CmdbarCtx<'_> {
 }
 
 /// IME 控制器：ime.toggle / ime.schema 接通；setting.* / theme_cycle 待平台能力补齐。
-struct CoordIme(Weak<Coordinator>);
+pub(crate) struct CoordIme(pub(crate) Weak<Coordinator>);
 
 impl ImeController for CoordIme {
     fn toggle(&self, target: &str) -> anyhow::Result<()> {
