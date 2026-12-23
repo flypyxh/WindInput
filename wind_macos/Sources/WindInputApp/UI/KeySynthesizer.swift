@@ -124,7 +124,7 @@ enum KeySynthesizer {
             promptedOnce = true
             let opt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([opt: true] as CFDictionary)
-            NSLog("[WindInput] KeySynthesizer: 需在 系统设置→隐私与安全性→辅助功能 授权清风输入法后按键功能方可生效")
+            NSLog("[WindInput] KeySynthesizer: 需在 系统设置→隐私与安全性→辅助功能 授权小鹤音形后按键功能方可生效")
         }
         return false
     }

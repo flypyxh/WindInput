@@ -62,7 +62,7 @@
 #
 # 部署目标 (在 scripts\deploy.local.ps1 覆盖, PowerShell 赋值格式):
 #   ── 系统安装 (注册 COM/写自启; 默认在 Program Files 下, 部署自动 UAC 提权)
-#   WIND_DIR_RELEASE          = C:\Program Files\flypyQF       # p1 / pm* 目标
+#   WIND_DIR_RELEASE          = C:\Program Files\FlyPY       # p1 / pm* 目标
 #   WIND_DIR_DEV              = C:\Program Files\WindInputDev   # pd1 / pdm* 目标
 #   ── 便携部署 (纯复制, 免注册免自启; 无需管理员)
 #   WIND_DIR_PORTABLE_RELEASE = D:\WindInputPortable            # pb1 / pbm* 目标
@@ -162,14 +162,14 @@ if ($Arch -eq "arm64") {
     $BuildDir        = "$ProductRoot\build_arm64"
     $BuildDevDir     = "$ProductRoot\build_dev_arm64"
 }
-# ARM64 包的产物名后缀: 安装包 flypyQF-Setup-<版本>-arm64.exe / 便携包 flypyQF-Portable-<版本>-arm64.zip。
+# ARM64 包的产物名后缀: 安装包 FlyPY-Setup-<版本>-arm64.exe / 便携包 FlyPY-Portable-<版本>-arm64.zip。
 # x64 包无后缀 (名字不变)。下游 (升级元数据 / CI / winget / Scoop) 靠它区分两个包。
 $PkgArchSuffix = if ($Arch -eq "arm64") { "-arm64" } else { "" }
 $CacheDir      = "$ProductRoot\.cache"        # 外部下载/生成 (不入库)
 $DistDir       = "$ProductRoot\dist"          # 安装包输出目录 (gitignore)
 
 # ---------- 部署目标 (Go 便携式: 复制到指定本地目录) ----------
-$WIND_DIR_RELEASE = "C:\Program Files\flypyQF"
+$WIND_DIR_RELEASE = "C:\Program Files\FlyPY"
 $WIND_DIR_DEV     = "C:\Program Files\WindInputDev"
 # 便携部署目标 (绿色版: 纯复制 + 便携标记, 不注册 COM/不写自启, 无需管理员)。
 # 默认放 D:\ 而非 Program Files —— wind_portable 探测到自身位于系统保护目录会直接拒绝
@@ -1285,7 +1285,7 @@ function Get-TsfSystemDir ([string]$suffix, [bool]$wow64) {
     if (-not [Environment]::Is64BitProcess) {
         throw "Get-TsfSystemDir 需在 64 位 PowerShell 中运行 (32 位进程访问 System32 会被 WOW64 重定向)"
     }
-    $app  = if ($suffix) { "WindInputDev" } else { "flypyQF" }
+    $app  = if ($suffix) { "WindInputDev" } else { "FlyPY" }
     $root = if ($wow64)  { "SysWOW64" }     else { "System32" }
     return (Join-Path $env:SystemRoot "$root\IME\$app")
 }
@@ -1293,7 +1293,7 @@ function Get-TsfSystemDir ([string]$suffix, [bool]$wow64) {
 # 应用注册表键 HKLM\Software\<AppName>。与安装器清单 [app] id、Rust 侧
 # wind-config::variant::app_dir_name()、C++ 侧 WIND_APP_NAME 同名 (四处无编译期约束)。
 function Get-AppRegKey ([string]$suffix) {
-    $app = if ($suffix) { "WindInputDev" } else { "flypyQF" }
+    $app = if ($suffix) { "WindInputDev" } else { "FlyPY" }
     return "HKLM:\Software\$app"
 }
 
@@ -1436,7 +1436,7 @@ function Install-WubiFont ([string]$dir) {
 
 # 写开机自启 (HKCU Run; 免管理员)。
 function Set-AutoStart ([string]$dir, [string]$suffix) {
-    $name = if ($suffix) { "WindInputDev" } else { "flypyQF" }
+    $name = if ($suffix) { "WindInputDev" } else { "FlyPY" }
     $exe  = Join-Path $dir "wind_input$suffix.exe"
     try {
         Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $name -Value "`"$exe`"" -Force
@@ -1493,7 +1493,7 @@ function Stop-WindService ([string]$suffix) {
 # 且单例检查在 init_logger 之前就 exit(1), 连一行日志都不留。于是那个残废进程一直
 # 服务到下次重启, 表现为"重启一下就好了"的间歇性主题/词库丢失。
 #
-# DLL 侧早有闸门: HKLM\Software\flypyQF 的 InstallerRunning="1" 时直接不拉
+# DLL 侧早有闸门: HKLM\Software\FlyPY 的 InstallerRunning="1" 时直接不拉
 # (NSIS 安装器走的就是这条路), 但本脚本此前从不写它 —— 读端在本仓、写端在安装器仓,
 # 没有任何编译期约束能发现这条部署路径漏接。
 #
@@ -1502,7 +1502,7 @@ function Stop-WindService ([string]$suffix) {
 # Software\WindInput, 部署 dev 时闸门写错了键、dev DLL 照样抢跑拉起旧 exe
 # (2026-09-24 靶机实锤, dev.sh 侧同症见 remote_deploy_guard)。
 function Set-InstallerRunning ([bool]$on, [string]$profile = "release") {
-    $app = if ($profile -eq "dev") { "WindInputDev" } else { "flypyQF" }
+    $app = if ($profile -eq "dev") { "WindInputDev" } else { "FlyPY" }
     $key = "HKLM:\Software\$app"
     try {
         if ($on) {
@@ -1603,7 +1603,7 @@ function Deploy-Full ([string]$profile = "release") {
         $exe = Join-Path $targetDir "wind_input$suffix.exe"
         Start-Process -FilePath $exe; Gray "  - 已启动 wind_input$suffix.exe"
         Say "`n系统安装完成 ($profile) → $targetDir"
-        Say "提示: 按 Win+Space 切换到$(if($suffix){'清风输入法 (Dev)'}else{'小鹤音形QF'})。"
+        Say "提示: 按 Win+Space 切换到$(if($suffix){'小鹤音形 (Dev)'}else{'小鹤音形'})。"
         return $true
     }
     finally {
@@ -1879,7 +1879,7 @@ function Disable-TsfForUser ([string]$profile) {
 
 # 移除开机自启 (HKCU Run; Set-AutoStart 的逆操作)。
 function Remove-AutoStart ([string]$suffix) {
-    $name = if ($suffix) { "WindInputDev" } else { "flypyQF" }
+    $name = if ($suffix) { "WindInputDev" } else { "FlyPY" }
     Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $name -ErrorAction SilentlyContinue
     Gray "  - 已移除开机自启 ($name)"
 }
@@ -1950,7 +1950,7 @@ function Uninstall-Full ([string]$profile = "release") {
         }
     } else { Gray "  - 目录不存在, 跳过" }
     Say "`n系统卸载完成 ($profile)。"
-    $appName = if ($suffix) { "WindInputDev" } else { "flypyQF" }
+    $appName = if ($suffix) { "WindInputDev" } else { "FlyPY" }
     Warn "提示: 个人数据已保留, 如需彻底清除请手动删除:"
     Warn "  漫游配置/词库: $env:APPDATA\$appName"
     Warn "  本机缓存/日志: $env:LOCALAPPDATA\$appName"
@@ -1995,7 +1995,7 @@ function Set-TomlKeysInSection ([string]$text, [string]$section, [hashtable]$kv)
 
 # ---------- 安装包打包 (调用兄弟项目 wind-installer, app.toml 驱动) ----------
 # wind-installer 是「通用安装器生成器」: 同一预编译 stub 配不同 app.toml 即生成不同安装包。
-# 安装目录由 app.toml 的 [app] id 派生 (ProgramFiles\<id>), 故 dev=WindInputDev、release=flypyQF
+# 安装目录由 app.toml 的 [app] id 派生 (ProgramFiles\<id>), 故 dev=WindInputDev、release=FlyPY
 # 自然落到与 pd1/p1 一致的目录; IME 注册 GUID/文件名/字体亦全部由清单描述, 无需改安装器源码。
 #
 # 生成变体 app.toml: 全用绝对路径 + 正斜杠 (TOML 与 Windows 均接受正斜杠, 免去反斜杠转义;
@@ -2004,11 +2004,11 @@ function Set-TomlKeysInSection ([string]$text, [string]$section, [hashtable]$kv)
 # (dev=DEB0/DEB1, release=60CAEB8E/2542CA71)。
 function New-InstallerConfig ([string]$profile, [string]$outdir, [string]$cfgPath, [string]$assetsDir) {
     if ($profile -eq "dev") {
-        $id = "WindInputDev"; $disp = "清风输入法 (开发版)"; $mainExe = "wind_input_dev.exe"
-        $menu = "清风输入法 (开发版)"; $title = "清风输入法 (开发版) 安装向导"; $proto = "windinputdev"
-        $pub = "清风输入法 项目"; $desc = "轻量开源输入法"
-        $company = "清风输入法 项目"; $fileDesc = "清风输入法安装程序"
-        $product = "清风输入法"; $copyright = "Copyright (C) 清风输入法 项目"
+        $id = "WindInputDev"; $disp = "小鹤音形 (开发版)"; $mainExe = "wind_input_dev.exe"
+        $menu = "小鹤音形 (开发版)"; $title = "小鹤音形 (开发版) 安装向导"; $proto = "windinputdev"
+        $pub = "小鹤音形 项目"; $desc = "轻量开源输入法"
+        $company = "小鹤音形 项目"; $fileDesc = "小鹤音形安装程序"
+        $product = "小鹤音形"; $copyright = "Copyright (C) 小鹤音形 项目"
         $settingExe = "wind_setting_dev.exe"
         $procs = '["wind_setting_dev", "wind_portable", "wind_input_dev", "wind_input_ext_dev", "wind_input_sync_dev"]'
         $acl   = '["wind_tsf_dev.dll", "wind_tsf_x86_dev.dll"]'
@@ -2016,18 +2016,18 @@ function New-InstallerConfig ([string]$profile, [string]$outdir, [string]$cfgPat
         $clsid = "{99C2DEB0-5C57-45A2-9C63-FB54B34FD90A}"; $prof = "{99C2DEB1-5C57-45A2-9C63-FB54B34FD90A}"
         $dllX64 = "wind_tsf_dev.dll"; $dllX86 = "wind_tsf_x86_dev.dll"; $outName = "WindInputDev-Setup"
     } else {
-        # 小鹤音形QF 独立变体：身份与清风原版完全隔离，可与原版共存。
-        $id = "flypyQF"; $disp = "小鹤音形QF"; $mainExe = "wind_input.exe"
-        $menu = "小鹤音形清风版"; $title = "小鹤音形清风版 安装向导"; $proto = "flypyqf"
-        $pub = "flypy.cc"; $desc = "小鹤音形清风版"
-        $company = "flypy.cc"; $fileDesc = "小鹤音形清风版安装程序"
-        $product = "小鹤音形QF"; $copyright = "Copyright (C) flypy.cc"
+        # 小鹤音形 独立变体：身份与清风原版完全隔离，可与原版共存。
+        $id = "FlyPY"; $disp = "小鹤音形"; $mainExe = "wind_input.exe"
+        $menu = "小鹤音形"; $title = "小鹤音形 安装向导"; $proto = "flypy"
+        $pub = "flypy.cc"; $desc = "小鹤音形"
+        $company = "flypy.cc"; $fileDesc = "小鹤音形安装程序"
+        $product = "小鹤音形"; $copyright = "Copyright (C) flypy.cc"
         $settingExe = "wind_setting.exe"
         $procs = '["wind_setting", "wind_portable", "wind_input", "wind_input_ext", "wind_input_sync"]'
         $acl   = '["wind_tsf.dll", "wind_tsf_x86.dll"]'
         $companions = '["wind_tsf_arm64.dll", "wind_tsf_x64.dll"]'
         $clsid = "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}"; $prof = "{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}"
-        $dllX64 = "wind_tsf.dll"; $dllX86 = "wind_tsf_x86.dll"; $outName = "flypyQF-Setup"
+        $dllX64 = "wind_tsf.dll"; $dllX86 = "wind_tsf_x86.dll"; $outName = "FlyPY-Setup"
     }
     # ARM64 包: wind_tsf[_dev].dll 是 ARM64X 转发器, 实现 DLL (arm64 / x64) 作为伴随 DLL 随它部署;
     # 它们也要进 acl_dlls (授权 + 卸载时删安装目录副本)。x64 包不写 dll_companions, 清单与从前一致。
@@ -2128,7 +2128,7 @@ copyright        = "$copyright"
 function New-UpdateManifest ([string]$profile, [string]$setupPath) {
     $isDev    = ($profile -eq "dev")
     $channel  = if ($isDev) { "dev" } else { "stable" }
-    $base     = if ($isDev) { "WindInputDev" } else { "flypyQF" }
+    $base     = if ($isDev) { "WindInputDev" } else { "FlyPY" }
     $jsonName = if ($isDev) { "latest-dev.json" } else { "latest.json" }
     $isArm    = ($Arch -eq "arm64")
 
@@ -2206,7 +2206,7 @@ function Do-PortableZip ([string]$profile = "release", [bool]$skipBuild = $false
         return $false
     }
 
-    $base  = if ($profile -eq "dev") { "WindInputDev" } else { "flypyQF" }
+    $base  = if ($profile -eq "dev") { "WindInputDev" } else { "FlyPY" }
     $name  = "$base-$Version"                       # zip 内顶层目录, 避免解压散落
     $zip   = Join-Path $DistDir "$base-Portable-$Version$PkgArchSuffix.zip"
     $stage = Join-Path $DistDir ".portable-stage"
@@ -2297,7 +2297,7 @@ function Do-Installer ([string]$profile = "release", [bool]$skipBuild = $false) 
 
     # 3. 生成变体 app.toml → dist\ (在 source 之外)
     New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
-    $cfgName = "$(if ($profile -eq 'dev') { 'WindInputDev' } else { 'flypyQF' })$(if ($Arch -eq 'arm64') { '.arm64' }).app.toml"
+    $cfgName = "$(if ($profile -eq 'dev') { 'WindInputDev' } else { 'FlyPY' })$(if ($Arch -eq 'arm64') { '.arm64' }).app.toml"
     $cfg = Join-Path $DistDir $cfgName
     New-InstallerConfig $profile $outdir $cfg $assetsDir
 
@@ -2375,7 +2375,7 @@ function Do-Installer ([string]$profile = "release", [bool]$skipBuild = $false) 
         Remove-Item $uninstExe -Force -ErrorAction SilentlyContinue
     }
 
-    $setupBase = "$(if($profile -eq 'dev'){'WindInputDev-Setup'}else{'flypyQF-Setup'})-$Version"
+    $setupBase = "$(if($profile -eq 'dev'){'WindInputDev-Setup'}else{'FlyPY-Setup'})-$Version"
     $setup = Join-Path $DistDir "$setupBase$PkgArchSuffix.exe"
     if ($Arch -eq "arm64") {
         # packer 的输出名固定为 <output_name>-<版本>.exe; 搬到 dist\ 并带上 -arm64 后缀。
@@ -2434,7 +2434,7 @@ function Do-Stage ([string]$profile = "release") {
         return $false
     }
 
-    $base  = if ($profile -eq "dev") { "WindInputDev" } else { "flypyQF" }
+    $base  = if ($profile -eq "dev") { "WindInputDev" } else { "FlyPY" }
     $zip   = Join-Path $DistDir "$base-Stage-$Version$PkgArchSuffix.zip"
     $stage = Join-Path $DistDir ".stage-pack"
 
@@ -2687,7 +2687,7 @@ function Show-Menu {
     Write-Host "`n  便携包 (免安装 zip, 不依赖 wind-installer):" -ForegroundColor Yellow
     Write-Host "    9    生成便携包 (release)       d9    生成便携包 (dev)"
     Write-Host "    9s   跳过重建直接打包 (release)  d9s   跳过重建直接打包 (dev)"
-    Write-Host "      输出 → $DistDir\flypyQF-Portable-$Version.zip (dev: WindInputDev-Portable-$Version.zip)" -ForegroundColor DarkGray
+    Write-Host "      输出 → $DistDir\FlyPY-Portable-$Version.zip (dev: WindInputDev-Portable-$Version.zip)" -ForegroundColor DarkGray
     Write-Host "`n  发布中转 (CI 编译 → 本机签名打包):" -ForegroundColor Yellow
     Write-Host "    stage          打包中转产物 (build\ + 安装器三件套), CI 上跑"
     Write-Host "    unstage <zip>  还原中转产物, 本机跑; 之后 sign 8s / sign 9s"

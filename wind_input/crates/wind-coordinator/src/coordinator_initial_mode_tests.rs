@@ -5,9 +5,9 @@ use super::*;
 /// headless 测试进程名非 _dev，故走 release 分支。
 fn tip(suffix: &str) -> String {
     let name = if wind_config::variant::is_dev() {
-        "清风输入法 (开发版)"
+        "小鹤音形 (开发版)"
     } else {
-        "小鹤音形QF"
+        "小鹤音形"
     };
     format!("{name} - {suffix}")
 }

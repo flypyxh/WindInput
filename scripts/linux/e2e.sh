@@ -291,7 +291,7 @@ export FCITX_CONFIG_HOME="$W/fcitx"
 export WIND_INPUT_SETTING="$W/svc/wind_setting"
 export FCITX_ADDON_DIRS="$ADDON_BUILD:$SDK_ROOT/usr/lib/$MULTIARCH/fcitx5"
 export FCITX_DATA_DIRS="$ADDON_BUILD/share/fcitx5:$SDK_ROOT/usr/share/fcitx5"
-# kimpanel：客户端扮演 KDE/GNOME 的面板，点状态区动作「清风输入法设置」、听当前输入法图标
+# kimpanel：客户端扮演 KDE/GNOME 的面板，点状态区动作「小鹤音形设置」、听当前输入法图标
 # （随中英模式切换的 windinput-zh / windinput-en）。
 # 菜单空闲超时调短到 5 秒，好让「超时自动收起」这条兜底在 e2e 里跑得到（默认 60 秒）。
 export WIND_MENU_IDLE_TIMEOUT_MS=5000

@@ -146,7 +146,7 @@ fn respond(conn: &mut TcpStream, status: u16, message: &str) {
         _ => "Not Found",
     };
     let body = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>清风输入法</title></head>\
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>小鹤音形</title></head>\
          <body style=\"font-family:sans-serif;text-align:center;padding-top:4em\"><p>{}</p></body></html>",
         escape_html(message)
     );

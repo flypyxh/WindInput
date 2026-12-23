@@ -70,10 +70,10 @@ public final class ModeStatusController: NSObject, NSMenuDelegate {
     /// 拉取失败 (服务未就绪) 时回退到只读状态展示。
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        // 菜单头显示本变体名 (release: 清风输入法; debug: 清风输入法开发版)。取自 Info.plist
+        // 菜单头显示本变体名 (release: 小鹤音形; debug: 小鹤音形开发版)。取自 Info.plist
         // CFBundleDisplayName (app.sh 按变体注入), 让两套指示器一眼可辨。
         let appName = (Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String)
-            ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String) ?? "清风输入法"
+            ?? (Bundle.main.infoDictionary?["CFBundleName"] as? String) ?? "小鹤音形"
         let header = NSMenuItem(title: appName, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)

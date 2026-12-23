@@ -46,14 +46,14 @@ pub enum Backend {
 }
 
 /// 遇到 [`Backend::Unknown`] 时的说明，设置校验、同步状态与命令错误共用。
-pub const BACKEND_UNKNOWN: &str = "这种存储类型需要更新版本的清风输入法，请升级，或重新配置存储";
+pub const BACKEND_UNKNOWN: &str = "这种存储类型需要更新版本的小鹤音形，请升级，或重新配置存储";
 
 /// 配置文本解析错误的原文。命令错误只有字符串通道：`import_link` 等失败时界面按这几个常量**整串比对**
 /// 区分（`inspect_link` 另回 `error_code`）。
 pub const LINK_ERR_BROKEN: &str = "配置文本不完整或已损坏，请重新复制完整内容";
 pub const LINK_ERR_NEED_PASSPHRASE: &str = "这段配置文本设了口令，请输入口令";
 pub const LINK_ERR_BAD_PASSPHRASE: &str = "口令不对";
-pub const LINK_ERR_TOO_NEW: &str = "配置文本来自更新版本的清风输入法，请先升级本机";
+pub const LINK_ERR_TOO_NEW: &str = "配置文本来自更新版本的小鹤音形，请先升级本机";
 /// 官方同步令牌失效时 `Auth` 的固定文案；界面整串比对后引导重新登录。
 pub const RELOGIN: &str = "登录已失效，请重新登录";
 /// 官方同步安卓授权回跳地址；清单文件与设置端按它认回跳。

@@ -103,7 +103,7 @@ pub struct OAuthMeta {
 }
 
 /// `client_outdated` 没给说明时的文案。
-const OUTDATED_LOGIN: &str = "请把清风输入法更新到最新版本后再登录";
+const OUTDATED_LOGIN: &str = "请把小鹤音形更新到最新版本后再登录";
 
 /// 授权页与设备码请求附带的版本参数（浏览器打开授权页带不了请求头）。
 fn version_params() -> [(&'static str, String); 2] {

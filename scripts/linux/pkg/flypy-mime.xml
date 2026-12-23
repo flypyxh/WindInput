@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 小鹤音形QF 的包文件类型。装到 /usr/share/mime/packages/flypyqf.xml，shared-mime-info
+<!-- 小鹤音形 的包文件类型。装到 /usr/share/mime/packages/flypy.xml，shared-mime-info
      的 dpkg 触发器会重建 MIME 数据库。两种包各一个类型（同 Windows 各一个 ProgId）：
      文件管理器里要分得出手上是方案还是主题。图标在 hicolor/*/mimetypes/（gen-mime-icons.py）。
      设置程序在没装 deb 的场合会把本文件原样（include_str!）写到用户目录，改这里两边一起变。 -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="application/x-flypyqf-package">
-    <comment>flypyQF schema package</comment>
-    <comment xml:lang="zh_CN">小鹤音形QF 方案包</comment>
+  <mime-type type="application/x-flypy-package">
+    <comment>FlyPY schema package</comment>
+    <comment xml:lang="zh_CN">小鹤音形 方案包</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.wpkg"/>
-    <icon name="application-x-flypyqf-package"/>
+    <icon name="application-x-flypy-package"/>
   </mime-type>
-  <mime-type type="application/x-flypyqf-theme">
-    <comment>flypyQF theme package</comment>
-    <comment xml:lang="zh_CN">小鹤音形QF 主题包</comment>
+  <mime-type type="application/x-flypy-theme">
+    <comment>FlyPY theme package</comment>
+    <comment xml:lang="zh_CN">小鹤音形 主题包</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.wtheme"/>
-    <icon name="application-x-flypyqf-theme"/>
+    <icon name="application-x-flypy-theme"/>
   </mime-type>
 </mime-info>

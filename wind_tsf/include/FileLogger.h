@@ -11,7 +11,7 @@
 #ifdef WIND_DEV_VARIANT
 #define WIND_LOG_DIR_NAME       L"WindInputDev"
 #else
-#define WIND_LOG_DIR_NAME       L"flypyQF"
+#define WIND_LOG_DIR_NAME       L"FlyPY"
 #endif
 // 日志文件名前缀。实际文件是 `<前缀>.<宿主名>.<pid>.log`（轮转产物再加 `.old`），
 // 每进程一个，见 CFileLogger::_BuildPaths。core 侧清理旧日志时按这个前缀匹配。

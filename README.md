@@ -3,10 +3,10 @@
 > **小鹤音形方案设计与词库/码表数据为专有内容，不随 GPL-3.0 授权**，详见 [NOTICE.md](NOTICE.md)「本项目专有内容」一节。
 
 <p align="center">
-  <img src="pic/logo.png" alt="小鹤音形QF" width="128">
+  <img src="pic/logo.png" alt="小鹤音形" width="128">
 </p>
 
-<h1 align="center">小鹤音形QF (flypyQF)</h1>
+<h1 align="center">小鹤音形 (FlyPY)</h1>
 
 <p align="center">
   基于清风输入法引擎、面向小鹤音形方案的中文输入法 · 轻量、快速
@@ -56,7 +56,7 @@
 
 前往 [flypy.cc/download](https://flypy.cc/download) 下载对应平台的安装包：
 
-- **Windows 10/11（x64 / ARM64）** — 安装版或便携版，安装后按 `Win + Space` 切换到小鹤音形QF；
+- **Windows 10/11（x64 / ARM64）** — 安装版或便携版，安装后按 `Win + Space` 切换到小鹤音形；
   ARM 设备（骁龙等）请下载文件名带 `-arm64` 的专用包，与 x64 包不通用。
 - **macOS 12+** — `.pkg` 通用安装包（Apple Silicon / Intel），安装后在
   「系统设置 → 键盘 → 文本输入 → 编辑」中添加输入法，再从输入法菜单切换；
@@ -123,7 +123,7 @@ Windows 版的程序文件与安装包已做数字签名；SmartScreen 在版本
 
 ## 关于项目名称
 
-本分支已按约定更名为「小鹤音形QF (flypyQF)」并更换 logo，以区别于上游清风输入法。
+本分支已按约定更名为「小鹤音形 (FlyPY)」并更换 logo，以区别于上游清风输入法。
 若你将本项目再次分支后公开发布，请再次更换项目名称与 logo，并注明为非官方分支。
 
 ## Star 趋势

@@ -13,7 +13,7 @@
 # 为模板，**不读本脚本**——改了这里的元数据（描述、标签等），只对下一次手工提交生效，
 # 已入库的那份要另提 PR 去改。各字段的取值依据见 docs/design/package-managers.md。
 #
-# ARM64：Release 上有 flypyQF-Setup-<版本>-arm64.exe 就在同一份 installer.yaml 里再写一个
+# ARM64：Release 上有 FlyPY-Setup-<版本>-arm64.exe 就在同一份 installer.yaml 里再写一个
 # `Architecture: arm64` 条目（同一 PackageIdentifier、同一版本下两个 installer；winget 在 ARM64 机器上
 # 优先选 arm64 条目，x64 机器只认 x64）。没有该资产（ARM64 之前的版本）则只写 x64，行为与从前一致。
 # 强制要求有 ARM64：WINGET_REQUIRE_ARM64=1（缺则失败，发版当天补提交时用，免得悄悄少了一个条目）。
@@ -27,8 +27,8 @@ VERSION="${VERSION#v}"
 REPO="huanfeng/WindInput"
 ID="WindInput.WindInput"
 MANIFEST_VERSION="1.12.0"
-ASSET="flypyQF-Setup-${VERSION}.exe"
-ASSET_ARM64="flypyQF-Setup-${VERSION}-arm64.exe"
+ASSET="FlyPY-Setup-${VERSION}.exe"
+ASSET_ARM64="FlyPY-Setup-${VERSION}-arm64.exe"
 # 下载地址走官网下载网关（国内快）。它 302 到国内镜像或 R2；R2 只留最新一版，旧版由网关
 # 回落到 GitHub Releases 的同名资产（WindInputSite/worker），所以历史版本清单不会 404。
 # 三处出口是同一个文件，哈希一致；下面仍从 GitHub 取文件算哈希，再核对网关地址可达。
@@ -125,12 +125,12 @@ ExpectedReturnCodes:
   ReturnResponse: rebootRequiredToFinish
 UpgradeBehavior: install
 ElevationRequirement: elevatesSelf
-ProductCode: 清风输入法
+ProductCode: 小鹤音形
 ReleaseDate: $RELEASE_DATE
 AppsAndFeaturesEntries:
-- DisplayName: 清风输入法
-  Publisher: 清风输入法 项目
-  ProductCode: 清风输入法
+- DisplayName: 小鹤音形
+  Publisher: 小鹤音形 项目
+  ProductCode: 小鹤音形
 Installers:
 - Architecture: x64
   InstallerUrl: $URL
@@ -145,17 +145,17 @@ $HEADER.defaultLocale.$MANIFEST_VERSION.schema.json
 PackageIdentifier: $ID
 PackageVersion: $VERSION
 PackageLocale: zh-CN
-Publisher: 清风输入法 项目
+Publisher: 小鹤音形 项目
 PublisherUrl: https://windinput.com
 PublisherSupportUrl: https://github.com/$REPO/issues
 Author: huanfeng
-PackageName: 清风输入法
+PackageName: 小鹤音形
 PackageUrl: https://windinput.com
 License: GPL-3.0-or-later
 LicenseUrl: https://github.com/$REPO/blob/HEAD/LICENSE
 Copyright: Copyright (c) 2026 WindInput Contributors
 ShortDescription: 轻量、快速、可定制的开源中文输入法
-Description: 清风输入法专为五笔和码表输入方案设计，提供五笔 86、五笔拼音混输，同时支持全拼和双拼。
+Description: 小鹤音形专为五笔和码表输入方案设计，提供五笔 86、五笔拼音混输，同时支持全拼和双拼。
 Moniker: windinput
 Tags:
 - ime
@@ -179,7 +179,7 @@ $HEADER.locale.$MANIFEST_VERSION.schema.json
 PackageIdentifier: $ID
 PackageVersion: $VERSION
 PackageLocale: en-US
-Publisher: 清风输入法 项目
+Publisher: 小鹤音形 项目
 PublisherUrl: https://windinput.com
 PublisherSupportUrl: https://github.com/$REPO/issues
 Author: huanfeng

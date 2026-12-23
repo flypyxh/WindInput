@@ -26,7 +26,7 @@
     "uninstaller": {
         "script": [
             "if ($cmd -eq 'update') { return }",
-            "$arp = Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\清风输入法' -ErrorAction SilentlyContinue",
+            "$arp = Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\小鹤音形' -ErrorAction SilentlyContinue",
             "if (!$arp -or !$arp.InstallLocation) { warn 'WindInput is not registered in Apps & Features, nothing to uninstall.'; return }",
             "if (!(Invoke-ExternalCommand (Join-Path $arp.InstallLocation 'uninstall.exe') -ArgumentList @('--silent', '--keep-user-data') -RunAs -Activity 'Running WindInput uninstaller...' -ContinueExitCodes @{ 3010 = 'Uninstalled. Restart Windows to finish cleaning up files that were in use.' })) { abort 'WindInput uninstaller failed.' }"
         ]

@@ -5,14 +5,14 @@
 use std::path::PathBuf;
 
 /// 把**管道后缀**（`""` / `"_dev"`，见 `wind_config::variant::pipe_suffix`）映射成
-/// **变体后缀**（`""` / `"Dev"`），供 Linux 外部宿主形态的 `flypyQF{变体}` 目录 / SHM 拼接。
+/// **变体后缀**（`""` / `"Dev"`），供 Linux 外部宿主形态的 `FlyPY{变体}` 目录 / SHM 拼接。
 ///
 /// 管道名用 `_dev`，而目录与 SHM 名用 `Dev`；混用会让 dev 变体两端连不上。
 /// 与 Linux addon `Bridge.cpp::variantSuffix` 对齐（改名须同步）。
 ///
 /// 未知后缀（测试用的 `_debug` 等）原样透传，不静默改名。
 ///
-/// 只在 Linux 外部宿主形态使用（socket 目录 / SHM 名的 `flypyQF{变体}` 拼接）；
+/// 只在 Linux 外部宿主形态使用（socket 目录 / SHM 名的 `FlyPY{变体}` 拼接）；
 /// macOS 与不开 linux-host 的 Linux 已改用 [`app_dir_name`]，故此函数在这类构建下不存在，
 /// 避免 `-D warnings` 把死代码当错误。
 #[cfg(all(target_os = "linux", ext_presenter))]
@@ -23,21 +23,21 @@ fn variant_suffix(pipe_suffix: &str) -> &str {
     }
 }
 
-/// macOS 应用目录名（= IPC socket 目录 + POSIX SHM 名的基础）：正式版 `flypyQF`
+/// macOS 应用目录名（= IPC socket 目录 + POSIX SHM 名的基础）：正式版 `FlyPY`
 /// （小鹤音形独立版），dev 变体 `WindInputDev`。
 ///
 /// 必须与 Swift `BridgeEndpoints.appDirName`、`wind_config::variant::app_dir_name()`
 /// 逐字一致：macOS 上 socket / 数据 / 缓存 / 日志共用 `~/Library/Application Support/<名字>/`,
 /// 一处不一致就会出现「输入法连不上服务 / 找不到词库」。清风原版保持 `WindInput` 系列,
-/// 本独立版用 `flypyQF`, 两套 bundleID 不同 → 两份输入法可共存。
+/// 本独立版用 `FlyPY`, 两套 bundleID 不同 → 两份输入法可共存。
 pub fn app_dir_name(pipe_suffix: &str) -> &'static str {
     match pipe_suffix {
         "_dev" => "WindInputDev",
-        _ => "flypyQF",
+        _ => "FlyPY",
     }
 }
 
-/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/{app_dir_name} / Linux: $XDG_RUNTIME_DIR/flypyQF{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
+/// runtime 目录：env 覆盖 → macOS: ~/Library/Application Support/{app_dir_name} / Linux: $XDG_RUNTIME_DIR/FlyPY{变体后缀} → /tmp 兜底（见 [`tmp_fallback_dir`]）
 ///
 /// 两段刻意用不同风格的后缀：Application Support 段是面向用户的应用目录名，
 /// /tmp 兜底段沿用管道风格的 snake 命名。
@@ -54,7 +54,7 @@ pub fn runtime_dir(suffix: &str) -> PathBuf {
     if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR")
         && !rt.is_empty()
     {
-        return PathBuf::from(rt).join(format!("flypyQF{}", variant_suffix(suffix)));
+        return PathBuf::from(rt).join(format!("FlyPY{}", variant_suffix(suffix)));
     }
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
     if let Some(home) = std::env::var_os("HOME")
@@ -69,17 +69,17 @@ pub fn runtime_dir(suffix: &str) -> PathBuf {
     tmp_fallback_dir(suffix)
 }
 
-/// 无会话目录时的 /tmp 兜底。macOS：`/tmp/flypyqf{管道后缀}`（独立版命名，与原版 `wind_input` 隔离）。
+/// 无会话目录时的 /tmp 兜底。macOS：`/tmp/flypy{管道后缀}`（独立版命名，与原版 `wind_input` 隔离）。
 ///
-/// Linux 外部宿主：`/tmp/flypyqf{管道后缀}-<uid>`，并由 [`ensure_runtime_dir`] 建成 0700、
+/// Linux 外部宿主：`/tmp/flypy{管道后缀}-<uid>`，并由 [`ensure_runtime_dir`] 建成 0700、
 /// 校验私有。`/tmp` 人人可写：别的用户抢先建这个目录、在里面监听 socket，addon 就会把全部按键
 /// （含密码框）发过去，对方再经推送通道注入文本 / 按键。addon 侧同一规则
 /// （`Bridge.cpp::fallbackRuntimeDir` / `privateDirProblem`），两条通道另校验对端 uid。
 pub fn tmp_fallback_dir(suffix: &str) -> PathBuf {
     #[cfg(all(target_os = "linux", ext_presenter))]
-    return PathBuf::from(format!("/tmp/flypyqf{suffix}-{}", current_uid()));
+    return PathBuf::from(format!("/tmp/flypy{suffix}-{}", current_uid()));
     #[cfg(not(all(target_os = "linux", ext_presenter)))]
-    PathBuf::from(format!("/tmp/flypyqf{suffix}"))
+    PathBuf::from(format!("/tmp/flypy{suffix}"))
 }
 
 /// 建好运行时目录并返回其路径（Linux 外部宿主形态；服务启动、bind socket、建单例锁之前调）。
@@ -184,7 +184,7 @@ pub fn push_socket_path(suffix: &str) -> PathBuf {
 /// POSIX shm 名（须以 '/' 开头，长度 <=31）。
 ///
 /// 名字与 socket 目录同源（`app_dir_name`），须与 Swift `BridgeEndpoints.shmName`
-/// 一致，否则候选框拿不到帧。release `/flypyQF`，dev `/WindInputDev`。
+/// 一致，否则候选框拿不到帧。release `/FlyPY`，dev `/WindInputDev`。
 ///
 /// Linux 外部宿主形态带 uid（见 [`shm_name_for_uid`]）；macOS 不带（Swift 写死了名字，
 /// 全系统共用问题由沙箱规避）。
@@ -199,17 +199,17 @@ pub fn shm_name(suffix: &str) -> String {
     }
 }
 
-/// Linux 的 SHM 名：`/flypyQF{变体后缀}.<uid>`，与 addon `Bridge.cpp::shmNameForUid` 同一规则
+/// Linux 的 SHM 名：`/FlyPY{变体后缀}.<uid>`，与 addon `Bridge.cpp::shmNameForUid` 同一规则
 /// （两侧单测钉同一组样例）。
 ///
 /// 带 uid：POSIX shm 落在全系统共用的 `/dev/shm`，不带的话同机第二个用户的服务建不了段，
 /// 别的用户还能抢先建同名段喂假帧（addon 另按属主拒收）。
 ///
-/// 长度上限守 31（macOS PSHMNAMLEN）：最长形态 `/flypyQFDev.<10 位 uid>_MN5` 为 26，
+/// 长度上限守 31（macOS PSHMNAMLEN）：最长形态 `/FlyPYDev.<10 位 uid>_MN5` 为 26，
 /// 测试用的 `_debug` 后缀时也恰好 31。
 #[cfg(all(target_os = "linux", ext_presenter))]
 pub fn shm_name_for_uid(suffix: &str, uid: u32) -> String {
-    let name = format!("/flypyQF{}.{uid}", variant_suffix(suffix));
+    let name = format!("/FlyPY{}.{uid}", variant_suffix(suffix));
     // 同 macOS 分支只断言基名：测试专用的长后缀（`_tm<pid>_<n>`）加层后缀会过 31，但 Linux 的真实
     // 上限是 255；正式变体连层后缀的上界由单测 `linux_shm_name_carries_uid` 钉在 31 以内。
     debug_assert!(name.len() <= 31, "shm name too long: {name}");

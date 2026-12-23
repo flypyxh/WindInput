@@ -449,7 +449,7 @@ fn server_rejects_outdated_client_with_its_own_message() {
     assert_eq!(
         e,
         BackendError::ClientOutdated(
-            "同步数据已由新版本清风输入法升级，请把本机更新到最新版本".into()
+            "同步数据已由新版本小鹤音形升级，请把本机更新到最新版本".into()
         )
     );
     assert!(!e.retryable());
@@ -483,6 +483,6 @@ fn bare_426_without_body_still_asks_for_an_update() {
     fake.fail_next(426, "");
     assert_eq!(
         b.list(P).unwrap_err(),
-        BackendError::ClientOutdated("请把清风输入法更新到最新版本".into())
+        BackendError::ClientOutdated("请把小鹤音形更新到最新版本".into())
     );
 }

@@ -28,7 +28,7 @@
 #   m4 / dm4     仅 wind_portable (../wind-portable)            release / dev (不存在则跳过)
 #   8            生成安装包 (= 1 + 打包 → Setup.exe + sha256)
 #   8s           跳过编译，直接打包现有 build/
-#   9            生成便携包 (= 1 + 打 zip → dist/flypyQF-Portable-<版本>.zip + sha256)
+#   9            生成便携包 (= 1 + 打 zip → dist/FlyPY-Portable-<版本>.zip + sha256)
 #                (免安装；不依赖 wind-installer；内含便携标记，不含 userdata/)
 #   9s           跳过编译，直接打包现有 build/
 #   instbins     从编译机取安装器三件套(原生 MSVC) → .cache/installer-bins/
@@ -996,8 +996,8 @@ foreach(\$n in @($arr)){ \$p=Join-Path \$d \$n; if(Test-Path \$p){ Rename-Item \
 # ⚠️ 键写入需要管理员 SSH 会话（同步 TSF 系统副本本来就需要）；失败只告警不中断，
 #   靠 remote_start_main 的「新版本存活」校验兜底。
 remote_deploy_guard() {
-    local profile="$1" on="$2" app="flypyQF"
-    [ "$profile" = dev ] && app="WindInputDev" || app="flypyQF"
+    local profile="$1" on="$2" app="FlyPY"
+    [ "$profile" = dev ] && app="WindInputDev" || app="FlyPY"
     local k="HKLM:\\Software\\$app"
     if [ "$on" = on ]; then
         remote_ps "\$ErrorActionPreference='Stop'; if(-not (Test-Path '$k')){ New-Item -Path '$k' -Force | Out-Null }; \
@@ -1108,7 +1108,7 @@ Unregister-ScheduledTask -TaskName 'WindInputDeployBoot' -Confirm:\$false" >/dev
 #
 # 源取远端安装目录里刚推上去的那份（不二次 scp）；改名让路后覆盖，再回校 hash。
 remote_sync_tsf_system_copy() {
-    local profile="$1" sfx="" app="flypyQF"
+    local profile="$1" sfx="" app="FlyPY"
     [ "$profile" = dev ] && { sfx="_dev"; app="WindInputDev"; }
     say "同步 TSF 系统副本 → %SystemRoot%\\{System32,SysWOW64}\\IME\\$app\\ ..."
     # ⚠ 必须在 64 位 PowerShell 里跑：32 位进程访问 System32 会被 WOW64 文件系统重定向
@@ -1497,7 +1497,7 @@ do_installer() {
     "$SCRIPT_DIR/pack-installer.sh" --version "$VERSION" || return 1
 }
 
-# 便携版压缩包: build/ → dist/flypyQF-Portable-<版本>.zip
+# 便携版压缩包: build/ → dist/FlyPY-Portable-<版本>.zip
 # 内容依据 dev.ps1 的 Deploy-Portable(便携部署的权威定义): 程序文件 + data/ + 便携标记。
 # 【不含 userdata/】—— 那是便携版的用户数据目录(配置/词频/用户词库), 打进包等于把打包机
 # 的个人数据分发给所有人。
@@ -1516,7 +1516,7 @@ do_portable_zip() {
 
     local dist="$PRODUCT_ROOT/dist"
     local name="WindInput-$VERSION"                       # zip 内顶层目录, 避免解压散落
-    local zipfile="$dist/flypyQF-Portable-$VERSION.zip"
+    local zipfile="$dist/FlyPY-Portable-$VERSION.zip"
     local stage="$dist/.portable-stage"
 
     say "\n=== 打包便携版 → $zipfile ==="
@@ -1677,7 +1677,7 @@ do_stage() {
         check_native_msvc "$outdir" || return 1
     fi
 
-    local base="flypyQF"
+    local base="FlyPY"
     [ "$profile" = dev ] && base="WindInputDev"
     local zipfile="$DIST_DIR/$base-Stage-$VERSION.zip"
     local stage="$DIST_DIR/.stage-pack"
@@ -2006,7 +2006,7 @@ show_menu() {
     printf '\n%b  安装包:%b\n' "$C_YELLOW" "$C_RESET"
     echo  "    8    生成安装包 (= 1 + 打包 → Setup.exe + sha256)"
     echo  "    8s   跳过编译, 直接打包现有 build/"
-    echo  "    9    生成便携包 (= 1 + 打包 → dist/flypyQF-Portable-<版本>.zip + sha256)"
+    echo  "    9    生成便携包 (= 1 + 打包 → dist/FlyPY-Portable-<版本>.zip + sha256)"
     echo  "    9s   跳过编译, 直接打包现有 build/"
     printf '\n%b  发布中转 (→ 本机签名打包):%b\n' "$C_YELLOW" "$C_RESET"
     echo  "    stage   打中转产物 → dist/WindInput-Stage-<版本>.zip   dstage (dev)"

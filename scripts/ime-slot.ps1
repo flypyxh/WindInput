@@ -17,7 +17,7 @@
 $ErrorActionPreference = "Stop"
 
 $variants = @(
-    @{ Name = "release"; Clsid = "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}"; Note = "小鹤音形QF 独立变体，可与清风原版共存" },
+    @{ Name = "release"; Clsid = "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}"; Note = "小鹤音形 独立变体，可与清风原版共存" },
     @{ Name = "dev    "; Clsid = "{99C2DEB0-5C57-45A2-9C63-FB54B34FD90A}"; Note = "公共测试槽, 各 worktree 交替使用" }
 )
 

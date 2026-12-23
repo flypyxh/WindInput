@@ -2,7 +2,7 @@
 # 打 Ubuntu/Debian 安装包（.deb）：在 Ubuntu 22.04 容器里原生构建服务 + Fcitx5 addon + 设置程序，
 # 产物在 22.04 及更新的 Ubuntu / Debian 系（如 Deepin 25）上都能装（glibc ≥ 2.35，fcitx5 ≥ 5.0.14）。
 #
-#   scripts/linux/package-deb.sh                 # 产物 dist/linux/flypyqf_<版本>_<架构>.deb（本机架构）
+#   scripts/linux/package-deb.sh                 # 产物 dist/linux/flypy_<版本>_<架构>.deb（本机架构）
 #   DATA_DIR=/path/to/data scripts/linux/package-deb.sh
 #
 # 环境变量：
@@ -17,13 +17,13 @@
 #               `../WindInput/...`，容器里按同样的兄弟布局挂到 /ws 下（windui 走 crates.io，不需要 wind-ui-rust）
 #
 # 需要 docker。包内布局：
-#   /usr/lib/flypyqf/{wind_input,data/}                服务及其词库（服务按可执行文件同目录找 data/）
-#   /usr/lib/flypyqf/wind_setting                      设置程序（addon 收到 settings.open 时启动它）
-#   /usr/share/applications/flypyqf-{setting,import}.desktop  应用菜单入口 + flypyqf:// 协议 / 包文件关联
-#   /usr/share/mime/packages/flypyqf.xml               .wpkg / .wtheme 的 MIME 类型
-#   /usr/share/icons/hicolor/{64x64,256x256}/apps/flypyqf.png
-#   /usr/lib/<multiarch>/fcitx5/libflypyqf.so           Fcitx5 addon
-#   /usr/share/fcitx5/{addon,inputmethod}/flypyqf.conf  addon / 输入法描述
+#   /usr/lib/flypy/{wind_input,data/}                服务及其词库（服务按可执行文件同目录找 data/）
+#   /usr/lib/flypy/wind_setting                      设置程序（addon 收到 settings.open 时启动它）
+#   /usr/share/applications/flypy-{setting,import}.desktop  应用菜单入口 + flypy:// 协议 / 包文件关联
+#   /usr/share/mime/packages/flypy.xml               .wpkg / .wtheme 的 MIME 类型
+#   /usr/share/icons/hicolor/{64x64,256x256}/apps/flypy.png
+#   /usr/lib/<multiarch>/fcitx5/libflypy.so           Fcitx5 addon
+#   /usr/share/fcitx5/{addon,inputmethod}/flypy.conf  addon / 输入法描述
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,7 +42,7 @@ if [[ -n "${DOCKER_PLATFORM:-}" ]]; then
     # 不同架构的 cargo target / cmake 缓存不能混用
     WORK_DIR="$WORK_DIR-${DOCKER_PLATFORM//\//-}"
 fi
-IMAGE="flypyqf-build-jammy:rust-${IMAGE_TAG}"
+IMAGE="flypy-build-jammy:rust-${IMAGE_TAG}"
 
 SETTING_REPO="$(readlink -f "${SETTING_REPO:-$REPO/../wind-setting}")"
 
@@ -63,8 +63,8 @@ docker run --rm "${PLATFORM_ARGS[@]}" -u "$(id -u):$(id -g)" \
     -e SRC_DIR=/src -e DATA_DIR=/data -e SETTING_DIR=/ws/wind-setting -e WORK_DIR=/work -e OUT_DIR=/out \
     -e SERVICE_TARGET=/work/target -e SETTING_TARGET=/work/target-setting \
     -v "$REPO:/src:ro" -v "$DATA_DIR:/data:ro" -v "$WORK_DIR:/work" -v "$OUT_DIR:/out" \
-    -v "$REPO:/ws/flypyQF:ro" -v "$SETTING_REPO:/ws/wind-setting:ro" \
+    -v "$REPO:/ws/FlyPY:ro" -v "$SETTING_REPO:/ws/wind-setting:ro" \
     "$IMAGE" bash /src/scripts/linux/build-deb.sh
 
 echo "[deb] 完成："
-ls -la "$OUT_DIR"/flypyqf_"${DEB_VERSION}"_*.deb
+ls -la "$OUT_DIR"/flypy_"${DEB_VERSION}"_*.deb

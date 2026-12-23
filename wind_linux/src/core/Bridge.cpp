@@ -201,7 +201,7 @@ std::string runtimeDir()
     }
     std::string xdg = envOr("XDG_RUNTIME_DIR");
     if (!xdg.empty()) {
-        return xdg + "/flypyQF" + variantSuffix();
+        return xdg + "/FlyPY" + variantSuffix();
     }
     return fallbackRuntimeDir();
 }
@@ -209,7 +209,7 @@ std::string runtimeDir()
 std::string fallbackRuntimeDir()
 {
     // 沿用管道风格的 snake 后缀（`_dev`），同 Rust；带 uid，各用户各一个。
-    return std::string("/tmp/flypyqf") + (isDev() ? "_dev" : "") + "-"
+    return std::string("/tmp/flypy") + (isDev() ? "_dev" : "") + "-"
         + std::to_string(::getuid());
 }
 
@@ -258,7 +258,7 @@ std::string pushSocketPath()
 
 std::string shmNameForUid(uint32_t uid)
 {
-    return "/flypyQF" + variantSuffix() + "." + std::to_string(uid);
+    return "/FlyPY" + variantSuffix() + "." + std::to_string(uid);
 }
 
 std::string shmName()

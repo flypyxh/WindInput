@@ -1,0 +1,8 @@
+{
+  "uuid": "flypy-caret-legacy@flypy",
+  "name": "FlyPY Caret (GNOME 42-44)",
+  "description": "Expose focus-window geometry to FlyPY for GNOME Wayland candidate placement when input-method-v2 is unavailable. For GNOME Shell 42-44; newer shells use flypy-caret@flypy.",
+  "shell-version": ["42", "43", "44"],
+  "url": "https://github.com/flypyxh/WindInput",
+  "version": 1
+}

@@ -95,7 +95,7 @@ jobs:
         run: |
           ls -lh dist
           for a in amd64 arm64; do
-            [ -f "dist/flypyQF-${VERSION}-linux-${a}.deb" ] || { echo "缺 $a 的 .deb" >&2; exit 1; }
+            [ -f "dist/FlyPY-${VERSION}-linux-${a}.deb" ] || { echo "缺 $a 的 .deb" >&2; exit 1; }
           done
       # Release 不存在就建草稿(不发布):草稿由人工审过再点 Publish;后续 release.yml 对同一 tag
       # 建 Release 时会复用这个草稿并追加 Windows / macOS 产物。
@@ -105,7 +105,7 @@ jobs:
             # 版本号带后缀即预发布,与 release.yml 的草稿同一判据
             PRE=(); [[ "$VERSION" == *-* ]] && PRE=(--prerelease)
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft "${PRE[@]}" \
-              --verify-tag --title "小鹤音形QF v${VERSION}" \
-              --notes "小鹤音形QF Linux 测试版安装包(Ubuntu 22.04+ / Debian 系,含 Deepin)。Windows / macOS 安装包随后补充。"
+              --verify-tag --title "小鹤音形 v${VERSION}" \
+              --notes "小鹤音形 Linux 测试版安装包(Ubuntu 22.04+ / Debian 系,含 Deepin)。Windows / macOS 安装包随后补充。"
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*

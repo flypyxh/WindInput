@@ -308,7 +308,7 @@ expect_eq "e0 起点：协议无人处理" "" "$(default_of x-scheme-handler/win
 
 # g) 启动自愈：用户目录里有本程序写过、指向已消失路径的 .desktop → 启动时改指本程序
 {
-    echo "[Desktop Entry]"; echo "Type=Application"; echo "Name=清风输入法设置"
+    echo "[Desktop Entry]"; echo "Type=Application"; echo "Name=小鹤音形设置"
     echo "Exec=\"$W/gone/wind_setting\" %u"; echo "MimeType=x-scheme-handler/windinput;"
     echo "X-WindInput-UserInstall=true"
 } >"$UAPPS/windinput-setting.desktop"

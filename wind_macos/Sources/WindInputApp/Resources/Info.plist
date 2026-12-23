@@ -11,7 +11,7 @@
     -->
 
     <key>CFBundleIdentifier</key>
-    <string>to.feng.inputmethod.flypyQF</string>
+    <string>to.feng.inputmethod.FlyPY</string>
 
     <!-- CFBundleName 用中文「小鹤音形」: 也是 .pkg 装包器向导标题的来源
          (component pkg 标题取自主 bundle 的 CFBundleName + 版本). 不影响 IMK 注册
@@ -78,7 +78,7 @@
         - tsInputMethodCharacterRepertoireKey 必须用 ISO 15924 四字母脚本码
     -->
     <key>InputMethodConnectionName</key>
-    <string>to.feng.inputmethod.flypyQF_Connection</string>
+    <string>to.feng.inputmethod.FlyPY_Connection</string>
 
     <key>InputMethodServerControllerClass</key>
     <string>WindInputController</string>
@@ -118,10 +118,10 @@
     <dict>
         <key>tsInputModeListKey</key>
         <dict>
-            <key>to.feng.inputmethod.flypyQF.mode</key>
+            <key>to.feng.inputmethod.FlyPY.mode</key>
             <dict>
                 <key>TISInputSourceID</key>
-                <string>to.feng.inputmethod.flypyQF.mode</string>
+                <string>to.feng.inputmethod.FlyPY.mode</string>
                 <key>TISIntendedLanguage</key>
                 <string>zh-Hans</string>
                 <key>tsInputModeCharacterRepertoireKey</key>
@@ -149,7 +149,7 @@
         </dict>
         <key>tsVisibleInputModeOrderedArrayKey</key>
         <array>
-            <string>to.feng.inputmethod.flypyQF.mode</string>
+            <string>to.feng.inputmethod.FlyPY.mode</string>
         </array>
     </dict>
 </dict>

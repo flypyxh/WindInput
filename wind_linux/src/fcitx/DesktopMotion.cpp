@@ -19,9 +19,9 @@
 #define WIND_HAVE_FCITX_DBUS 1
 #endif
 
-FCITX_DECLARE_LOG_CATEGORY(flypyqf_log);
-#define WIND_DEBUG() FCITX_LOGC(flypyqf_log, Debug)
-#define WIND_INFO() FCITX_LOGC(flypyqf_log, Info)
+FCITX_DECLARE_LOG_CATEGORY(flypy_log);
+#define WIND_DEBUG() FCITX_LOGC(flypy_log, Debug)
+#define WIND_INFO() FCITX_LOGC(flypy_log, Info)
 
 namespace windlinux {
 namespace {

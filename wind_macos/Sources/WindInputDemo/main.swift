@@ -233,7 +233,7 @@ final class IMEHarness: NSObject {
             DispatchQueue.main.async { [weak self] in self?.panel.hidePanel() }; return
         }
         let scale = max(1, CGFloat(p.scale))
-        if reader == nil { reader = try? SharedMemoryReader(name: "/flypyQF", size: 4 * 1024 * 1024) }
+        if reader == nil { reader = try? SharedMemoryReader(name: "/FlyPY", size: 4 * 1024 * 1024) }
         guard let f = reader?.snapshot(), let img = Self.makeImage(f, scale: scale) else { return }
         lock.lock(); currentScale = scale; let rects = Self.scaleRects(latestRects, by: scale); lock.unlock()
         DispatchQueue.main.async { [weak self] in

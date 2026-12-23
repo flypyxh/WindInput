@@ -30,7 +30,7 @@ final class OverlayHost: OverlayPanelDelegate {
     /// 本端刚请求打开自绘菜单（候选窗据此撤掉待报的悬停变化与重定）。
     var onMenuRequested: (() -> Void)?
 
-    private static let log = Logger(subsystem: "to.feng.inputmethod.flypyQF", category: "overlay")
+    private static let log = Logger(subsystem: "to.feng.inputmethod.FlyPY", category: "overlay")
 
     private var panels: [UInt32: OverlayPanel] = [:]
     private var readers: [UInt32: SharedMemoryReader] = [:]

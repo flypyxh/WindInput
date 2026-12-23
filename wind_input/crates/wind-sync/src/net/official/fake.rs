@@ -454,7 +454,7 @@ fn time_value(g: &State, t: Option<u64>) -> Value {
 }
 
 /// 版本过旧时服务端给的中文文案（旧版客户端会原样显示）。
-const OUTDATED_MSG: &str = "同步数据已由新版本清风输入法升级，请把本机更新到最新版本";
+const OUTDATED_MSG: &str = "同步数据已由新版本小鹤音形升级，请把本机更新到最新版本";
 
 fn outdated() -> Resp {
     Resp::json(

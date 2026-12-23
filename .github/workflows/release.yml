@@ -151,10 +151,10 @@ jobs:
         with:
           name: dist-windows
           path: |
-            WindInput/dist/flypyQF-Setup-*.exe
-            WindInput/dist/flypyQF-Setup-*.exe.sha256
-            WindInput/dist/flypyQF-Portable-*.zip
-            WindInput/dist/flypyQF-Portable-*.zip.sha256
+            WindInput/dist/FlyPY-Setup-*.exe
+            WindInput/dist/FlyPY-Setup-*.exe.sha256
+            WindInput/dist/FlyPY-Portable-*.zip
+            WindInput/dist/FlyPY-Portable-*.zip.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -164,7 +164,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: stage-windows
-          path: WindInput/dist/flypyQF-Stage-*.zip
+          path: WindInput/dist/FlyPY-Stage-*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -255,10 +255,10 @@ jobs:
         with:
           name: dist-windows-arm64
           path: |
-            WindInput/dist/flypyQF-Setup-*-arm64.exe
-            WindInput/dist/flypyQF-Setup-*-arm64.exe.sha256
-            WindInput/dist/flypyQF-Portable-*-arm64.zip
-            WindInput/dist/flypyQF-Portable-*-arm64.zip.sha256
+            WindInput/dist/FlyPY-Setup-*-arm64.exe
+            WindInput/dist/FlyPY-Setup-*-arm64.exe.sha256
+            WindInput/dist/FlyPY-Portable-*-arm64.zip
+            WindInput/dist/FlyPY-Portable-*-arm64.zip.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -267,7 +267,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: stage-windows-arm64
-          path: WindInput/dist/flypyQF-Stage-*-arm64.zip
+          path: WindInput/dist/FlyPY-Stage-*-arm64.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -445,23 +445,23 @@ jobs:
           ls -lh dist
           # 少了任何一个都说明某个 build job 悄悄产出了空目录 —— 与其发一个缺平台的
           # Release,不如在这里失败。
-          for pat in "flypyQF-Setup-*.exe" "flypyQF-Portable-*.zip" "*.pkg"; do
+          for pat in "FlyPY-Setup-*.exe" "FlyPY-Portable-*.zip" "*.pkg"; do
             # shellcheck disable=SC2086
             ls dist/$pat >/dev/null 2>&1 || { echo "缺产物: $pat" >&2; exit 1; }
           done
           # ARM64 是独立的 -arm64 正式包,与 x64 同版同发:精确文件名核对(上面的通配会把 -arm64 也算进去,
           # x64 缺失时会被 arm64 的同名模式掩盖)
-          for f in "flypyQF-Setup-${BUILD_VERSION}.exe" "flypyQF-Portable-${BUILD_VERSION}.zip" \
-                   "flypyQF-Setup-${BUILD_VERSION}-arm64.exe" "flypyQF-Portable-${BUILD_VERSION}-arm64.zip"; do
+          for f in "FlyPY-Setup-${BUILD_VERSION}.exe" "FlyPY-Portable-${BUILD_VERSION}.zip" \
+                   "FlyPY-Setup-${BUILD_VERSION}-arm64.exe" "FlyPY-Portable-${BUILD_VERSION}-arm64.zip"; do
             [ -f "dist/$f" ] && [ -f "dist/$f.sha256" ] || { echo "缺产物或校验文件: $f" >&2; exit 1; }
           done
           # Linux 两个架构都要(release-published 也是两个都在才同步 R2,只来一个等于没发)
           for a in amd64 arm64; do
-            [ -f "dist/flypyQF-${BUILD_VERSION}-linux-${a}.deb" ] || { echo "缺产物: linux-${a}.deb" >&2; exit 1; }
+            [ -f "dist/FlyPY-${BUILD_VERSION}-linux-${a}.deb" ] || { echo "缺产物: linux-${a}.deb" >&2; exit 1; }
           done
           # rpm 是试验性产物(linux-build.yml 的 rpm 任务 continue-on-error):缺了只告警,不拦发布
           for a in x86_64 aarch64; do
-            [ -f "dist/flypyQF-${BUILD_VERSION}-linux-${a}.rpm" ] || echo "::warning::缺 linux-${a}.rpm(rpm 任务失败?Release 将不带该 rpm)"
+            [ -f "dist/FlyPY-${BUILD_VERSION}-linux-${a}.rpm" ] || echo "::warning::缺 linux-${a}.rpm(rpm 任务失败?Release 将不带该 rpm)"
           done
 
       # Windows 产物在 CI 上【必然未签名】—— 云签名的会话要做二次验证、只活 2 小时、
@@ -476,7 +476,7 @@ jobs:
       - name: 标注 Windows 产物签名状态
         id: signcheck
         run: |
-          if python3 scripts/check-signed.py dist/flypyQF-Setup-*.exe; then
+          if python3 scripts/check-signed.py dist/FlyPY-Setup-*.exe; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"

@@ -506,7 +506,7 @@ async def impanel(bus):
 
 
 async def open_main_menu(c, tries=1, at=(300, 200)):
-    """功能主菜单的鼠标入口：Fcitx5 状态区动作「清风输入法菜单」（托盘菜单 / kimpanel 面板里
+    """功能主菜单的鼠标入口：Fcitx5 状态区动作「小鹤音形菜单」（托盘菜单 / kimpanel 面板里
     那一项），主菜单弹在指针处（先把指针挪到 at）。候选菜单里不再有「更多…」（见 linux-port.md
     §5c）。返回主菜单窗口或 None。
 
@@ -606,7 +606,7 @@ async def kimpanel_watch(bus):
 
 class Impanel:
     """扮演 KDE / GNOME 的 kimpanel 面板：Fcitx5 kimpanel 模块据此把状态区动作挂出来，
-    面板点动作时发 `TriggerProperty("/Fcitx/<动作名>")`——就是用户点「清风输入法设置」。"""
+    面板点动作时发 `TriggerProperty("/Fcitx/<动作名>")`——就是用户点「小鹤音形设置」。"""
 
     def __init__(self, bus):
         from dbus_next.service import ServiceInterface, signal
@@ -687,7 +687,7 @@ async def menu_cases(bus, im):
     await end_composition(c)
     main = await open_main_menu(c)
     ok = main is not None and main[5] and main[4] > cand_h
-    check("菜单：状态区「清风输入法菜单」→ 功能主菜单（比候选菜单高）", ok,
+    check("菜单：状态区「小鹤音形菜单」→ 功能主菜单（比候选菜单高）", ok,
           f"候选菜单={menu} 主菜单={main}")
     if ok:
         _, mx, my, mw, mh, _ = main
@@ -1860,29 +1860,29 @@ async def settings_cases(bus, im):
         subprocess.run(["pkill", "-f", "--", "^" + os.path.join(w, "svc", "wind_setting")])
         await wait_until(lambda: not settings_windows(), 5)
 
-    # 空闲入口：Fcitx5 状态区动作「清风输入法设置」（托盘菜单 / kimpanel 面板里那一项）。
+    # 空闲入口：Fcitx5 状态区动作「小鹤音形设置」（托盘菜单 / kimpanel 面板里那一项）。
     panel = await impanel(bus)
     watch = await kimpanel_watch(bus)
     await c.ic.call_focus_out()
     await c.ic.call_focus_in()  # 聚焦时 kimpanel 重报一遍状态区动作
     await asyncio.sleep(0.3)
     regs = [p for ps in watch.registered for p in ps]
-    listed = any(p.startswith("/Fcitx/windinput-settings:清风输入法设置:") for p in regs)
-    listed_menu = any(p.startswith("/Fcitx/windinput-menu:清风输入法菜单:") for p in regs)
-    check("设置：状态区同时列出「清风输入法设置」与「清风输入法菜单」",
+    listed = any(p.startswith("/Fcitx/windinput-settings:小鹤音形设置:") for p in regs)
+    listed_menu = any(p.startswith("/Fcitx/windinput-menu:小鹤音形菜单:") for p in regs)
+    check("设置：状态区同时列出「小鹤音形设置」与「小鹤音形菜单」",
           listed and listed_menu, f"属性={regs[-6:]}")
     before = len(read_lines(argv_log))
     panel.trigger("/Fcitx/windinput-settings")
-    await launched_again("状态区点「清风输入法设置」", before)
+    await launched_again("状态区点「小鹤音形设置」", before)
 
-    # 状态区「清风输入法菜单」：主菜单弹在指针处（刚点托盘的地方），不在文本光标处。
+    # 状态区「小鹤音形菜单」：主菜单弹在指针处（刚点托盘的地方），不在文本光标处。
     # 内容左上 = 指针，位图带阴影扩边，故按窗口左上留 30px 余量。
     await c.ic.call_set_cursor_rect(900, 600, 2, 20)  # 光标放远处：菜单若跟光标走就会被看出来
     sh("xdotool", "mousemove", "300", "120")
     panel.trigger("/Fcitx/windinput-menu")
     main = await wait_window("wind-menu-0", True)
     ok = main is not None and main[5]
-    check("菜单：状态区「清风输入法菜单」弹出主菜单", ok, f"menu={main}")
+    check("菜单：状态区「小鹤音形菜单」弹出主菜单", ok, f"menu={main}")
     if ok:
         _, mx, my, _, _, _ = main
         check("菜单：状态区入口的主菜单在指针处（不跟文本光标）",

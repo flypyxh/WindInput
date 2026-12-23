@@ -423,13 +423,13 @@ public enum BridgeEndpoints {
     /// 超时后的冷却期 (秒): 期内带超时的连接直接抛 .timeout, 不再逐个等满超时。
     public static let requestStallCooldown: TimeInterval = 5
 
-    /// 应用目录名: 正式版 `flypyQF`(小鹤音形独立版), dev 变体 `WindInputDev`。
+    /// 应用目录名: 正式版 `FlyPY`(小鹤音形独立版), dev 变体 `WindInputDev`。
     /// 与 Rust `wind_config::variant::app_dir_name()` 及 `wind_bridge::endpoint::runtime_dir`
     /// 逐字对齐 —— macOS 的 IPC socket 与数据/缓存/日志共用 `~/Library/Application Support/<名字>/`,
     /// 一处不一致就会出现「输入法连不上服务 / 找不到词库」。清风原版保持 `WindInput` 系列,
-    /// 本独立版用 `flypyQF`, 两套 bundleID 不同 → 不互相覆盖, 可同时注册为两个输入法。
+    /// 本独立版用 `FlyPY`, 两套 bundleID 不同 → 不互相覆盖, 可同时注册为两个输入法。
     public static var appDirName: String {
-        (Bundle.main.bundleIdentifier?.hasSuffix("Dev") ?? false) ? "WindInputDev" : "flypyQF"
+        (Bundle.main.bundleIdentifier?.hasSuffix("Dev") ?? false) ? "WindInputDev" : "FlyPY"
     }
 
     public static var runtimeDir: String {
@@ -439,7 +439,7 @@ public enum BridgeEndpoints {
         return "\(NSHomeDirectory())/Library/Application Support/\(appDirName)"
     }
 
-    /// POSIX SHM 名: 与 Rust `wind_bridge::endpoint::shm_name` 对齐 (release `/flypyQF`;
+    /// POSIX SHM 名: 与 Rust `wind_bridge::endpoint::shm_name` 对齐 (release `/FlyPY`;
     /// dev `/WindInputDev`), 两变体各用一段, 候选窗不会抢同一段帧缓冲。
     public static var shmName: String { "/\(appDirName)" }
 

@@ -342,7 +342,7 @@ fn outdated_client_cannot_exchange_a_login_code() {
     assert_eq!(
         r,
         Err(LoginError::Outdated(
-            "同步数据已由新版本清风输入法升级，请把本机更新到最新版本".into()
+            "同步数据已由新版本小鹤音形升级，请把本机更新到最新版本".into()
         ))
     );
 }

@@ -20,7 +20,7 @@ import Foundation
 //   [40:64] reserved  zeros
 //
 // 用法:
-//   let r = try SharedMemoryReader(name: "/flypyQF", size: 4 * 1024 * 1024)
+//   let r = try SharedMemoryReader(name: "/FlyPY", size: 4 * 1024 * 1024)
 //   if let frame = r.snapshot() { /* frame.bgra (Data) + frame.width/height/x/y */ }
 //   r.close()
 

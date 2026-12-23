@@ -52,7 +52,7 @@ std::optional<ModeStatus> modeStatusOf(const Frame& frame);
 /// 图标规则对齐 Windows 语言栏（`effective_chinese = chinese && !caps`）：大写锁定时无论中英都是
 /// caps 标签（出厂「A」）；否则英文态 english 标签（「英」）；有效中文态是方案标签。图标是服务端按
 /// （状态, 主字）运行时渲染进用户图标目录的（`wind-ui/src/tray_icon.rs`），名字由 `dynamicIconName`
-/// 算；那组文件还不在（服务没起来、目录不可写、缺字体）就退回随包的种子 `flypyqf-zh/en/caps`。
+/// 算；那组文件还不在（服务没起来、目录不可写、缺字体）就退回随包的种子 `flypy-zh/en/caps`。
 class ModeIndicator {
 public:
     /// 帧里带模式就记下；返回托盘图标 / 标签是否变了（调用方据此刷新状态区）。
@@ -61,7 +61,7 @@ public:
     /// 本端判定的大写锁定态（`CapsLockTracker` 的结论）；返回图标 / 标签是否变了。
     bool noteCapsLock(bool on);
 
-    /// 还没从服务端学到过模式。此时图标用输入法条目自己的（`Icon=flypyqf`）。
+    /// 还没从服务端学到过模式。此时图标用输入法条目自己的（`Icon=flypy`）。
     bool known() const { return chinese_.has_value(); }
     bool chinese() const { return chinese_.value_or(true); }
     bool capsLock() const { return caps_; }
@@ -81,14 +81,14 @@ public:
     /// 状态档：图标名里的状态段，也决定底色。
     enum class Variant { Chinese, English, Caps };
     Variant variant() const;
-    /// 运行时图标名：`<前缀><zh|en|caps>-<主字编码>`。前缀正式版 `flypyqf-lbl-`、dev 版
-    /// `flypyqf-lbl-dev-`（两个变体共用用户图标目录，名字不分会在启动清理时互删）；主字编码是
+    /// 运行时图标名：`<前缀><zh|en|caps>-<主字编码>`。前缀正式版 `flypy-lbl-`、dev 版
+    /// `flypy-lbl-dev-`（两个变体共用用户图标目录，名字不分会在启动清理时互删）；主字编码是
     /// UTF-8 小写十六进制，超过 32 字节改为 `h` + FNV-1a 64 位散列的 16 位十六进制（文件名上限
     /// 255 字节）。与 `wind_ui::tray_icon::icon_name` 同一规则（host_ui_test 读那边源码核对样例）。
     /// `dev` 缺省取本 addon 的变体（`variantSuffix()`）。
     static std::string dynamicIconName(Variant v, const std::string& label);
     static std::string dynamicIconName(Variant v, const std::string& label, bool dev);
-    /// 随包种子：`flypyqf-zh` / `flypyqf-en` / `flypyqf-caps`。
+    /// 随包种子：`flypy-zh` / `flypy-en` / `flypy-caps`。
     static std::string seedIconName(Variant v);
 
 private:

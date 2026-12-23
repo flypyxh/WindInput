@@ -1,7 +1,7 @@
-// GNOME Shell 扩展：焦点窗口坐标系下的相对光标 → stage 绝对坐标，经 D-Bus 交给 flypyQF。
+// GNOME Shell 扩展：焦点窗口坐标系下的相对光标 → stage 绝对坐标，经 D-Bus 交给 FlyPY。
 // ESM 与 gi://Mtk 从 Shell 45 起就有；protocol_to_stage_rect 从 mutter 47 起才有，45/46 退回
 // 「窗口 actor 位置 + 相对坐标」（kimpanel 在 47 之前的做法）。42–44 用旧格式的
-// flypyqf-caret-legacy@flypyqf。版本范围见上一级的 README.md。
+// flypy-caret-legacy@flypy。版本范围见上一级的 README.md。
 import Gio from 'gi://Gio';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
@@ -9,7 +9,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const IFACE = `
 <node>
-  <interface name="org.flypyqf.Caret">
+  <interface name="org.flypy.Caret">
     <method name="GetFocusFrame">
       <arg type="i" direction="out" name="x"/>
       <arg type="i" direction="out" name="y"/>
@@ -32,12 +32,12 @@ const IFACE = `
   </interface>
 </node>`;
 
-export default class flypyQFCaretExtension extends Extension {
+export default class FlyPYCaretExtension extends Extension {
     enable() {
         this._impl = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
-        this._impl.export(Gio.DBus.session, '/org/flypyqf/Caret');
+        this._impl.export(Gio.DBus.session, '/org/flypy/Caret');
         this._owner = Gio.DBus.session.own_name(
-            'org.flypyqf.Caret', Gio.BusNameOwnerFlags.NONE, null, null);
+            'org.flypy.Caret', Gio.BusNameOwnerFlags.NONE, null, null);
     }
 
     disable() {

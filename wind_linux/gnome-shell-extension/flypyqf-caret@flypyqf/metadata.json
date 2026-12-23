@@ -1,8 +1,0 @@
-{
-  "uuid": "flypyqf-caret@flypyqf",
-  "name": "flypyQF Caret",
-  "description": "Expose focus-window geometry to flypyQF for GNOME Wayland candidate placement when input-method-v2 is unavailable.",
-  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
-  "url": "https://github.com/flypyxh/WindInput",
-  "version": 1
-}

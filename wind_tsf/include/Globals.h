@@ -149,7 +149,7 @@ struct WindHostProcessInfo
     std::wstring packageFamilyName;
 };
 
-// GUID 定义（release = 小鹤音形QF 独立变体，与清风原版 EE3x 系列不同）
+// GUID 定义（release = 小鹤音形 独立变体，与清风原版 EE3x 系列不同）
 // {60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}
 extern const CLSID c_clsidTextService;
 
@@ -167,11 +167,11 @@ extern const GUID c_guidDisplayAttributeConverted;
 
 // 输入法名称
 #ifdef WIND_DEV_VARIANT
-#define TEXTSERVICE_NAME        L"清风输入法 (开发版)"
-#define TEXTSERVICE_DESC        L"清风输入法 Dev (WindInputDev)"
+#define TEXTSERVICE_NAME        L"小鹤音形 (开发版)"
+#define TEXTSERVICE_DESC        L"小鹤音形 Dev (WindInputDev)"
 #else
-#define TEXTSERVICE_NAME        L"小鹤音形QF"
-#define TEXTSERVICE_DESC        L"小鹤音形清风版 (flypyQF)"
+#define TEXTSERVICE_NAME        L"小鹤音形"
+#define TEXTSERVICE_DESC        L"小鹤音形 (FlyPY)"
 #endif
 #define TEXTSERVICE_ICON_INDEX  0
 
@@ -198,9 +198,9 @@ extern const GUID c_guidDisplayAttributeConverted;
 #define WIND_APP_NAME           L"WindInputDev"
 #define WIND_SERVICE_EXE        L"wind_input_dev.exe"
 #else
-#define WIND_APP_NAME           L"flypyQF"
+#define WIND_APP_NAME           L"FlyPY"
 // 内部 PE 文件名保持 wind_input.exe：与其改所有构建/部署脚本，不如用 CLSID、管道、
-// 系统目录、注册表键和数据目录隔离。TSF DLL 已从 IME\flypyQF 加载，不会撞原版。
+// 系统目录、注册表键和数据目录隔离。TSF DLL 已从 IME\FlyPY 加载，不会撞原版。
 #define WIND_SERVICE_EXE        L"wind_input.exe"
 #endif
 #define WIND_APP_REGKEY         L"Software\\" WIND_APP_NAME

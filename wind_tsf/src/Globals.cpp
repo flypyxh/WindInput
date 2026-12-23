@@ -40,7 +40,7 @@ const GUID c_guidDisplayAttributeInput =
 const GUID c_guidDisplayAttributeConverted =
     { 0x99c2deb4, 0x5c57, 0x45a2, { 0x9c, 0x63, 0xfb, 0x54, 0xb3, 0x4f, 0xd9, 0x0a } };
 #else
-// Release GUIDs — 小鹤音形QF 独立变体（与清风原版 EE3x 系列完全不同，可共存）
+// Release GUIDs — 小鹤音形 独立变体（与清风原版 EE3x 系列完全不同，可共存）
 // {60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}
 const CLSID c_clsidTextService =
     { 0x60caeb8e, 0x970e, 0x4a32, { 0xb4, 0xa8, 0x67, 0x0a, 0x1e, 0xfd, 0x2b, 0xd6 } };

@@ -651,9 +651,9 @@ impl Coordinator {
         // 须与 `wind_tsf/include/Globals.h` 的 TEXTSERVICE_NAME 及
         // `tsf_profile_name::real_name()` 同口径：定制分支 release 已改名，tooltip 不得留上游旧名。
         let name: &str = if wind_config::variant::is_dev() {
-            "清风输入法 (开发版)"
+            "小鹤音形 (开发版)"
         } else {
-            "小鹤音形QF"
+            "小鹤音形"
         };
         match block {
             crate::coordinator::InputBlock::KeyboardDisabled => format!("{name} - 已禁用"),

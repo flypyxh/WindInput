@@ -43,14 +43,14 @@ for d in libc6 libstdc++6 libfcitx5core7 'fcitx5 (>= 5.0.14)'; do
 done
 
 # 关键文件
-for f in usr/lib/flypyqf/wind_input usr/lib/flypyqf/wind_input_sync usr/lib/flypyqf/wind_setting \
-         usr/share/fcitx5/addon/flypyqf.conf usr/share/fcitx5/inputmethod/flypyqf.conf \
-         usr/share/applications/flypyqf-setting.desktop usr/share/mime/packages/flypyqf.xml \
-         usr/lib/flypyqf/data/compat.toml usr/share/X11/xkb/symbols/flypyqf; do
+for f in usr/lib/flypy/wind_input usr/lib/flypy/wind_input_sync usr/lib/flypy/wind_setting \
+         usr/share/fcitx5/addon/flypy.conf usr/share/fcitx5/inputmethod/flypy.conf \
+         usr/share/applications/flypy-setting.desktop usr/share/mime/packages/flypy.xml \
+         usr/lib/flypy/data/compat.toml usr/share/X11/xkb/symbols/flypy; do
     [[ -e "$R/$f" ]] || bad "缺文件: $f"
 done
-addon="$(find "$R/usr/lib" -name libflypyqf.so -path '*fcitx5*' | head -1)"
-[[ -n "$addon" ]] && ok "addon: ${addon#"$R"/}" || bad "缺 fcitx5 addon libflypyqf.so"
+addon="$(find "$R/usr/lib" -name libflypy.so -path '*fcitx5*' | head -1)"
+[[ -n "$addon" ]] && ok "addon: ${addon#"$R"/}" || bad "缺 fcitx5 addon libflypy.so"
 # Wayland 候选窗：CMake 缺 libwayland-dev / wayland-scanner 时只告警、照常出包（没有 Wayland 候选窗），
 # 在发布门禁里把它升级成硬错——否则 Wayland 会话里候选窗静默不显示。
 if [[ -n "$addon" ]]; then
@@ -59,14 +59,14 @@ if [[ -n "$addon" ]]; then
 fi
 
 # 词库完整性（同 dev.sh verify_dist_data 的口径，只取最能说明「下载/生成失败」的几个）
-D="$R/usr/lib/flypyqf/data"
+D="$R/usr/lib/flypy/data"
 check_min() {
     local p="$D/$1" min="$2"
     if [[ ! -f "$p" ]]; then bad "词库缺失: $1"; return; fi
     local sz; sz=$(stat -c%s "$p")
     if (( sz < min )); then bad "词库过小(${sz}B < ${min}B): $1"; else ok "词库 $1 (${sz}B)"; fi
 }
-# 小鹤音形QF 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
+# 小鹤音形 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
 # 不依赖 .cache 的外部下载——校验这些确定随包分发的代表性文件。
 check_min schemas/flypy/00_xh.wdat 1000000
 check_min schemas/flypy/83_pz.dict.yaml 500000
@@ -85,7 +85,7 @@ noncomment="$(grep -vE '^[[:space:]]*(#|$)' "$D/compat.toml" || true)"
 if [[ -n "$noncomment" ]]; then bad "compat.toml 含非注释内容（应为零规则）"; else ok "compat.toml 零规则"; fi
 
 # 包里不得再带一次性配置脚本：装完 deb、在 Fcitx5 里添加输入法就必须能用
-if [[ -e "$R/usr/bin/flypyqf-setup" ]]; then bad "包里不应再有 usr/bin/flypyqf-setup"; else ok "无 flypyqf-setup"; fi
+if [[ -e "$R/usr/bin/flypy-setup" ]]; then bad "包里不应再有 usr/bin/flypy-setup"; else ok "无 flypy-setup"; fi
 
 # ELF：机器类型 + glibc 符号版本上限
 n=0
@@ -102,7 +102,7 @@ while IFS= read -r f; do
         ok "$rel ($desc, glibc ≤ ${top:-无})"
     fi
 done < <(find "$R" -type f \( -perm /111 -o -name '*.so*' \))
-(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypyqf.so）"
+(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypy.so）"
 
 # 权限
 # 先取结果再判断：`find | grep -q` 在 pipefail 下，grep 一匹配就退出、find 吃 SIGPIPE(141)，

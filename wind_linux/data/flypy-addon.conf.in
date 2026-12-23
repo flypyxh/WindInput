@@ -1,9 +1,9 @@
 [Addon]
-Name=flypyQF
-Name[zh_CN]=小鹤音形QF
+Name=FlyPY
+Name[zh_CN]=小鹤音形
 Category=InputMethod
 Version=@WIND_ADDON_VERSION@
-Library=libflypyqf
+Library=libflypy
 Type=SharedLibrary
 OnDemand=True
 Configurable=True

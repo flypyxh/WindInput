@@ -38,28 +38,28 @@ for d in 'fcitx5 >= 5.0.14' 'libFcitx5Core.so.7' 'libstdc++.so.6' 'libc.so.6' 'f
 done
 
 # 关键文件（addon 必须在 %{_libdir}/fcitx5，即 rpm 系的 lib64，不是 Debian 多架构目录）
-for f in usr/lib/flypyqf/wind_input usr/lib/flypyqf/wind_input_sync usr/lib/flypyqf/wind_setting \
-         usr/lib64/fcitx5/libflypyqf.so \
-         usr/share/fcitx5/addon/flypyqf.conf usr/share/fcitx5/inputmethod/flypyqf.conf \
-         usr/share/applications/flypyqf-setting.desktop usr/share/mime/packages/flypyqf.xml \
-         usr/lib/flypyqf/data/compat.toml usr/share/licenses/flypyqf/LICENSE \
-         usr/share/X11/xkb/symbols/flypyqf; do
+for f in usr/lib/flypy/wind_input usr/lib/flypy/wind_input_sync usr/lib/flypy/wind_setting \
+         usr/lib64/fcitx5/libflypy.so \
+         usr/share/fcitx5/addon/flypy.conf usr/share/fcitx5/inputmethod/flypy.conf \
+         usr/share/applications/flypy-setting.desktop usr/share/mime/packages/flypy.xml \
+         usr/lib/flypy/data/compat.toml usr/share/licenses/flypy/LICENSE \
+         usr/share/X11/xkb/symbols/flypy; do
     [[ -e "$R/$f" ]] || bad "缺文件: $f"
 done
 [[ ! -e "$R/DEBIAN" ]] || bad "包里混进了 DEBIAN/"
 if [[ -d "$R/usr/lib/x86_64-linux-gnu" || -d "$R/usr/lib/aarch64-linux-gnu" ]]; then bad "残留 Debian 多架构目录"; fi
-if readelf -d "$R/usr/lib64/fcitx5/libflypyqf.so" 2>/dev/null | grep -q 'libwayland-client'; then ok "addon 带 Wayland 候选窗支持"
+if readelf -d "$R/usr/lib64/fcitx5/libflypy.so" 2>/dev/null | grep -q 'libwayland-client'; then ok "addon 带 Wayland 候选窗支持"
 else bad "addon 没链 libwayland-client"; fi
 
 # 词库（同 verify-deb.sh 的口径）
-D="$R/usr/lib/flypyqf/data"
+D="$R/usr/lib/flypy/data"
 check_min() {
     local p="$D/$1" min="$2"
     if [[ ! -f "$p" ]]; then bad "词库缺失: $1"; return; fi
     local sz; sz=$(stat -c%s "$p")
     if (( sz < min )); then bad "词库过小(${sz}B < ${min}B): $1"; else ok "词库 $1 (${sz}B)"; fi
 }
-# 小鹤音形QF 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
+# 小鹤音形 定制版：词库是入库的 flypy/kf/upz 方案（dev.sh assemble_data 从仓库 data/ 原样复制），
 # 不依赖 .cache 的外部下载——校验这些确定随包分发的代表性文件。
 check_min schemas/flypy/00_xh.wdat 1000000
 check_min schemas/flypy/83_pz.dict.yaml 500000
@@ -90,7 +90,7 @@ while IFS= read -r f; do
         ok "$rel ($desc, glibc ≤ ${top:-无})"
     fi
 done < <(find "$R" -type f \( -perm /111 -o -name '*.so*' \))
-(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypyqf.so）"
+(( n >= 4 )) || bad "只找到 $n 个 ELF（期望 wind_input / wind_input_sync / wind_setting / libflypy.so）"
 
 # 权限：按 rpm 记录的模式查（cpio 解出来的受 umask 影响，不可信）。FILEMODES 是含文件类型位的十进制 st_mode。
 writable=""

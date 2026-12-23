@@ -151,7 +151,7 @@ enum ApiFail {
 }
 
 /// 本机版本过旧时服务端没给文案的兜底。
-const OUTDATED_FALLBACK: &str = "请把清风输入法更新到最新版本";
+const OUTDATED_FALLBACK: &str = "请把小鹤音形更新到最新版本";
 
 /// 业务接口错误 → 分类：先按错误码，认不出的码按状态码兜底。
 fn classify_api(status: u16, e: &ApiError, what: &str) -> ApiFail {

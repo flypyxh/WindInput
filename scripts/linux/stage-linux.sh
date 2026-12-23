@@ -12,7 +12,7 @@
 #   SRC_DIR        WindInput 仓库根（脚本所在仓库）
 #   DATA_DIR       随包分发的词库/方案目录（<SRC_DIR>/build_dev/data）
 #   SETTING_DIR    设置程序仓库（<SRC_DIR>/../wind-setting）；它经 path 依赖引用 ../WindInput（windui 走 crates.io）
-#   WORK_DIR       构建缓存与暂存（/tmp/flypyqf-deb-work）
+#   WORK_DIR       构建缓存与暂存（/tmp/flypy-deb-work）
 #   STAGE_DIR      安装树输出目录（<WORK_DIR>/stage/pkg；每次先清空）
 #   SERVICE_TARGET / SETTING_TARGET   两个 cargo target 目录（<WORK_DIR>/target、<WORK_DIR>/target-setting）。
 #                  必须是两份：与服务同名的 path 依赖（wind-ipc 等）在设置程序里从 SETTING_DIR 的兄弟
@@ -24,7 +24,7 @@ export PATH=/opt/cargo/bin:$PATH
 SRC_DIR="${SRC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 DATA_DIR="${DATA_DIR:-$SRC_DIR/build_dev/data}"
 SETTING_DIR="${SETTING_DIR:-$SRC_DIR/../wind-setting}"
-WORK_DIR="${WORK_DIR:-/tmp/flypyqf-deb-work}"
+WORK_DIR="${WORK_DIR:-/tmp/flypy-deb-work}"
 SERVICE_TARGET="${SERVICE_TARGET:-$WORK_DIR/target}"
 SETTING_TARGET="${SETTING_TARGET:-$WORK_DIR/target-setting}"
 STAGE_DIR="${STAGE_DIR:-$WORK_DIR/stage/pkg}"
@@ -55,25 +55,25 @@ rm -rf "$S"
 DESTDIR="$S" cmake --install "$WORK_DIR/cmake"
 
 # ── 组装 ──
-install -Dm755 $SERVICE_TARGET/release/wind_input "$S/usr/lib/flypyqf/wind_input"
+install -Dm755 $SERVICE_TARGET/release/wind_input "$S/usr/lib/flypy/wind_input"
 # 数据同步进程：服务按 exe 同目录找它。
-install -Dm755 $SERVICE_TARGET/release/wind_input_sync "$S/usr/lib/flypyqf/wind_input_sync"
-mkdir -p "$S/usr/lib/flypyqf/data"
-cp -a "$DATA_DIR/." "$S/usr/lib/flypyqf/data/"
+install -Dm755 $SERVICE_TARGET/release/wind_input_sync "$S/usr/lib/flypy/wind_input_sync"
+mkdir -p "$S/usr/lib/flypy/data"
+cp -a "$DATA_DIR/." "$S/usr/lib/flypy/data/"
 # 应用兼容规则是平台专属策略：Windows 版 compat.toml 里全是 Windows 宿主的修正，不能随 Linux 包带。
 # 换成「字段说明 + 零条内置规则」的 Linux 版（生成脚本自检不得残留规则表）。
-bash "$SRC_DIR/scripts/lib/gen-compat.sh" linux "$DATA_DIR/compat.toml" "$S/usr/lib/flypyqf/data/compat.toml"
+bash "$SRC_DIR/scripts/lib/gen-compat.sh" linux "$DATA_DIR/compat.toml" "$S/usr/lib/flypy/data/compat.toml"
 # addon / 输入法描述：cmake 只装了库，描述文件（构建目录里 configure_file 出来的）补进去。
-install -Dm644 $WORK_DIR/cmake/share/fcitx5/addon/flypyqf.conf "$S/usr/share/fcitx5/addon/flypyqf.conf"
-install -Dm644 $WORK_DIR/cmake/share/fcitx5/inputmethod/flypyqf.conf "$S/usr/share/fcitx5/inputmethod/flypyqf.conf"
+install -Dm644 $WORK_DIR/cmake/share/fcitx5/addon/flypy.conf "$S/usr/share/fcitx5/addon/flypy.conf"
+install -Dm644 $WORK_DIR/cmake/share/fcitx5/inputmethod/flypy.conf "$S/usr/share/fcitx5/inputmethod/flypy.conf"
 # 部分桌面（Deepin）把输入法条目名当键盘布局名写进会话，缺这份 symbols 时 Chromium 系应用启动即崩。
-install -Dm644 $SRC_DIR/wind_linux/data/xkb-symbols-flypyqf "$S/usr/share/X11/xkb/symbols/flypyqf"
-install -Dm755 $SETTING_TARGET/release/wind_setting "$S/usr/lib/flypyqf/wind_setting"
-install -Dm644 $SRC_DIR/scripts/linux/pkg/flypyqf-setting.desktop "$S/usr/share/applications/flypyqf-setting.desktop"
-install -Dm644 $SRC_DIR/scripts/linux/pkg/flypyqf-import.desktop "$S/usr/share/applications/flypyqf-import.desktop"
-install -Dm644 $SRC_DIR/scripts/linux/pkg/flypyqf-mime.xml "$S/usr/share/mime/packages/flypyqf.xml"
-# 图标（flypyqf / flypyqf-zh / flypyqf-en，各尺寸）由上面的 cmake --install 装好。
-install -Dm644 $SRC_DIR/wind_linux/README.md "$S/usr/share/doc/flypyqf/README.md"
+install -Dm644 $SRC_DIR/wind_linux/data/xkb-symbols-flypy "$S/usr/share/X11/xkb/symbols/flypy"
+install -Dm755 $SETTING_TARGET/release/wind_setting "$S/usr/lib/flypy/wind_setting"
+install -Dm644 $SRC_DIR/scripts/linux/pkg/flypy-setting.desktop "$S/usr/share/applications/flypy-setting.desktop"
+install -Dm644 $SRC_DIR/scripts/linux/pkg/flypy-import.desktop "$S/usr/share/applications/flypy-import.desktop"
+install -Dm644 $SRC_DIR/scripts/linux/pkg/flypy-mime.xml "$S/usr/share/mime/packages/flypy.xml"
+# 图标（flypy / flypy-zh / flypy-en，各尺寸）由上面的 cmake --install 装好。
+install -Dm644 $SRC_DIR/wind_linux/README.md "$S/usr/share/doc/flypy/README.md"
 
 # 权限归一：`cp -a` 把宿主 umask（002 → 0775/0664）原样带进包，装到系统里就是 root 组可写。
 # 目录 755；带执行位的文件 755、其余 644（符号链接不动）。

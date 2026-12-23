@@ -48,14 +48,14 @@ unsafe extern "C" {
 
 /// 本变体的 TIS input mode id。
 ///
-/// 正式版（小鹤音形独立版）`.app` 的 `CFBundleIdentifier` 是 `to.feng.inputmethod.flypyQF`,
+/// 正式版（小鹤音形独立版）`.app` 的 `CFBundleIdentifier` 是 `to.feng.inputmethod.FlyPY`,
 /// dev 变体是 `to.feng.inputmethod.WindInputDev`；其 `tsInputModeListKey` 下的 mode 名固定为
 /// bundleID + `.mode`（见 `wind_macos/.../Info.plist`；dev 变体由 `scripts/mac/dev.sh` 改写）。
 fn mode_id() -> String {
     if wind_config::variant::is_dev() {
         "to.feng.inputmethod.WindInputDev.mode".to_string()
     } else {
-        "to.feng.inputmethod.flypyQF.mode".to_string()
+        "to.feng.inputmethod.FlyPY.mode".to_string()
     }
 }
 
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn mode_id_matches_bundle_convention() {
         // 变体后缀由 WIND_VARIANT / 可执行名决定，测试进程两者都不是 dev。
-        assert_eq!(mode_id(), "to.feng.inputmethod.flypyQF.mode");
+        assert_eq!(mode_id(), "to.feng.inputmethod.FlyPY.mode");
     }
 
     // ⚠ 刻意**不**给 select_self() 写单测：它会真的切换执行者当前的系统输入源。

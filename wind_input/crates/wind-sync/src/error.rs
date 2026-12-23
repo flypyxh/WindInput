@@ -23,12 +23,12 @@ pub enum SyncError {
 }
 
 /// 读到更高版本写出的对象时的提示。
-pub const UPDATE_REQUIRED: &str = "同步数据来自更新的版本，请把清风输入法更新到最新版本";
+pub const UPDATE_REQUIRED: &str = "同步数据来自更新的版本，请把小鹤音形更新到最新版本";
 /// 远端 `read_level` 高于本机。
-pub const UPDATE_TO_READ: &str = "远端同步库已被新版本升级，请把清风输入法更新到最新版本后继续同步";
+pub const UPDATE_TO_READ: &str = "远端同步库已被新版本升级，请把小鹤音形更新到最新版本后继续同步";
 /// 远端 `write_level` 高于本机：只拉取。
 pub const UPDATE_TO_WRITE: &str =
-    "只能接收其他设备的改动；把清风输入法更新到最新版本后才能上传本机改动";
+    "只能接收其他设备的改动；把小鹤音形更新到最新版本后才能上传本机改动";
 
 /// 大批量删除护栏触发时 `Halted` 消息的固定前缀（apps 侧据此识别并提示用户确认）。
 pub const MASS_DELETION_PREFIX: &str = "检测到大批量删除";

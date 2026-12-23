@@ -7,7 +7,7 @@
 #   APP_VERSION   必填，产品版本（docs/VERSION 口径；预发布后缀的 - 换成 ~ 作 rpm Version）
 #   STAGE_DIR     必填，安装树目录（stage-linux.sh 的产物）
 #   SRC_DIR       WindInput 仓库根（默认脚本所在仓库；取 spec / LICENSE / NOTICE.md）
-#   OUT_DIR       产物目录（默认 ./out），得到 flypyqf-<版本>-1.<arch>.rpm
+#   OUT_DIR       产物目录（默认 ./out），得到 flypy-<版本>-1.<arch>.rpm
 #   TOP_DIR       rpmbuild 工作目录（默认 mktemp）
 set -euo pipefail
 
@@ -16,14 +16,14 @@ SRC_DIR="${SRC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 OUT_DIR="${OUT_DIR:-$PWD/out}"
 TOP_DIR="${TOP_DIR:-$(mktemp -d)}"
 command -v rpmbuild >/dev/null || { echo "需要 rpmbuild（在 rpm 系容器里跑）" >&2; exit 1; }
-[[ -d "$STAGE_DIR/usr/lib/flypyqf" ]] || { echo "STAGE_DIR 不是安装树: $STAGE_DIR" >&2; exit 1; }
+[[ -d "$STAGE_DIR/usr/lib/flypy" ]] || { echo "STAGE_DIR 不是安装树: $STAGE_DIR" >&2; exit 1; }
 mkdir -p "$OUT_DIR" "$TOP_DIR"/{BUILD,RPMS,SPECS,SRPMS}
 
 RPM_VERSION="${APP_VERSION/-/"~"}"     # 预发布后缀用 ~，排在同号正式版之前（与 deb 同理）
-rpmbuild -bb "$SRC_DIR/scripts/linux/pkg/flypyqf.spec" \
+rpmbuild -bb "$SRC_DIR/scripts/linux/pkg/flypy.spec" \
     --define "_topdir $TOP_DIR" \
     --define "wind_version $RPM_VERSION" \
     --define "stage_dir $(readlink -f "$STAGE_DIR")" \
     --define "src_dir $(readlink -f "$SRC_DIR")"
-cp "$TOP_DIR"/RPMS/*/flypyqf-*.rpm "$OUT_DIR/"
-ls -la "$OUT_DIR"/flypyqf-*.rpm
+cp "$TOP_DIR"/RPMS/*/flypy-*.rpm "$OUT_DIR/"
+ls -la "$OUT_DIR"/flypy-*.rpm

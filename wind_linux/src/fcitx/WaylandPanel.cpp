@@ -34,11 +34,11 @@
 
 #include <cstdlib>
 
-FCITX_DECLARE_LOG_CATEGORY(flypyqf_log);
+FCITX_DECLARE_LOG_CATEGORY(flypy_log);
 
-#define WIND_DEBUG() FCITX_LOGC(flypyqf_log, Debug)
-#define WIND_WARN() FCITX_LOGC(flypyqf_log, Warn)
-#define WIND_INFO() FCITX_LOGC(flypyqf_log, Info)
+#define WIND_DEBUG() FCITX_LOGC(flypy_log, Debug)
+#define WIND_WARN() FCITX_LOGC(flypy_log, Warn)
+#define WIND_INFO() FCITX_LOGC(flypy_log, Info)
 
 namespace windlinux {
 
@@ -593,9 +593,9 @@ WaylandCandidatePanel::WaylandCandidatePanel(fcitx::Instance* instance) : instan
     }
     menuIdleMs_ = menuIdleTimeoutMs(std::getenv("WIND_MENU_IDLE_TIMEOUT_MS"));
     menuMaxMs_ = menuMaxGrabMs(std::getenv("WIND_MENU_MAX_GRAB_MS"));
-    forceClip_ = waylandSkinClipForced(std::getenv("FLYPYQF_WAYLAND_SKIN_CLIP"));
+    forceClip_ = waylandSkinClipForced(std::getenv("FLYPY_WAYLAND_SKIN_CLIP"));
     if (forceClip_) {
-        WIND_INFO() << "FLYPYQF_WAYLAND_SKIN_CLIP=1：皮肤候选窗只显示窗体左上起的部分（不拆层）";
+        WIND_INFO() << "FLYPY_WAYLAND_SKIN_CLIP=1：皮肤候选窗只显示窗体左上起的部分（不拆层）";
     }
     // wayland 模块：Fcitx5 自己开的 Wayland 连接。回调对已存在的连接也会补调一次。
     auto* wayland = instance_->addonManager().addon("wayland", true);
@@ -1320,7 +1320,7 @@ wl_buffer* WaylandCandidatePanel::makeBuffer(const uint8_t* data, uint32_t w, ui
                                              uint32_t stride, bool autoRelease)
 {
     const size_t size = size_t(stride) * h;
-    int fd = memfd_create("flypyqf-frame", MFD_CLOEXEC);
+    int fd = memfd_create("flypy-frame", MFD_CLOEXEC);
     if (fd < 0 || ftruncate(fd, off_t(size)) != 0) {
         WIND_WARN() << "memfd 建不起来，丢这一帧";
         if (fd >= 0) {
@@ -1930,10 +1930,10 @@ void WaylandCandidatePanel::mapLayer(LayerSurf& ls)
         // （Wayland 拿不到前台全屏状态，全屏隐藏靠这个近似），也不压过锁屏和通知。
         const bool panel = isPanel(ls);
         const Output* out = panel ? outputByName(ls.outputName) : nullptr;
-        const char* ns = ls.kind == OVERLAY_KIND_TOAST           ? "flypyqf-toast"
-                         : ls.kind == OVERLAY_KIND_TOOLBAR      ? "flypyqf-toolbar"
-                         : ls.kind == OVERLAY_KIND_SOFTKEYBOARD ? "flypyqf-softkeyboard"
-                                                                : "flypyqf-status";
+        const char* ns = ls.kind == OVERLAY_KIND_TOAST           ? "flypy-toast"
+                         : ls.kind == OVERLAY_KIND_TOOLBAR      ? "flypy-toolbar"
+                         : ls.kind == OVERLAY_KIND_SOFTKEYBOARD ? "flypy-softkeyboard"
+                                                                : "flypy-status";
         ls.layer = zwlr_layer_shell_v1_get_layer_surface(
             layerShell_, ls.surface, out ? out->wl : nullptr,
             panel ? ZWLR_LAYER_SHELL_V1_LAYER_TOP : ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ns);
@@ -2278,7 +2278,7 @@ void WaylandCandidatePanel::ensureWorkProbes()
         // 层与面板相同（TOP）；独占区 0 = 自己不占、但避让别人的，与面板受的约束一致。
         o.probe = zwlr_layer_shell_v1_get_layer_surface(layerShell_, o.probeSurface, o.wl,
                                                         ZWLR_LAYER_SHELL_V1_LAYER_TOP,
-                                                        "flypyqf-probe");
+                                                        "flypy-probe");
         zwlr_layer_surface_v1_add_listener(o.probe, &kProbeListener, &o);
         zwlr_layer_surface_v1_set_keyboard_interactivity(o.probe, 0);
         zwlr_layer_surface_v1_set_exclusive_zone(o.probe, 0);
@@ -2792,7 +2792,7 @@ void WaylandCandidatePanel::showCatcher()
         const Output* out = outputByName(catcherOutput_);
         catcher_.layer = zwlr_layer_shell_v1_get_layer_surface(
             layerShell_, catcher_.surface, out ? out->wl : nullptr, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
-            "flypyqf-menu");
+            "flypy-menu");
         zwlr_layer_surface_v1_add_listener(catcher_.layer, &kCatcherListener, this);
         zwlr_layer_surface_v1_set_keyboard_interactivity(catcher_.layer, 0);
         // 铺满整个输出、无视别人的独占区：surface 坐标 = 输出坐标

@@ -2055,7 +2055,7 @@ mod clipboard_tests_macos {
 
         // 中文往返：在没有 LANG 的环境里跑才有意义（模拟 LaunchAgent 下的服务）：
         // `env -u LANG -u LC_ALL -u LC_CTYPE cargo test ... -- --ignored`
-        const ZH: &str = "清风输入法剪贴板中文";
+        const ZH: &str = "小鹤音形剪贴板中文";
         set_clipboard_text(ZH);
         assert_eq!(
             get_clipboard_text(),

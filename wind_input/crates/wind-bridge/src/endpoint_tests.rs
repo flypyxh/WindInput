@@ -45,7 +45,7 @@ fn runtime_dir_honors_env_override() {
     );
 }
 
-/// Linux 外部宿主形态：socket 在 `$XDG_RUNTIME_DIR/flypyQF[Dev]`，且绝不落到 HOME 下。
+/// Linux 外部宿主形态：socket 在 `$XDG_RUNTIME_DIR/FlyPY[Dev]`，且绝不落到 HOME 下。
 #[cfg(all(target_os = "linux", ext_presenter))]
 #[test]
 fn linux_runtime_dir_uses_xdg_runtime_dir() {
@@ -56,18 +56,18 @@ fn linux_runtime_dir_uses_xdg_runtime_dir() {
     unsafe { std::env::set_var("HOME", "/home/tester") };
     assert_eq!(
         runtime_dir(""),
-        std::path::PathBuf::from("/run/user/1000/flypyQF")
+        std::path::PathBuf::from("/run/user/1000/FlyPY")
     );
     assert_eq!(
         request_socket_path("_dev"),
-        std::path::PathBuf::from("/run/user/1000/flypyQFDev/bridge.sock")
+        std::path::PathBuf::from("/run/user/1000/FlyPYDev/bridge.sock")
     );
     // 没有 XDG_RUNTIME_DIR 时退到 /tmp（带 uid，各用户各一个），而不是 HOME 下的 macOS 式路径。
     unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
     let uid = unsafe { libc::getuid() };
     assert_eq!(
         runtime_dir("_dev"),
-        std::path::PathBuf::from(format!("/tmp/flypyqf_dev-{uid}"))
+        std::path::PathBuf::from(format!("/tmp/flypy_dev-{uid}"))
     );
 }
 
@@ -149,27 +149,27 @@ fn runtime_dir_tmp_fallback_with_suffix() {
     unsafe { std::env::remove_var("HOME") };
     assert_eq!(
         runtime_dir("_debug"),
-        std::path::PathBuf::from("/tmp/flypyqf_debug")
+        std::path::PathBuf::from("/tmp/flypy_debug")
     );
     assert_eq!(
         request_socket_path("_debug"),
-        std::path::PathBuf::from("/tmp/flypyqf_debug/bridge.sock")
+        std::path::PathBuf::from("/tmp/flypy_debug/bridge.sock")
     );
     assert_eq!(
         push_socket_path("_debug"),
-        std::path::PathBuf::from("/tmp/flypyqf_debug/bridge_push.sock")
+        std::path::PathBuf::from("/tmp/flypy_debug/bridge_push.sock")
     );
 }
 
 /// macOS（及不开 linux-host 的 Linux）：SHM 名 = `/` + `app_dir_name`, 与 Swift
-/// `BridgeEndpoints.shmName` 逐字一致。正式版 `/flypyQF`，dev `/WindInputDev`。
+/// `BridgeEndpoints.shmName` 逐字一致。正式版 `/FlyPY`，dev `/WindInputDev`。
 #[cfg(not(all(target_os = "linux", ext_presenter)))]
 #[test]
 fn shm_name_has_leading_slash_and_suffix() {
-    assert_eq!(shm_name(""), "/flypyQF");
+    assert_eq!(shm_name(""), "/FlyPY");
     assert_eq!(shm_name("_dev"), "/WindInputDev");
-    // 未知后缀落回正式版基础名（app_dir_name 只认 _dev，其余都是 flypyQF）。
-    assert_eq!(shm_name("_debug"), "/flypyQF");
+    // 未知后缀落回正式版基础名（app_dir_name 只认 _dev，其余都是 FlyPY）。
+    assert_eq!(shm_name("_debug"), "/FlyPY");
 }
 
 /// Linux 外部宿主：带 uid。样例与 addon `bridge_test`（`shmNameForUid`）逐字相同，
@@ -178,21 +178,21 @@ fn shm_name_has_leading_slash_and_suffix() {
 #[test]
 fn linux_shm_name_carries_uid() {
     use wind_ipc::protocol::overlay::*;
-    assert_eq!(shm_name_for_uid("", 1000), "/flypyQF.1000");
+    assert_eq!(shm_name_for_uid("", 1000), "/FlyPY.1000");
     assert_eq!(
         format!(
             "{}{}",
             shm_name_for_uid("", 1000),
             overlay_tail(OVERLAY_KIND_STATUS).unwrap()
         ),
-        "/flypyQF.1000_STS"
+        "/FlyPY.1000_STS"
     );
     let longest = format!(
         "{}{}",
         shm_name_for_uid("_dev", u32::MAX),
         overlay_tail(OVERLAY_KIND_MENU + OVERLAY_MENU_LEVELS - 1).unwrap()
     );
-    assert_eq!(longest, "/flypyQFDev.4294967295_MN5");
+    assert_eq!(longest, "/FlyPYDev.4294967295_MN5");
     assert!(longest.len() <= 31);
     assert_eq!(
         format!(
@@ -200,7 +200,7 @@ fn linux_shm_name_carries_uid() {
             shm_name_for_uid("_dev", u32::MAX),
             overlay_tail(OVERLAY_KIND_SOFTKEYBOARD).unwrap()
         ),
-        "/flypyQFDev.4294967295_SKB"
+        "/FlyPYDev.4294967295_SKB"
     );
     assert_eq!(
         format!(
@@ -208,13 +208,13 @@ fn linux_shm_name_carries_uid() {
             shm_name_for_uid("", 1000),
             overlay_tail(OVERLAY_KIND_TOOLBAR).unwrap()
         ),
-        "/flypyQF.1000_TB"
+        "/FlyPY.1000_TB"
     );
     let uid = unsafe { libc::getuid() };
-    assert_eq!(shm_name("_dev"), format!("/flypyQFDev.{uid}"));
+    assert_eq!(shm_name("_dev"), format!("/FlyPYDev.{uid}"));
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOAST).as_deref(),
-        Some(format!("/flypyQF.{uid}_TST").as_str())
+        Some(format!("/FlyPY.{uid}_TST").as_str())
     );
 }
 
@@ -251,7 +251,7 @@ fn dev_runtime_dir_uses_app_dir_style_suffix() {
     );
 }
 
-/// 正式版（小鹤音形独立版）走 `flypyQF` 目录 —— 与清风原版的 `WindInput` 隔离,
+/// 正式版（小鹤音形独立版）走 `FlyPY` 目录 —— 与清风原版的 `WindInput` 隔离,
 /// 两版可在同一台 Mac 上共存。与 Swift `BridgeEndpoints.appDirName` 一致。
 #[cfg(not(all(target_os = "linux", ext_presenter)))]
 #[test]
@@ -263,12 +263,12 @@ fn release_runtime_dir_uses_flypy_qf() {
 
     assert_eq!(
         runtime_dir(""),
-        std::path::PathBuf::from("/Users/tester/Library/Application Support/flypyQF")
+        std::path::PathBuf::from("/Users/tester/Library/Application Support/FlyPY")
     );
-    // 当前 fork 的 release 实际传的是 `_flypy` 管道后缀，同样落到 flypyQF。
+    // 当前 fork 的 release 实际传的是 `_flypy` 管道后缀，同样落到 FlyPY。
     assert_eq!(
         runtime_dir("_flypy"),
-        std::path::PathBuf::from("/Users/tester/Library/Application Support/flypyQF")
+        std::path::PathBuf::from("/Users/tester/Library/Application Support/FlyPY")
     );
 }
 
@@ -283,11 +283,11 @@ fn overlay_shm_name_appends_kind_suffix() {
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOOLTIP).as_deref(),
-        Some("/flypyQF_TIP")
+        Some("/FlyPY_TIP")
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_TOAST).as_deref(),
-        Some("/flypyQF_TST")
+        Some("/FlyPY_TST")
     );
     assert_eq!(overlay_shm_name("", 0), None, "候选窗那段不归本函数");
     assert_eq!(
@@ -296,7 +296,7 @@ fn overlay_shm_name_appends_kind_suffix() {
     );
     assert_eq!(
         overlay_shm_name("", OVERLAY_KIND_MENU + OVERLAY_MENU_LEVELS).as_deref(),
-        Some("/flypyQF_TB"),
+        Some("/FlyPY_TB"),
         "菜单级数上限之外紧接着是工具栏那层，不会出 _MN6"
     );
     assert_eq!(

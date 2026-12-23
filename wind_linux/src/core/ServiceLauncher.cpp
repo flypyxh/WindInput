@@ -13,7 +13,7 @@
 extern char** environ;
 
 #ifndef WIND_SERVICE_PATH
-#define WIND_SERVICE_PATH "/usr/lib/flypyqf/wind_input"
+#define WIND_SERVICE_PATH "/usr/lib/flypy/wind_input"
 #endif
 
 namespace windlinux {

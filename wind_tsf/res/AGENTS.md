@@ -30,7 +30,7 @@ Resource files for the TSF DLL, including icon and version information template.
 **Purpose:**
 - Defines a single icon resource (index 0)
 - Icon is displayed in:
-  - Windows language bar when 清风输入法 is active
+  - Windows language bar when 小鹤音形 is active
   - Windows Settings > Time & Language > Input Method list
   - IME selector dropdown
 
@@ -72,14 +72,14 @@ To add new resources to resource.rc:
 // String resources
 STRINGTABLE
 BEGIN
-    IDS_APP_NAME,           L"清风输入法"
+    IDS_APP_NAME,           L"小鹤音形"
     IDS_APP_DESCRIPTION,    L"Windows TSF Chinese Input Method"
 END
 
 // Dialog resource (if needed)
 IDD_ABOUT DIALOGEX 0, 0, 256, 200, WS_POPUP | WS_CAPTION
 STYLE DS_SHELLFONT
-CAPTION "About 清风输入法"
+CAPTION "About 小鹤音形"
 FONT 9, "MS Shell Dlg 2"
 BEGIN
     DEFPUSHBUTTON   "OK", IDOK, 100, 180, 50, 14
@@ -105,7 +105,7 @@ rc.exe /d UNICODE /d _UNICODE /fo resource.res resource.rc
 1. Build DLL: `cmake --build . --config Release`
 2. Register: `regsvr32 wind_tsf.dll`
 3. Open Windows Settings > Time & Language > Input Method
-4. Check 清风输入法 appears with correct icon
+4. Check 小鹤音形 appears with correct icon
 5. Switch to input method
 6. Verify language bar shows icon at 16x16
 7. Test at different DPI scales (150%, 200%)

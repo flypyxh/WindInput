@@ -4,7 +4,7 @@
 #include <cstdlib>
 
 #ifndef WIND_SETTING_PATH
-#define WIND_SETTING_PATH "/usr/lib/flypyqf/wind_setting"
+#define WIND_SETTING_PATH "/usr/lib/flypy/wind_setting"
 #endif
 
 namespace windlinux {
