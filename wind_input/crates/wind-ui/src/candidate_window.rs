@@ -96,6 +96,50 @@ fn plan_present(
     }
 }
 
+/// 主层与穿透装饰层（同尺寸的预乘 BGRA）按屏上叠放顺序合成的整张位图；`below` = 装饰垫在主层
+/// 下面。截图要的是用户看到的样子，而穿透装饰画在另一层上，主层里没有它们。
+fn compose_pass_layer(main: &[u8], pass: Option<(&[u8], bool)>) -> Vec<u8> {
+    let mut out = main.to_vec();
+    match pass {
+        Some((p, true)) => scene::composite_under(&mut out, p),
+        Some((p, false)) => scene::composite_over(&mut out, p),
+        None => {}
+    }
+    out
+}
+
+/// 最近一次成功交给宿主显示的候选帧（Windows host-render）：主层 + 穿透装饰层（同尺寸，`bool` =
+/// 垫在主层下面）。宿主显示期间本地窗口是隐藏的，缓冲停在上一次本地显示的样子，截图得取这一帧。
+#[cfg_attr(not(windows), allow(dead_code))]
+struct HostShownFrame {
+    buf: Vec<u8>,
+    width: u32,
+    height: u32,
+    pass: Option<(Vec<u8>, bool)>,
+}
+
+/// 截图取的像素 `(预乘 BGRA, 宽, 高)`：宿主正显示着候选帧就取它，否则取本地窗口（主层 + 正显示的
+/// 穿透窗口）。两边都按屏上叠放顺序合成穿透装饰层。
+fn shown_pixels(
+    host: Option<&HostShownFrame>,
+    local: &[u8],
+    local_size: (u32, u32),
+    local_pass: Option<(&[u8], bool)>,
+) -> (Vec<u8>, u32, u32) {
+    match host {
+        Some(f) => (
+            compose_pass_layer(&f.buf, f.pass.as_ref().map(|(p, b)| (p.as_slice(), *b))),
+            f.width,
+            f.height,
+        ),
+        None => (
+            compose_pass_layer(local, local_pass),
+            local_size.0,
+            local_size.1,
+        ),
+    }
+}
+
 use crate::window::{LayeredWindow, WindowMouse};
 use scene::{CandidateScene, CandidateSceneInput, CandidateSceneOptions};
 use std::time::{Duration, Instant};
@@ -142,15 +186,10 @@ pub struct RenderedFrame {
 impl RenderedFrame {
     /// 主层与穿透装饰层合成后的整张位图（截图用）。没拆层时就是 `buf`。
     pub fn composed(&self) -> Vec<u8> {
-        let mut out = self.buf.clone();
-        if let Some((pass, below)) = &self.pass_layer {
-            if *below {
-                scene::composite_under(&mut out, pass);
-            } else {
-                scene::composite_over(&mut out, pass);
-            }
-        }
-        out
+        compose_pass_layer(
+            &self.buf,
+            self.pass_layer.as_ref().map(|(p, below)| (p.as_slice(), *below)),
+        )
     }
 }
 
@@ -401,9 +440,14 @@ pub struct CandidateWindow {
     /// 穿透窗口当前的屏上几何 (x, y, w, h)；None = 未显示。
     #[cfg(windows)]
     pass_presented: Option<(i32, i32, u32, u32)>,
+    /// 穿透窗口当前是否叠在主窗口下面（随最近一次调整 z 序时的帧，截图按它合成）。
+    #[cfg(windows)]
+    pass_below: bool,
     /// 穿透窗口建不出来：之后不再拆，穿透装饰回落到主窗口（按 block）。
     #[cfg_attr(not(windows), allow(dead_code))]
     pass_window_failed: bool,
+    /// 宿主正显示着的候选帧（截图用）；本地窗口显示或候选窗收起时清掉。
+    host_shown: Option<HostShownFrame>,
     /// 系统是否允许界面动画，默认 [`system_allows_animation`]；测试换桩。
     motion_allowed: fn() -> bool,
     /// `ui.theme.animation`（缺省开）。
@@ -582,7 +626,10 @@ impl CandidateWindow {
             pass_window: None,
             #[cfg(windows)]
             pass_presented: None,
+            #[cfg(windows)]
+            pass_below: false,
             pass_window_failed: false,
+            host_shown: None,
             motion_allowed: system_allows_animation,
             theme_animation: true,
             anim_allowed: system_allows_animation(),
@@ -1354,6 +1401,7 @@ impl CandidateWindow {
     #[cfg(windows)]
     pub fn show(&mut self) {
         let t_start = Instant::now();
+        self.host_shown = None;
         self.split_pass_decor = !self.pass_window_failed;
         let frame = self.render_frame();
         self.split_pass_decor = false;
@@ -2521,6 +2569,7 @@ impl CandidateWindow {
                 );
             },
             _ => unsafe {
+                self.pass_below = below;
                 let insert_after = if below { main } else { HWND_TOPMOST };
                 let _ = SetWindowPos(
                     pw.hwnd(),
@@ -2551,6 +2600,7 @@ impl CandidateWindow {
     pub fn hide(&mut self) {
         self.window.hide();
         self.hide_pass_window();
+        self.host_shown = None;
         #[cfg(windows)]
         {
             self.presented = None;
@@ -2593,6 +2643,23 @@ impl CandidateWindow {
         if let Some(t) = self.tooltip.as_mut() {
             t.hide_force();
         }
+    }
+
+    /// host-render 写帧成功后登记宿主正显示的那一帧（主层 + 穿透装饰层），截图按它出图。
+    #[cfg(windows)]
+    pub fn record_host_frame(
+        &mut self,
+        buf: Vec<u8>,
+        width: u32,
+        height: u32,
+        pass: Option<(Vec<u8>, bool)>,
+    ) {
+        self.host_shown = Some(HostShownFrame {
+            buf,
+            width,
+            height,
+            pass,
+        });
     }
 
     /// UI 循环每轮调用：推进悬停防抖（稳定后才发出 Hover 事件），并推进候选右键对气泡的
@@ -2717,14 +2784,35 @@ impl CandidateWindow {
         self.window.hwnd()
     }
 
+    /// 屏上看到的候选窗像素 `(预乘 BGRA, 宽, 高)`，取法见 [`shown_pixels`]。
+    fn capture_pixels(&self) -> (Vec<u8>, u32, u32) {
+        let size = self.window.size();
+        #[cfg(windows)]
+        let local_pass = self
+            .pass_window
+            .as_ref()
+            .filter(|pw| self.pass_presented.is_some() && pw.size() == size)
+            .map(|pw| (pw.buffer(), self.pass_below));
+        #[cfg(not(windows))]
+        let local_pass = None;
+        shown_pixels(
+            self.host_shown.as_ref(),
+            self.window.buffer(),
+            size,
+            local_pass,
+        )
+    }
+
     /// 将当前渲染帧保存为 PNG 文件（截图用）。
     pub fn capture_to_file(&self, path: &std::path::Path) -> Result<(), String> {
-        self.window.capture_to_file(path)
+        let (buf, w, h) = self.capture_pixels();
+        crate::screenshot::save_bgra_to_png(&buf, w, h, path)
     }
 
     /// 将当前渲染帧复制到剪贴板（截图用）。
     pub fn capture_to_clipboard(&self) -> Result<(), String> {
-        self.window.capture_to_clipboard()
+        let (buf, w, h) = self.capture_pixels();
+        crate::screenshot::copy_bgra_to_clipboard(&buf, w, h)
     }
 }
 
