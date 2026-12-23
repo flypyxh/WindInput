@@ -75,6 +75,8 @@ $CC("[关闭]", wind.cli("schema set flypy engine.codetable.sentence_input false
 $CC("[候选字号]", config.set("ui.candidate.font_size", "0.0"))	ohz
 $CC("[20]", config.set("ui.candidate.font_size", "20.0"))	ohz
 $CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
+$CC("[展开行2]", config.set("ui.candidate.grid_expand", "true"), config.set("ui.candidate.grid_rows", "2"))	ovk
+$CC("[4]", config.set("ui.candidate.grid_expand", "true"), config.set("ui.candidate.grid_rows", "4"))	ovk
 $CC("「静夜思」", type("　　静夜思·李白\r\n床前明月光，疑是地上霜。\r\n举头望明月，低头思故乡。\r\n"))	jysi
 $CC("[切分模式]", wind.cli("schema set flypy engine.codetable.split_input true", ok="切分已启用"))	oqf
 $CC("[关闭]", wind.cli("schema set flypy engine.codetable.split_input false", ok="切分已关闭"))	oqf
