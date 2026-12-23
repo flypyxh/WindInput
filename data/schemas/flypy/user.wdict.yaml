@@ -13,6 +13,12 @@ wind_dict:
 # 加词 字码中间用Tab制表符隔开
 --- !words
 完本	wb
+
+
+
+
+
+
 # 删词del 固顶pin
 --- !shadow
 完本	wb	del

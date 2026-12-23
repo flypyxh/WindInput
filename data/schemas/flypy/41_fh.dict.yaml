@@ -100,6 +100,137 @@ $CC("羊", type("羊"))	oby
 ⻊	obz
 廴	obz
 辶	obz
+$CC("Q呲牙", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqcy
+$CC("Q摸鱼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("M"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqmy
+$CC("Q摸锦鲤", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("M"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqmy
+$CC("Q抠鼻", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqkb
+$CC("Q可爱", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("A"), ime.set("cn-en", "on"))	oqka
+$CC("Q口罩", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqkv
+$CC("Q傲慢", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqam
+$CC("Q爱情", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqaq
+$CC("Q拜托", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqbt
+$CC("Q抱拳", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqbq
+$CC("Q鄙视", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqbu
+$CC("Q便便", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqbb
+$CC("Q白眼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqby
+$CC("Q翻白眼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqby
+$CC("Q闭嘴", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("Z"), ime.set("cn-en", "on"))	oqbz
+$CC("Q沧桑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqcs
+$CC("Q OK", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqok
+$CC("Q哦哟", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqoy
+$CC("Q撇嘴", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("P"), key.sleep(150), key.tap("Z"), ime.set("cn-en", "on"))	oqpz
+$CC("Q啤酒", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("P"), key.sleep(150), key.tap("J"), ime.set("cn-en", "on"))	oqpj
+$CC("Q傲骄", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("E"), ime.set("cn-en", "on"))	oqaj
+$CC("Q擦汗", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqch
+$CC("Q菜刀", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("D"), ime.set("cn-en", "on"))	oqcd
+$CC("Q得意", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqdy
+$CC("Q大兵", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqdb
+$CC("Q刀", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqdc
+$CC("Q蛋糕", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqdg
+$CC("Q大哭", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqdk
+$CC("Q凋谢", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqdx
+$CC("Q发呆", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("F"), key.sleep(150), key.tap("D"), ime.set("cn-en", "on"))	oqfd
+$CC("Q飞吻", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("F"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqfw
+$CC("Q奋斗", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("F"), key.sleep(150), key.tap("E"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("U"), ime.set("cn-en", "on"))	oqfd
+$CC("Q饭", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("F"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqfj
+$CC("Q愤怒", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("F"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqfn
+$CC("Q尴尬", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqgg
+$CC("Q鼓掌", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("Z"), ime.set("cn-en", "on"))	oqgv
+$CC("Q勾引", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqgy
+$CC("Q坏笑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqhx
+$CC("Q憨笑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqhx
+$CC("Q哈欠", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqhq
+$CC("Q害羞", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqhx
+$CC("Q汪汪", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqww
+$CC("Q回头", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqht
+$CC("Q挥手", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqhu
+$CC("Q左哼哼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqhh
+$CC("Q右哼哼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqhh
+$CC("Q吃瓜", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqig
+$CC("Q差劲", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("J"), ime.set("cn-en", "on"))	oqij
+$CC("Q饥饿", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("E"), ime.set("cn-en", "on"))	oqje
+$CC("Q小纠结", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("J"), ime.set("cn-en", "on"))	oqjj
+$CC("Q惊恐", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqjk
+$CC("Q惊讶", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqjy
+$CC("Q激动", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("D"), ime.set("cn-en", "on"))	oqjd
+$CC("Q街舞", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqjw
+$CC("Q咖啡", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("F"), ime.set("cn-en", "on"))	oqkf
+$CC("Q磕头", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqkt
+$CC("Q可怜", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("E"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqkl
+$CC("Q骷髅", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqkl
+$CC("Q酷", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqku
+$CC("Q困", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqky
+$CC("Q流汗", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("L"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqlh
+$CC("Q冷汗", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("L"), key.sleep(150), key.tap("E"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqlh
+$CC("Q流泪", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("L"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqll
+$CC("Q礼物", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("L"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqlw
+$CC("Q玫瑰", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("M"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqmg
+$CC("Q NO", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqno
+$CC("Q难过", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqng
+$CC("Q怄火", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("H"), ime.set("cn-en", "on"))	oqoh
+$CC("Q呕吐", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("U"), ime.set("cn-en", "on"))	oqot
+$CC("Q强", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Q"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqql
+$CC("Q拳头", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Q"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqqt
+$CC("Q亲", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Q"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqqb
+$CC("Q敲打", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Q"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqqd
+$CC("Q糗", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Q"), key.sleep(150), key.tap("D"), ime.set("cn-en", "on"))	oqqq
+$CC("Q弱", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("R"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqro
+$CC("Q色", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("E"), ime.set("cn-en", "on"))	oqse
+$CC("Q偷笑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqtx
+$CC("Q跳", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqtn
+$CC("Q调皮", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("P"), ime.set("cn-en", "on"))	oqtp
+$CC("Q托腮", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqts
+$CC("Q太阳", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("Y"), ime.set("cn-en", "on"))	oqty
+$CC("Q胜利", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqul
+$CC("Q衰", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), ime.set("cn-en", "on"))	oquk
+$CC("Q睡", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("I"), ime.set("cn-en", "on"))	oquv
+$CC("Q抓狂", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqvk
+$CC("Q折磨", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("E"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqvm
+$CC("Q咒骂", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqvm
+$CC("Q转圈", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqvq
+$CC("Q炸弹", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("D"), ime.set("cn-en", "on"))	oqvd
+$CC("Q猪头", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqvt
+$CC("Q微笑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqwx
+$CC("Q握手", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqwu
+$CC("Q问号脸", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqwh
+$CC("Q委屈", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqwq
+$CC("Q笑哭", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqxk
+$CC("Q心碎", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqxs
+$CC("Q吓", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("A"), ime.set("cn-en", "on"))	oqxx
+$CC("Q西瓜", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqxg
+$CC("Q斜眼笑", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqxy
+$CC("Q献吻", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("X"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqxw
+$CC("Q晕", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqyy
+$CC("Q疑问", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("W"), ime.set("cn-en", "on"))	oqyw
+$CC("Q阴险", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqyx
+$CC("Q拥抱", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqyb
+$CC("Q月亮", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqyl
+$CC("Q幽灵", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("O"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqyl
+$CC("Q再见", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("J"), ime.set("cn-en", "on"))	oqzj
+$CC("Q最美", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqzm
+$CC("Q骚扰", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("S"), key.sleep(150), key.tap("R"), ime.set("cn-en", "on"))	oqsr
+$CC("Q惊喜", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("J"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqjx
+$CC("Q喷血", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("P"), key.sleep(150), key.tap("X"), ime.set("cn-en", "on"))	oqpx
+$CC("Q卖萌", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("M"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqmm
+$CC("Q无奈", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqwn
+$CC("Q泪奔", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("L"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqlb
+$CC("Q眨眼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("J"), ime.set("cn-en", "on"))	oqvy
+$CC("Q快哭了", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("K"), ime.set("cn-en", "on"))	oqkk
+$CC("Q爱你", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("I"), ime.set("cn-en", "on"))	oqan
+$CC("Q鞭炮", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("P"), ime.set("cn-en", "on"))	oqbp
+$CC("Q托脸", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("T"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqtl
+$CC("Q点赞", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("D"), key.sleep(150), key.tap("Z"), ime.set("cn-en", "on"))	oqdz
+$CC("Qemm", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("E"), key.sleep(150), key.tap("M"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqem
+$CC("Q捂脸", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("U"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqwl
+$CC("Q无聊", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("W"), key.sleep(150), key.tap("L"), ime.set("cn-en", "on"))	oqwl
+$CC("Q脑阔疼", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("N"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqnk
+$CC("Q暗中观察", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("G"), key.sleep(150), key.tap("C"), ime.set("cn-en", "on"))	oqgi
+$CC("Q吃", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("I"), ime.set("cn-en", "on"))	oqii
+$CC("Qk歌", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("G"), ime.set("cn-en", "on"))	oqkg
+$CC("Q钞票", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("C"), key.sleep(150), key.tap("P"), ime.set("cn-en", "on"))	oqip
+$CC("Q红包", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqhb
+$CC("Q药", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("Y"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("O"), ime.set("cn-en", "on"))	oqyc
+$CC("Q喝奶", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("N"), ime.set("cn-en", "on"))	oqhn
 [破涕为笑]	owxk
 [合十]	owbt
 [微笑]	owwx
