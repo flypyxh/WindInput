@@ -83,11 +83,7 @@ pub fn icon_name(dev: bool, variant: Variant, label: &str) -> String {
 /// 运行时图标的前缀：正式版 `flypy-lbl-`（小鹤音形 独立版，与清风原版隔离），
 /// dev 版 `flypy-lbl-dev-`。清理时据此认领自己的文件（见 [`TrayIcons::prune`]）。
 pub fn icon_prefix(dev: bool) -> &'static str {
-    if dev {
-        "flypy-lbl-dev-"
-    } else {
-        "flypy-lbl-"
-    }
+    if dev { "flypy-lbl-dev-" } else { "flypy-lbl-" }
 }
 
 /// 主字按十六进制编码的字节上限，超了改用散列（见 [`icon_name`]）。32 字节 = 10 个汉字，远超
