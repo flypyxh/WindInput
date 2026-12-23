@@ -46,7 +46,7 @@ KINDS = {
 PAGE_FILL = (0xFF, 0xFF, 0xFF)
 PAGE_EDGE = (0xB8, 0xC1, 0xCC)
 FOLD_FILL = (0xDD, 0xE3, 0xEA)
-MARK_BLUE = (0x2F, 0x93, 0xEE)  # 与应用图标底色一致（取自 wind_setting.ico）
+MARK_BLUE = (0xFF, 0x33, 0x66)  # 适配新 logo：玫红底（取自 wind_setting.ico）
 
 
 def find_font(explicit):
@@ -173,13 +173,29 @@ def glyph_paths(font_path, text, size, cx, cy):
     return " ".join(ds)
 
 
-def feng_path(marks, x, y, size):
-    """应用图标 256 档里的白色「风」→ 轮廓 path（放到 (x, y) 起、边长 size 的方块里）。"""
+def h_path(marks, x, y, size):
+    """新 logo 256 档里的白色 H → 轮廓 path（排除与图像边缘连通的外围白底板）。"""
+    from collections import deque
     im = np.asarray(marks[max(marks)].convert("RGBA")).astype(float) / 255
-    # 白字在蓝底上：R 通道从底色的 ~0.18 升到 1，取其归一化值当覆盖率
-    r, a = im[..., 0], im[..., 3]
-    cov = np.clip((r - MARK_BLUE[0] / 255) / (1 - MARK_BLUE[0] / 255), 0, 1) * (a > 0.5)
-    cov = np.pad(cov, 1)
+    r, g, b, a = im[..., 0], im[..., 1], im[..., 2], im[..., 3]
+    white = (r > 0.9) & (g > 0.9) & (b > 0.9) & (a > 0.5)
+    H, W = white.shape
+    outside = np.zeros_like(white, dtype=bool)
+    q = deque()
+    for xx in range(W):
+        for yy in (0, H - 1):
+            if white[yy, xx] and not outside[yy, xx]:
+                outside[yy, xx] = True; q.append((yy, xx))
+    for yy in range(H):
+        for xx in (0, W - 1):
+            if white[yy, xx] and not outside[yy, xx]:
+                outside[yy, xx] = True; q.append((yy, xx))
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy+1, cx), (cy-1, cx), (cy, cx+1), (cy, cx-1)):
+            if 0 <= ny < H and 0 <= nx < W and white[ny, nx] and not outside[ny, nx]:
+                outside[ny, nx] = True; q.append((ny, nx))
+    cov = np.pad((white & ~outside).astype(float), 1)
     n = cov.shape[0] - 2
     k = size / n
     parts = []
@@ -205,7 +221,7 @@ def svg(name, label, color, marks, font_path):
   <polygon points="{page}" fill="{hexc(PAGE_FILL)}" stroke="{hexc(PAGE_EDGE)}" stroke-width="{e}" stroke-linejoin="round"/>
   <polygon points="{x1 - fold},{y0 + e / 2} {x1 - fold},{y0 + fold} {x1 - e / 2},{y0 + fold}" fill="{hexc(FOLD_FILL)}" stroke="{hexc(PAGE_EDGE)}" stroke-width="{e}" stroke-linejoin="round"/>
   <rect x="{mx}" y="{my}" width="{mk}" height="{mk}" rx="{rr}" fill="{hexc(MARK_BLUE)}"/>
-  <path d="{feng_path(marks, mx, my, mk)}" fill="#ffffff"/>
+  <path d="{h_path(marks, mx, my, mk)}" fill="#ffffff"/>
   <rect x="{bx0}" y="{by0}" width="{bx1 - bx0}" height="{by1 - by0}" rx="{L['badge_r']}" fill="{hexc(color)}"/>
   <path d="{text_d}" fill="#ffffff" stroke="#ffffff" stroke-width="{L['text'] / 28:.2f}" stroke-linejoin="round"/>
 </svg>
