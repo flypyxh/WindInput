@@ -12,11 +12,14 @@ name: Release
 #   build-windows-arm64 → 同一台 windows-2022 x64 runner 上用原生 MSVC 交叉编 ARM64(dev.ps1 -Arch arm64),
 #                    产 WindInput-Setup-<版本>-arm64.exe + Portable-<版本>-arm64.zip。ARM64 是独立的 -arm64 正式包,
 #                    与 x64 同版同发、同为硬依赖。为什么不用 windows-11-arm 见该 job 注释。
-#   build-macos    → macos-26,产通用二进制(arm64+x86_64) .pkg
+#   build-macos    → 已拆出:见 release-macos.yml(独立工作流、默认 macos-15,产物挂到同一草稿 Release)。
+#                    原因:macOS arm64 runner 池容量紧张时常排队 15 分钟拿不到机器,留在本文件里
+#                    会连累 Windows / ARM64 / Linux 一起失败或整条重来。
 #   build-linux    → 调 linux-build.yml:ubuntu-22.04 / 22.04-arm 原生 runner 各产一个 .deb,另在 Fedora 容器里打 .rpm(试验性,失败只告警)。
-#                    与 Windows / macOS 同等对待:**任一平台失败都不建草稿**,三平台同版同发。
+#                    **任一 Linux 架构失败都不建草稿**,Windows / Linux 同版同发。
 #                    想先单独发 Linux 包 / 补包:release-linux.yml(手动触发,填本 tag)。
-#   publish        → 汇总各平台的 artifact,建**一个**草稿 Release
+#   publish        → 汇总 Windows(x64/ARM64)/ Linux 的 artifact,建**一个**草稿 Release;
+#                    macOS .pkg 由 release-macos.yml 的 attach 随后(或提前)挂到同一个草稿上。
 #
 # ⚠️ 创建 Release 必须收口到单个 job。softprops/action-gh-release 是「先查是否存在、
 #   不存在则创建」,两个 build job 各自调它就是标准的 TOCTOU —— 并发下会建出两个草稿,
@@ -271,122 +274,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # ───────────────────────── macOS ─────────────────────────
-  build-macos:
-    name: macOS 安装包
-    needs: prep
-    # macos-26 是 Apple Silicon runner。x86_64 那半靠 rustup 的交叉 target + Swift 的
-    # --arch 双架构编译,不需要 Intel runner。
-    runs-on: macos-26
-    # 兜底闸: 双架构 Rust + 双架构 Swift + 下载组装词库, 正常一小时内完事。
-    # 不设的话默认是 6 小时, 而 macOS runner 按 10 倍分钟计费, 卡住一次就很难看。
-    timeout-minutes: 90
-    env:
-      BUILD_VERSION: ${{ needs.prep.outputs.version }}
-      WIND_MAC_UNIVERSAL: '1'          # app / service / 设置 app 三者统一产 arm64+x86_64
-    steps:
-      # 目录布局同 Windows:wind-setting 需要 ../WindInput。
-      # macOS 侧不需要 wind-installer / wind-portable(打包由 scripts/mac/dev.sh 的 pkgbuild 完成)。
-      - name: 检出 WindInput
-        uses: actions/checkout@v7
-        with:
-          path: WindInput
-      - name: 检出 wind-setting
-        uses: actions/checkout@v7
-        with:
-          repository: flypyxh/wind-setting
-          path: wind-setting
-
-      # x86_64-apple-darwin 是通用二进制的另一半;缺它 dev.sh 的 cargo_build_universal 会直接失败。
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # 只在 main 上保存:tag 运行存的缓存别人读不到,白花约 40 秒(见文件头 workflow_dispatch 注释)
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            WindInput/wind_input
-            wind-setting
-
-      - name: 写入 docs/VERSION
-        working-directory: WindInput
-        run: printf '%s' "$BUILD_VERSION" > docs/VERSION
-
-      # 签名身份。**当前默认走 ad-hoc** —— 尚无 Developer ID 证书(需付费 Apple Developer
-      # Program)。这一步是为将来留的接线:配上 secrets 即自动切到真证书,无需改 workflow。
-      #
-      # 必须显式 export SIGN_IDENTITY="" 走 ad-hoc:dev.sh 的 pick_sign_identity 在未设该变量时
-      # 会去 security find-identity 挑,CI 上一个都挑不到就回落到自签名 "WindInput Dev",
-      # 而那个证书在 runner 上并不存在 → codesign 失败 → 构建中止。
-      - name: 准备签名身份
-        id: sign
-        env:
-          # base64 后的 .p12。**签 .app/服务的「Developer ID Application」与签 .pkg 的
-          # 「Developer ID Installer」是两张不同的证书**,将来要公证时需把两张一起导出到
-          # 同一个 .p12(security import 会把里面的身份全部导入),否则 productsign 会找不到身份。
-          CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-        run: |
-          if [ -z "$CERT_P12" ]; then
-            echo "::warning::未配置 secrets.MACOS_CERT_P12,本次 .pkg 为 ad-hoc 签名、未公证。"
-            echo "identity=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
-          KEYCHAIN_PW="$(uuidgen)"
-          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
-          printf '%s' "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/productsign
-          rm -f "$RUNNER_TEMP/cert.p12"
-          # 不加这句,codesign 会在拿私钥时报 errSecInternalComponent(钥匙串弹不出授权框的
-          # 非交互会话里必然发生)。本机开发遇到同一报错也是同一成因。
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PW" "$KEYCHAIN" >/dev/null
-          # 临时钥匙串必须进搜索域,否则 codesign / find-identity 看不见里面的身份。
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          ID="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(.*\)".*/\1/p' | head -1)"
-          [ -n "$ID" ] || { echo "导入了证书却找不到可用于签名的身份" >&2; exit 1; }
-          echo "identity=$ID" >> "$GITHUB_OUTPUT"
-          echo "签名身份: $ID"
-
-      # dev.sh 8 = pkg_build release --build:cargo(通用) + gen-data(下载词库并组装) +
-      #            app_build(Swift 双架构) + build_setting → wind_macos/dist/WindInput-<版本>-macOS.pkg
-      # 打包前会逐个 lipo -archs 校验架构齐全,缺一个即拒绝出包。
-      - name: 构建并打包 .pkg(通用二进制)
-        working-directory: WindInput
-        env:
-          SIGN_IDENTITY: ${{ steps.sign.outputs.identity }}
-          # 以下四项配齐才会 productsign + notarytool + staple;缺任一项 pkg_build 自动跳过。
-          MACOS_DEVELOPER_ID_INSTALLER: ${{ secrets.MACOS_DEVELOPER_ID_INSTALLER }}
-          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
-          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
-          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
-        run: ./scripts/mac/dev.sh 8
-
-      # 与 Windows 侧口径一致:每个产物配一个同名 .sha256 sidecar。
-      # 格式对齐 sha256sum(<hash>␣␣<文件名>),下游校验脚本按第一列取值。
-      - name: 生成 sha256 sidecar
-        working-directory: WindInput/wind_macos/dist
-        run: |
-          for f in *.pkg; do
-            shasum -a 256 "$f" > "$f.sha256"
-            cat "$f.sha256"
-          done
-
-      - name: 上传 macOS 产物
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-macos
-          path: |
-            WindInput/wind_macos/dist/*.pkg
-            WindInput/wind_macos/dist/*.pkg.sha256
-          if-no-files-found: error
-          retention-days: 14
-
   # ───────────────────────── Linux ─────────────────────────
   build-linux:
     name: Linux 安装包
@@ -402,7 +289,7 @@ jobs:
     # 草稿照样只带 Windows / macOS,全靠人记得核对。依赖它之后,Linux 失败 → 不建草稿 →
     # 「Re-run failed jobs」会连同 publish 一起跑**第一次**,不存在覆盖已签名产物 / 人工改过
     # 的正文的问题(那只在 publish 已经成功过之后重跑才会发生)。
-    needs: [prep, build-windows, build-windows-arm64, build-macos, build-linux]
+    needs: [prep, build-windows, build-windows-arm64, build-linux]
     if: github.ref_type == 'tag'
     # 与 release-linux.yml 的 attach 共用一个组(先查后建 Release 是 TOCTOU)
     concurrency:
@@ -428,11 +315,6 @@ jobs:
         with:
           name: dist-windows-arm64
           path: dist
-      - name: 下载 macOS 产物
-        uses: actions/download-artifact@v8
-        with:
-          name: dist-macos
-          path: dist
       - name: 下载 Linux 产物
         uses: actions/download-artifact@v8
         with:
@@ -445,7 +327,8 @@ jobs:
           ls -lh dist
           # 少了任何一个都说明某个 build job 悄悄产出了空目录 —— 与其发一个缺平台的
           # Release,不如在这里失败。
-          for pat in "FlyPY-Setup-*.exe" "FlyPY-Portable-*.zip" "*.pkg"; do
+          # macOS 的 .pkg 不在本 run 的产物里(见 release-macos.yml 的 attach),不在此核对。
+          for pat in "FlyPY-Setup-*.exe" "FlyPY-Portable-*.zip"; do
             # shellcheck disable=SC2086
             ls dist/$pat >/dev/null 2>&1 || { echo "缺产物: $pat" >&2; exit 1; }
           done
@@ -468,7 +351,7 @@ jobs:
       # 还需要一个本地客户端进程,托管 runner 上做不到。详见 docs/design/code-signing.md。
       #
       # 这一步不做拦截,只如实把结论写进 Release 正文:草稿 Release 本就要人工过目,
-      # 与其在这里硬失败让整条发布链断掉(macOS 那半是好的),不如把「这批 Windows 包
+      # 与其在这里硬失败让整条发布链断掉(其余平台那半是好的),不如把「这批 Windows 包
       # 未签名、发布前需用本机 dev.ps1 8/9 产的签名版替换」直接顶在正文里。
       #
       # 判据是 PE 的 Security 目录项非零,不是「签名有效」—— 后者要验证书链,ubuntu 上
