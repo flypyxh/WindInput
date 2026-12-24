@@ -570,6 +570,9 @@ pub(crate) struct State {
     /// 整句态下分号锚定的次选段栈（按锚定顺序）；空 = 没有锚点。
     /// 缓冲不再含对应 `'<code>'` 闭合段时惰性失效，退格按栈顶逐段撤销。
     pub(crate) sentence_anchor: Vec<SentenceAnchor>,
+    /// 多条整句并列时从候选列表移出的次选干预位：不占数字序号、挂首行右侧，专供分号键锚定。
+    /// 每次 `refill_candidates_with_opts` 重建；整句数 <= 1 时恒为 None。
+    pub(crate) sentence_anchor_slot: Option<wind_candidate::Candidate>,
     /// 出简让全用：本次输入中各级简码位的首选，下标 0/1/2 = 码长 1/2/3。值为
     /// `(该级的码, 首选文本)`，记的是用户实际看到的那条（已过滤、调频、候选调整）。
     ///
@@ -2699,6 +2702,7 @@ impl Coordinator {
                 sentence_window: 0,
                 sentence_base: Vec::new(),
                 sentence_anchor: Vec::new(),
+                sentence_anchor_slot: None,
                 shortcode_tops: [const { None }; 3],
                 expanded_group: None,
                 candidates: Vec::new(),
@@ -7576,6 +7580,19 @@ impl Coordinator {
                         self.comment_for(c, &comment_tpl, comment_max, &reverse, &dict_schema);
                     (wind_ui_types::StyledText::new(), comment)
                 };
+                let mut comment = comment;
+                // 多条整句并列：次选不占数字序号、挂首行右侧 `; 次选词`（分号键专用通道）。
+                if i == 0
+                    && self.sentence_multi_mode(state)
+                    && let Some(anchor) = state.sentence_anchor_slot.as_ref()
+                {
+                    let mut head = wind_ui_types::StyledText::from(format!("; {}", anchor.text));
+                    if !comment.is_empty() {
+                        head.push(" ", &Default::default());
+                        head.append(&comment);
+                    }
+                    comment = head;
+                }
                 let prefix = prefix_of(c);
                 let text_styled = std::mem::take(&mut hint_texts[i]);
                 let text = if prefix.is_empty() {
