@@ -1149,7 +1149,7 @@ fn obfuscated_text_pool_hides_plaintext_and_matches_plain_reader() {
     let ro = WdatReader::open(&p).unwrap();
     assert!(ro.is_obfuscated());
     // 候选查询：与明文逐条一致。
-    let take = |v: Vec<DictEntry>| -> Vec<(String, String, i32, u32)> {
+    let take = |v: Vec<DictEntry>| -> Vec<(String, String, i32, i32)> {
         v.into_iter()
             .map(|e| (e.code, e.text, e.weight, e.order))
             .collect()
