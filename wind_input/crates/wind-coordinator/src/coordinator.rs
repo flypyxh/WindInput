@@ -7546,6 +7546,16 @@ impl Coordinator {
                 let full = self.cand_display_text(state, c);
                 hint_styled(c, &full, &truncate(&full))
             });
+        // 单行候选窗 + 多条整句并列：编码并入整句首行行首，不另外单独占一行。
+        let inline_first_row = self.sentence_multi_mode(state)
+            && state.sentence_anchor_slot.is_some()
+            && !self.preedit_in_app_effective()
+            && self
+                .preedit_display
+                .lock()
+                .map(|m| *m == wind_config::PreeditDisplay::CandidateInline)
+                .unwrap_or(false);
+        let (inline_preedit, _) = self.display_preedit(state);
         let items: Vec<CandidateItem> = state.candidates[start..end]
             .iter()
             .enumerate()
@@ -7600,23 +7610,27 @@ impl Coordinator {
                 } else {
                     format!("{prefix}{disp}")
                 };
+                let mut label = if alpha {
+                    ((b'a' + i as u8) as char).to_string()
+                } else if let Some((from, count)) = grid_index {
+                    // 带序号的格子从高亮行行首起顺延编号；其余格子的序号渲染端画成透明，
+                    // 这里照列号给一个，只为占住同样的宽度。
+                    if (from..from + count).contains(&i) {
+                        self.resolve_index_label(cand_cfg, i - from)
+                    } else {
+                        self.resolve_index_label(cand_cfg, i % per_page)
+                    }
+                } else {
+                    self.resolve_index_label(cand_cfg, i)
+                };
+                if inline_first_row && i == 0 {
+                    label = format!("{}  {}", inline_preedit, label);
+                }
                 CandidateItem {
                     text,
                     text_styled,
                     code: c.code.clone(),
-                    label: if alpha {
-                        ((b'a' + i as u8) as char).to_string()
-                    } else if let Some((from, count)) = grid_index {
-                        // 带序号的格子从高亮行行首起顺延编号；其余格子的序号渲染端画成透明，
-                        // 这里照列号给一个，只为占住同样的宽度。
-                        if (from..from + count).contains(&i) {
-                            self.resolve_index_label(cand_cfg, i - from)
-                        } else {
-                            self.resolve_index_label(cand_cfg, i % per_page)
-                        }
-                    } else {
-                        self.resolve_index_label(cand_cfg, i)
-                    },
+                    label,
                     tooltip,
                     comment,
                     comment_above,
@@ -7713,6 +7727,12 @@ impl Coordinator {
         // 编码区恒下发，谁来画由 `preedit_host_owned` 表达：in_app 就发空串等于把渲染策略焊进数据
         // 通道，自绘编码栏的宿主拿不到数据。
         let (preedit, preedit_caret) = self.display_preedit(state);
+        // 编码已并入首行 label，候选窗不再单独画一行编码。
+        let (preedit, preedit_caret) = if inline_first_row {
+            (String::new(), 0)
+        } else {
+            (preedit, preedit_caret)
+        };
         let (cand_mode, cand_fixed_x, cand_fixed_y) = self.candidate_position();
         let cand_fixed = cand_mode.is_fixed();
         // mode_label 已在顶部计算（纳入空则隐藏守卫）：作为候选窗内联标记随候选窗一并显示。
