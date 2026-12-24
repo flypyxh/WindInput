@@ -9090,6 +9090,7 @@ impl Coordinator {
         // 大小写档位循环选了 CapsLock 时同样要装钩子：CapsLock 的 keydown 不转发、锁定态由系统在 TSF
         // 之前维护，没有钩子功能永不触发。判据是「触发键恰好是 CapsLock」：选 tab 的走 keydown 主链路。
         rt.english_case_cycle_vk == Some(keymap::VK_CAPITAL)
+            || rt.capslock_sentence_second
             || rt
                 .session_keys
                 .classify(keymap::VK_CAPITAL, false, true)
@@ -9587,6 +9588,12 @@ impl Coordinator {
             prev_char: 0,
             seq_char: 0,
         };
+        // 可选：CapsLock 作第二整句上屏键（默认关闭，用户显式开启才生效）。
+        if self.rt().capslock_sentence_second
+            && let Some(act) = self.capslock_sentence_second_action()
+        {
+            return self.deliver_capslock_hook_action(act);
+        }
         // 最先试大小写档位循环：英文输入态下的临时夺取，优先级高于用户给 CapsLock 配的会话动作。
         // 守卫都在函数内部，不成立就返回 None，落回下面两条路。
         if self.rt().english_case_cycle_vk == Some(keymap::VK_CAPITAL)
@@ -9607,26 +9614,25 @@ impl Coordinator {
         match action {
             None => false,
             Some(KeyAction::Consumed) => true,
-            Some(act) => {
-                // 钩子路径没有 TSF 按键上下文可回传，与鼠标点选候选同一处境，故复用其出口
-                // `push_no_key_ctx_action`（经 push 通道定向投递，C++ 侧再用合成提交键落地）。结果
-                // 不能丢弃，否则「词频记了，字却没上屏」。收尾在这里做（同鼠标点选，见
-                // `crate::session_exit`）。
-                let (act, chinese_mode, main_path) = {
-                    let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    let (chinese_mode, main_path) = (st.chinese_mode, st.active.is_none());
-                    let act = self.finish_session_action(
-                        st,
-                        crate::session_exit::ActionOrigin::CapsLockHook,
-                        act,
-                    );
-                    (act, chinese_mode, main_path)
-                };
-                debug!("CapsLock 钩子：经 push 通道投递 {:?}", act);
-                self.push_no_key_ctx_action(&act, chinese_mode, main_path);
-                true
-            }
+            Some(act) => self.deliver_capslock_hook_action(act),
         }
+    }
+
+    /// CapsLock 钩子路径的统一投递出口：无 TSF 按键上下文，与鼠标点选共用 push 通道。
+    fn deliver_capslock_hook_action(&self, act: KeyAction) -> bool {
+        let (act, chinese_mode, main_path) = {
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let (chinese_mode, main_path) = (st.chinese_mode, st.active.is_none());
+            let act = self.finish_session_action(
+                st,
+                crate::session_exit::ActionOrigin::CapsLockHook,
+                act,
+            );
+            (act, chinese_mode, main_path)
+        };
+        debug!("CapsLock 钩子：经 push 通道投递 {:?}", act);
+        self.push_no_key_ctx_action(&act, chinese_mode, main_path);
+        true
     }
 
     /// 注册/刷新全局热键（启动与配置热重载时调用）。空列表也下发，用于清除旧注册。
