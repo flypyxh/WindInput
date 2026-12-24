@@ -140,6 +140,9 @@ pub struct RecodeCommand {
     pub auto: Option<usize>,
     /// `page=N`：重出候选后按翻页键 `]` 的语义展开卷轴或翻页，停在候选窗（0 = 不翻页）。
     pub page: usize,
+    /// `rows_min=N`：展开态可见行数的临时下限（与配置 `ui.candidate.grid_rows` 取较大值，
+    /// 夹在 2–10）；仅本次组合生效，离开组合恢复配置值。
+    pub rows_min: Option<usize>,
     /// 本次通配查询对 `wildcard_single_only` 的按次覆盖；`None` = 沿用配置。
     /// `Some(false)` 放行词组候选，不改全局配置。
     pub wildcard_single: Option<bool>,
@@ -151,6 +154,7 @@ pub struct RecodeCommand {
 /// - `code` 必须是不含插值的字符串字面量（转码目标在解析期就定死）；
 /// - `auto` 是具名整数参数，1 起；省略 / 非法 / <1 一律按「走正常上屏判定」处理（`None`）；
 /// - `page` 是非负整数，省略 / 非法按 0；
+/// - `rows_min` 是 2 起的整数（生效时夹到 10），省略 / 非法按 `None`（不设下限）；
 /// - `wildcard_single` 认 on/off、true/false、1/0、开/关；省略 / 非法按 `None`。
 ///
 /// 给协调器在**按键线程**识别转码候选用：它要同步改写输入缓冲、重出候选（简码待选），
@@ -192,6 +196,7 @@ pub fn parse_recode_command(src: &str) -> Option<RecodeCommand> {
         _ => None,
     };
     let mut page = 0usize;
+    let mut rows_min = None;
     let mut wildcard_single = None;
     for (k, v) in named {
         match k.as_str() {
@@ -209,6 +214,13 @@ pub fn parse_recode_command(src: &str) -> Option<RecodeCommand> {
                     _ => 0,
                 };
             }
+            "rows_min" => {
+                rows_min = match v {
+                    Expr::Number { value, .. } if *value >= 2.0 => Some(*value as usize),
+                    Expr::StringLit(parts) => literal_int(parts, 2),
+                    _ => None,
+                };
+            }
             "wildcard_single" => {
                 wildcard_single = literal_bool(v);
             }
@@ -219,6 +231,7 @@ pub fn parse_recode_command(src: &str) -> Option<RecodeCommand> {
         code,
         auto: pos,
         page,
+        rows_min,
         wildcard_single,
     })
 }

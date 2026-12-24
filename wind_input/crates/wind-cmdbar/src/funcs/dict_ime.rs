@@ -19,9 +19,10 @@ pub fn specs() -> Vec<FuncSpec> {
         "ime.theme"       : Ime     (1, 1) effect => fn_ime_theme,   "切换主题并持久化 (= config.set ui.theme.name)", "ime.theme(\"msime\")";
         "ime.theme_cycle" : Ime     (0, 1) effect => fn_theme_cycle, "循环切换主题并持久化; dir 可选 next(默认)/prev", "ime.theme_cycle()";
         "ime.undo_commit" : Ime     (0, 0) effect => fn_undo_commit,"撤销最近一次上屏 (删刚上屏的字符数; 焦点变化或又输入其它内容后退化删 1 个)", "ime.undo_commit()";
-        "ime.rs"          : Ime     (1, 2) effect => fn_ime_rs,     "转码直通: 把当前输入改写成新编码并重出候选 (简码待选/满码唯一自动上屏); auto=N 上屏第 N 候选, page=N 按翻页键 ] 语义展开卷轴或翻页留在候选窗, wildcard_single=false 本次通配放行词组且不改全局配置", "ime.rs(\"oi``\", page=1, wildcard_single=false)"
+        "ime.rs"          : Ime     (1, 2) effect => fn_ime_rs,     "转码直通: 把当前输入改写成新编码并重出候选 (简码待选/满码唯一自动上屏); auto=N 上屏第 N 候选, page=N 按翻页键 ] 语义展开卷轴或翻页留在候选窗, rows_min=N 本次组合展开态可见行数下限 (与配置 grid_rows 取较大值), wildcard_single=false 本次通配放行词组且不改全局配置", "ime.rs(\"oi``\", page=1, rows_min=4, wildcard_single=false)"
             named(fn_ime_rs_named, "auto" = "强制上屏第 N 个候选 (1 起); 省略则按正常上屏判定: 满码唯一自动上屏、重码待选",
                 "page" = "重出候选后按翻页键 ] 语义展开卷轴或翻页并停在候选窗 (非负整数, 默认 0; 与 auto 同给时 auto 优先)",
+                "rows_min" = "本次组合展开态可见行数下限 (2–10): 生效行数取 max(配置 ui.candidate.grid_rows, 本值), 日常行数不小于它时不起作用; 仅本次组合有效, 不落盘",
                 "wildcard_single" = "仅本次通配查询是否只出单字 (on/off、true/false、1/0、开/关); 省略沿用配置, 改设不落盘");
         "ime.reload"      : Ime     (0, 0) effect => fn_ime_reload,"重新读取用户配置并应用 (等同设置端保存后的热重载; 手改 config.toml 后用)", "ime.reload()";
         "sync.now"        : Ime     (0, 0) effect => fn_sync_now,   "立即同步数据（需已启用数据同步）", "sync.now()";
@@ -259,13 +260,22 @@ fn fn_ime_rs_named(
     for (k, v) in named {
         match k.as_str() {
             "auto" => pos = v.trim().parse::<usize>().unwrap_or(0),
-            // page / wildcard_single 由按键线程同步路径实现（coordinator::commit_recode_command），
+            // page / rows_min / wildcard_single 由按键线程同步路径实现（coordinator::commit_recode_command），
             // 异步兜底路径只校验笔误，不试图在已清会话里重建候选窗。
             "page" => {
                 if v.trim().parse::<usize>().is_err() {
                     return Err(runtime_err(
                         "ime.rs",
                         anyhow::anyhow!("page 需为非负整数，收到 {v:?}"),
+                    ));
+                }
+            }
+            "rows_min" => {
+                let n = v.trim().parse::<usize>().unwrap_or(0);
+                if !(2..=10).contains(&n) {
+                    return Err(runtime_err(
+                        "ime.rs",
+                        anyhow::anyhow!("rows_min 需为 2–10 的整数，收到 {v:?}"),
                     ));
                 }
             }

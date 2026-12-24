@@ -330,6 +330,7 @@ fn parse_recode_command_reads_code_and_auto() {
         code: code.into(),
         auto,
         page: 0,
+        rows_min: None,
         wildcard_single: None,
     };
     // 缺省 = 走正常上屏判定（简码待选 / 满码唯一自动上屏）。
@@ -362,6 +363,7 @@ fn parse_recode_command_page_and_wildcard_single() {
             code: "oi``".into(),
             auto: None,
             page: 1,
+            rows_min: None,
             wildcard_single: Some(false),
         })
     );
@@ -371,6 +373,7 @@ fn parse_recode_command_page_and_wildcard_single() {
             code: "oi``".into(),
             auto: None,
             page: 2,
+            rows_min: None,
             wildcard_single: Some(false),
         })
     );
@@ -380,6 +383,7 @@ fn parse_recode_command_page_and_wildcard_single() {
             code: "oi``".into(),
             auto: None,
             page: 0,
+            rows_min: None,
             wildcard_single: Some(true),
         })
     );
@@ -390,6 +394,28 @@ fn parse_recode_command_page_and_wildcard_single() {
             code: "oi``".into(),
             auto: None,
             page: 0,
+            rows_min: None,
+            wildcard_single: None,
+        })
+    );
+    // rows_min：展开态可见行数下限；只认 >=2，非法值按不设下限。
+    assert_eq!(
+        parse_recode_command(r#"$CC("[Emoji]", ime.rs("oi``", page=1, rows_min=4))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 1,
+            rows_min: Some(4),
+            wildcard_single: None,
+        })
+    );
+    assert_eq!(
+        parse_recode_command(r#"$CC("x", ime.rs("oi``", rows_min=1))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 0,
+            rows_min: None,
             wildcard_single: None,
         })
     );

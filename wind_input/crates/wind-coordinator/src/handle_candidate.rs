@@ -4588,12 +4588,17 @@ impl Coordinator {
         // 新组合不继承注释翻转 / 页码 / 高亮。
         state.clear_comment_flips();
         self.reset_candidate_view(state);
+        // 新的转码组合不继承上一次的展开意图；`rows_min` 只在本组合内抬高可见行数下限。
+        state.grid_keep = false;
+        state.grid_rows_min = spec.rows_min.map(|n| n.clamp(2, 10));
         state.input_buffer = code.to_string();
         // 与顶码回灌同口径：保留 cased 尾部投影（新编码恒小写，通常为空）。
         preedit_cursor::keep_cased_tail(&state.input_buffer, &mut state.input_buffer_cased);
         state.input_cursor_pos = code.len();
         state.direct_aux_prev = None;
         let _ = self.update_candidates_with_opts(state, spec.wildcard_single);
+        // 重出候选途中可能再次复位视图（如缓冲里含入缓冲符号），下限按本次命令重设。
+        state.grid_rows_min = spec.rows_min.map(|n| n.clamp(2, 10));
 
         // 指定候选位：取第 n 条可见候选上屏（跳过被 scope 过滤的），越界降级到第一条。
         if let Some(n) = spec.auto {

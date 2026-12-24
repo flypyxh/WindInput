@@ -606,6 +606,10 @@ pub(crate) struct State {
     /// 本次组合展开过：候选重新装填后自动再展开，直到 Esc 清码或组合结束。
     /// 组合结束出口太多，改在 `handle_key_event` 开头无候选时清掉。
     pub(crate) grid_keep: bool,
+    /// 展开态可见行数的临时下限（`ime.rs(..., rows_min=N)` 带入）：生效行数取
+    /// `max(ui.candidate.grid_rows, 本值)`，已夹在 2–10。离开本次组合
+    /// （[`Coordinator::reset_candidate_view`]）恢复 `None`，日常配置不动。
+    pub(crate) grid_rows_min: Option<usize>,
     /// 注释态的「仅本次候选窗」翻转：与持久态（`ui.comment.state`）异或得当前态。候选窗关闭或被新组合替换
     /// 即清：`cancel_session`、进出联想、顶码余码、顶屏进模式、`handle_key_event` 开头无会话时。
     pub(crate) comment_session_flip: bool,
@@ -2710,6 +2714,7 @@ impl Coordinator {
                 current_page: 0,
                 grid_top: None,
                 grid_keep: false,
+                grid_rows_min: None,
                 comment_session_flip: false,
                 comment_hold_flip: false,
                 alt_track: None,
@@ -7646,7 +7651,7 @@ impl Coordinator {
         let grid = state.grid_top.zip(grid_index).map(|(top, (from, count))| {
             wind_ui_types::CandidateGrid {
                 cols: per_page as u16,
-                rows: self.grid_rows() as u16,
+                rows: self.grid_rows(state) as u16,
                 highlight_row: state.current_page.saturating_sub(top) as u16,
                 index_start: from as u16,
                 index_count: count as u16,

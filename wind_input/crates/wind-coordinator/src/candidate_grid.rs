@@ -102,9 +102,15 @@ pub(crate) struct GridSnapshot {
 }
 
 impl Coordinator {
-    /// 展开态的生效可见行数。
-    pub(crate) fn grid_rows(&self) -> usize {
-        self.rt().config.ui.candidate.grid_rows()
+    /// 展开态的生效可见行数：配置 `ui.candidate.grid_rows` 与本次组合的临时下限
+    /// （`ime.rs(..., rows_min=N)` 带入的 `grid_rows_min`）取较大值。
+    pub(crate) fn grid_rows(&self, state: &State) -> usize {
+        self.rt()
+            .config
+            .ui
+            .candidate
+            .grid_rows()
+            .max(state.grid_rows_min.unwrap_or(0))
     }
 
     /// 此刻是否处于展开态：有滚动位置**且有候选**。
@@ -184,7 +190,7 @@ impl Coordinator {
         state.grid_keep = true;
         // 在靠后的页上展开（收起态已经翻到了末页附近）：可见区往前让，凑满一屏，
         // 别只露出一行真候选、下面全是占位行。
-        let full_top = self.total_pages(state).saturating_sub(self.grid_rows());
+        let full_top = self.total_pages(state).saturating_sub(self.grid_rows(state));
         state.grid_top = Some(state.current_page.min(full_top));
         true
     }
@@ -254,7 +260,7 @@ impl Coordinator {
         let Some(top) = state.grid_top else {
             return;
         };
-        let rows = self.grid_rows();
+        let rows = self.grid_rows(state);
         let cur = state.current_page;
         let last = self.total_pages(state).saturating_sub(1);
         let top = if cur < top {
@@ -275,7 +281,7 @@ impl Coordinator {
         let Some(top) = state.grid_top else {
             return;
         };
-        if state.has_more && top + 2 * self.grid_rows() >= self.total_pages(state) {
+        if state.has_more && top + 2 * self.grid_rows(state) >= self.total_pages(state) {
             self.expand_candidates(state);
         }
     }
@@ -338,7 +344,7 @@ impl Coordinator {
         let Some(top) = state.grid_top else {
             return false;
         };
-        let rows = self.grid_rows();
+        let rows = self.grid_rows(state);
         let pp = self.page_size(state).max(1);
         let span = self.grid_index_span(state).div_ceil(pp).max(1);
         state.current_page < top + span && span < rows
@@ -387,7 +393,7 @@ impl Coordinator {
         let Some(top) = state.grid_top else {
             return false;
         };
-        let rows = self.grid_rows();
+        let rows = self.grid_rows(state);
         let col = state.selected_index;
         let skip_numbered = self.rt().config.ui.candidate.grid_page_skip_numbered;
         let (page, new_top) = if down {
@@ -524,7 +530,7 @@ impl Coordinator {
         let pp = self.page_size(state);
         let len = state.candidates.len();
         let start = (top * pp).min(len);
-        let end = ((top + self.grid_rows()) * pp).min(len);
+        let end = ((top + self.grid_rows(state)) * pp).min(len);
         Some((start, end))
     }
 
@@ -549,7 +555,7 @@ impl Coordinator {
         const DIGITS: usize = 10;
         let pp = self.page_size(state);
         let top = state.grid_top.unwrap_or(state.current_page);
-        let rows_below = (top + self.grid_rows())
+        let rows_below = (top + self.grid_rows(state))
             .saturating_sub(state.current_page)
             .max(1);
         match self.rt().config.ui.candidate.grid_index_fill.as_str() {
@@ -684,7 +690,7 @@ impl Coordinator {
         }
         let rare_known = self.rare_known();
         if tab != GridTab::All {
-            let want = 2 * self.grid_rows() * self.page_size(state);
+            let want = 2 * self.grid_rows(state) * self.page_size(state);
             // 补加载最多两次：每次扩容都是整份重建且在按键线程上（TSF 那边同步等着）。分类稀疏
             // 时一路翻倍到上限要重建五次，而这时多半也凑不满——标签已保证当前列表里至少有一条。
             for _ in 0..2 {
@@ -754,7 +760,7 @@ impl Coordinator {
         state.current_page = idx / pp;
         state.selected_index = idx % pp;
         // 可见区尽量凑满一屏（同在靠后的页上展开）。
-        let full_top = self.total_pages(state).saturating_sub(self.grid_rows());
+        let full_top = self.total_pages(state).saturating_sub(self.grid_rows(state));
         state.grid_top = Some(state.current_page.saturating_sub(anchor.row).min(full_top));
         self.grid_follow(state);
         self.clear_hover();

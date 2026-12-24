@@ -82,6 +82,8 @@ impl Coordinator {
         state.selected_index = 0;
         // 展开态随候选一起作废：新装填的是另一批候选，网格从单行重新开始（不记忆展开状态）。
         state.grid_top = None;
+        // 展开行数的临时下限同样只属于本次组合：新组合回到配置的 grid_rows。
+        state.grid_rows_min = None;
         state.grid_tab = wind_ui_types::GridTab::All;
         state.grid_full.clear();
         state.grid_tab_anchor = None;
