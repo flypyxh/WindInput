@@ -33,3 +33,32 @@ $CC("〔〕", ime.pair("〔", "〕"))	l
 $CC("[变]", ime.rs("ohbm"))	b
 $CC("⇥", key.seq("End"))	n
 @	m
+$CC("[Emoji]", ime.rs("oi``", page=1))	mm
+$CC("[Q表情]", ime.rs("oq``", page=1, wildcard_single=false))	mq
+$CC("[W表情]", ime.rs("ow``", page=1, wildcard_single=false))	mw
+
+
+🤤	me
+🔥	mr
+🤭	mt
+🫶	ma
+🤔	ms
+✅	md
+😘	mf
+👏	mg
+👍	mz
+🤣	mx
+❌	mc
+🐷	mv
+🙏	mb
+🐮	mn
+
+😵	my
+🤝	mu
+🍚	mi
+🤮	mo
+😕	mp
+🥱	mh
+😱	mj
+😭	mk
+😓	ml

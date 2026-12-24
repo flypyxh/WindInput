@@ -40,9 +40,9 @@ $CC("[清风]", ime.theme("清风-蓝"))	ohf
 $CC("[小鹤]", ime.theme("小鹤-蓝"))	ohf
 $CC("[重启服务]", wind.cli("restart", toast="off"))	oiq
 $CC("[重建缓存]", wind.cli("schema rebuild", ok="缓存已重建", wait="30000"))	oiq
-$CC("[熟手]", wind.cli("schema dict disable flypy qmc qmz upz", ok="「熟手词库」开启"))	ojj
-$CC("[常规]", wind.cli("schema dict enable flypy qmc"), wind.cli("schema dict disable flypy qmz upz", ok="「常规词库」开启"))	ojj
-$CC("[初学]", wind.cli("schema dict enable flypy qmc qmz upz", ok="「初学词库」开启"))	ojj
+$CC("[熟手]", wind.cli("schema dict apply flypy disable=qmc,qmz,upz", ok="「熟手词库」开启"))	ojj
+$CC("[常规]", wind.cli("schema dict apply flypy enable=qmc disable=qmz,upz", ok="「常规词库」开启"))	ojj
+$CC("[初学]", wind.cli("schema dict apply flypy enable=qmc,qmz,upz", ok="「初学词库」开启"))	ojj
 $CC("+<二简次选>", wind.cli("schema dict enable flypy ej", ok="「二简次选」开启"))	oej
 $CC("[关闭]", wind.cli("schema dict disable flypy ej", ok="「二简次选」关闭"))	oej
 $CC("[设置菜单]", setting.open("schema"))	ocd
@@ -70,8 +70,8 @@ $CC("[关闭]", config.set("input.punct.smart_after_digit", "false"))	osz
 $CC("[安装目录]", open("${APP_DIR}"))	oav
 $CC("[关闭自用词库]", wind.cli("schema dict disable flypy yh", ok="「自用词库」关闭"))	ozy
 $CC("[启用]", wind.cli("schema dict enable flypy yh", ok="「自用词库」开启"))	ozy
-$CC("[整句模式]", wind.cli("schema set flypy engine.codetable.sentence_input true", ok="整句已启用"), wind.cli("schema dict disable flypy xz", toast="off"))	ovj
-$CC("[关闭]", wind.cli("schema set flypy engine.codetable.sentence_input false", ok="整句已关闭"), wind.cli("schema dict enable flypy xz", toast="off"))	ovj
+$CC("[整句模式]", wind.cli("schema preset sentence flypy on xz", ok="整句已启用"))	ovj
+$CC("[关闭]", wind.cli("schema preset sentence flypy off xz", ok="整句已关闭"))	ovj
 $CC("[候选字号]", config.set("ui.candidate.font_size", "0.0"))	ohz
 $CC("[20]", config.set("ui.candidate.font_size", "20.0"))	ohz
 $CC("[22]", config.set("ui.candidate.font_size", "22.0"))	ohz
