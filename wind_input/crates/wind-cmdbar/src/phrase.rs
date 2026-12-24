@@ -138,7 +138,7 @@ pub struct RecodeCommand {
     pub code: String,
     /// `auto=N`：强制上屏第 N 个候选（1 起）；省略按正常上屏判定。
     pub auto: Option<usize>,
-    /// `page=N`：重出候选后向后翻 N 页，停在候选窗（0 = 不翻页）。
+    /// `page=N`：重出候选后按翻页键 `]` 的语义展开卷轴或翻页，停在候选窗（0 = 不翻页）。
     pub page: usize,
     /// 本次通配查询对 `wildcard_single_only` 的按次覆盖；`None` = 沿用配置。
     /// `Some(false)` 放行词组候选，不改全局配置。

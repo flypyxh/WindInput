@@ -4522,7 +4522,7 @@ impl Coordinator {
     ///
     /// 把输入缓冲改写成 `spec.code`、重出候选，再按 `spec` 分流：
     /// - `auto = Some(n)`（1 起）：取重出候选的第 n 条上屏，越界降级首选；
-    /// - `page = N`：向后翻 N 页并停在候选窗（指定的时候不走满码唯一自动上屏）；
+    /// - `page = N`：按手按翻页键 `]` 的语义展开卷轴或翻页并停在候选窗（指定的时候不走满码唯一自动上屏）；
     /// - 其余：按正常上屏判定——满码唯一自动上屏，简码 / 重码留候选待选。
     ///
     /// `wildcard_single` 只作用于本次查询，不改全局配置。走同步路径是刻意的：待选要重开
@@ -4584,8 +4584,14 @@ impl Coordinator {
             }
         }
         // 待选：重开组合显示新编码 + 候选窗，再按需翻页（与手按 `]` 同语义）。
+        // 收起态先走 `]` 的展开路径：满足展开条件就进卷轴（高亮是否下移由
+        // grid_expand_advance 决定），这一次不额外翻页；不满足才退化为 page_next。
         self.reset_first_show();
-        for _ in 0..spec.page {
+        let mut remaining_pages = spec.page;
+        if remaining_pages > 0 && self.expand_on_page_next(state) {
+            remaining_pages -= 1;
+        }
+        for _ in 0..remaining_pages {
             self.page_next(state);
         }
         self.notify_ui_update(state);
