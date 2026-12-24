@@ -197,6 +197,14 @@ pub(crate) fn pinyin_head_word_outranks_english(c: &Candidate) -> bool {
     !c.meta.is_temp_dict && c.weight >= PINYIN_HEAD_WORD_MIN_WEIGHT
 }
 
+/// 当前候选里整句 N-best 块的实际条数（与 `place_sentence_block` 判据一致）。
+pub(crate) fn sentence_block_count(candidates: &[Candidate]) -> usize {
+    candidates
+        .iter()
+        .filter(|c| c.sentence_rank > 0 && !c.is_sentence_demoted)
+        .count()
+}
+
 /// 整句 N-best 块：`show > 1` 时把 `sentence_rank > 0` 的候选按名次连续摆到最前。
 ///
 /// 整句本身不锚定、靠 weight 挣位置；但 N-best 的用途是并排比较几种解读，散开就失去
@@ -2603,6 +2611,7 @@ impl Coordinator {
         state.sentence_pool.clear();
         state.sentence_window = 0;
         state.sentence_base.clear();
+        state.sentence_anchor_slot = None;
         // 锚点随缓冲失效：缓冲被清空 / Esc / 切模式 / 上屏后锚点段不再以 `code` 开头，惰性清理，
         // 不必在十几个清缓冲点逐一复位。
         state.sentence_anchor.retain(|a| {
@@ -2648,6 +2657,7 @@ impl Coordinator {
         let (engine_count, outcome) =
             self.build_candidates_at_cursor(state, limit, wildcard_single_only);
         self.apply_sentence_anchor(state);
+        self.extract_sentence_anchor_slot(state);
         let t_build = t0.elapsed();
         // 引导字母的「重复上屏」：输入恰为单个引导字母时，把最近一次上屏内容注入候选顶部。
         // 资格判定见 `leading_letter_repeat_text`。传当前帧是否已有候选：隐式来源只填空帧，
@@ -4191,6 +4201,31 @@ impl Coordinator {
             self.notify_ui_hide();
             // 双检 replace=1：先回删已上屏的前缀再插入（见 Candidate::replace_backward）。
             Self::commit_action_with_replace(out, true, cand.replace_backward)
+        }
+    }
+
+    /// 是否处于「多条整句并列」态：整句区竖排多行、数字键走整句选择通道、分号走码表次选通道。
+    pub(crate) fn sentence_multi_mode(&self, state: &State) -> bool {
+        self.active_sentence_count() > 1 && sentence_block_count(&state.candidates) > 1
+    }
+
+    /// 是否处于整句态（含单条整句与锚定态）：此时 `'` 卸三选、改手动切分键。
+    pub(crate) fn sentence_active_mode(&self, state: &State) -> bool {
+        !state.sentence_anchor.is_empty() || state.candidates.first().is_some_and(|c| c.is_sentence)
+    }
+
+    /// 多条整句并列时把次选干预位移出候选列表、存入独立槽位挂首行右侧：
+    /// 数字键 1/2/3 因此直接对应整句 1/2/3，分号键专走槽位锚定。
+    pub(crate) fn extract_sentence_anchor_slot(&self, state: &mut State) {
+        if !self.sentence_multi_mode(state) {
+            return;
+        }
+        if let Some(pos) = state
+            .candidates
+            .iter()
+            .position(|c| c.meta.is_sentence_anchor_candidate)
+        {
+            state.sentence_anchor_slot = Some(state.candidates.remove(pos));
         }
     }
 
