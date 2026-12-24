@@ -2583,10 +2583,6 @@ impl Coordinator {
         outcome
     }
 
-    fn refill_candidates(&self, state: &mut State) -> InputOutcome {
-        self.refill_candidates_with_opts(state, None)
-    }
-
     fn refill_candidates_with_opts(
         &self,
         state: &mut State,

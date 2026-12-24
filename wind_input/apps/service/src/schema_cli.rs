@@ -5,8 +5,9 @@
 //!   改单键 → saveConfig），方案文件本体永不改写；
 //! - `dict enable/disable` 走 `schema.setDictEnabled`（override 只落 `{id, enabled}`，
 //!   已加载引擎热插拔即时生效）；
-//! - `preset sentence` 把「整句开关 + 稀疏词库启停」合并为一次原子预设，避免两条命令
-//!   并发改同一份 override 互相覆盖；
+//! - `preset sentence` 把「整句开关 + 可选的稀疏词库启停」合并为一次原子预设，
+//!   词库名由调用方显式给出，不预设任何固定分类；
+//! - `dict apply` 一次原子完成任意词库的启用与停用组合（整体校验后逐个落稀疏 override）；
 //! - `set`/`reset` 成功后调 `schema.invalidate` 失效引擎缓存，下次使用按新配置重建。
 
 use serde_json::{Value, json};
@@ -42,18 +43,20 @@ pub fn run(args: &[String]) -> i32 {
             }
         },
         Some("preset") => match args.get(1).map(String::as_str) {
-            Some("sentence") => match (args.get(2), args.get(3), args.get(4)) {
-                (Some(id), mode, dict_id) => {
-                    let enable = match mode.map(String::as_str) {
+            Some("sentence") => match args.get(2) {
+                Some(id) => {
+                    let enable = match args.get(3).map(String::as_str) {
                         None | Some("on") => true,
                         Some("off") => false,
-                        Some(_) => return usage_err("preset sentence <方案id> [on|off] [词库id]"),
+                        Some(_) => {
+                            return usage_err("preset sentence <方案id> [on|off] [词库id...]");
+                        }
                     };
-                    cmd_preset_sentence(id, enable, dict_id.map(String::as_str).unwrap_or("xz"))
+                    cmd_preset_sentence(id, enable, &args[4..])
                 }
-                _ => return usage_err("preset sentence <方案id> [on|off] [词库id]"),
+                None => return usage_err("preset sentence <方案id> [on|off] [词库id...]"),
             },
-            _ => return usage_err("preset sentence <方案id> [on|off] [词库id]"),
+            _ => return usage_err("preset sentence <方案id> [on|off] [词库id...]"),
         },
         Some("dict") => match args.get(1).map(String::as_str) {
             Some("list") => match args.get(2) {
@@ -64,7 +67,16 @@ pub fn run(args: &[String]) -> i32 {
                 Some(id) if args.len() > 3 => cmd_dict_toggle(id, &args[3..], op == "enable"),
                 _ => return usage_err("dict enable|disable <方案id> <词库id> [<词库id>...]"),
             },
-            _ => return usage_err("dict list|enable|disable ..."),
+            Some("apply") => match args.get(2) {
+                Some(id) if args.len() > 3 => parse_dict_apply_args(&args[3..])
+                    .and_then(|(en, dis)| cmd_dict_apply(id, &en, &dis)),
+                _ => {
+                    return usage_err(
+                        "dict apply <方案id> enable=<词库id...> [disable=<词库id...>]",
+                    );
+                }
+            },
+            _ => return usage_err("dict list|enable|disable|apply ..."),
         },
         Some("help") | Some("--help") | Some("-h") | None => {
             print_usage();
@@ -95,11 +107,14 @@ fn print_usage() {
          set <方案id> <键> <值>            修改方案配置（写入定制层，方案文件不动）\n  \
          reset <方案id>                    清除该方案的全部定制，恢复方案文件默认\n  \
          rebuild                           强制重建全部词库缓存（下次使用各方案时按源重新生成）\n  \
-         preset sentence <方案id> [on|off] [词库id]\n  \
-                                          一键切换整句模式（on=开整句并停 xz；off=关整句并启 xz）\n  \
+         preset sentence <方案id> [on|off] [词库id...]\n  \
+                                          切整句模式；on=开并停所给词库，off=关并启所给词库\n  \
+                                          不给词库 id 时只切整句，不预设任何分类\n  \
          dict list <方案id>                列出方案的词库及启用状态\n  \
          dict enable <方案id> <词库id>...  启用分类/扩展词库（可多个，即时生效）\n  \
-         dict disable <方案id> <词库id>... 停用分类/扩展词库（可多个，即时生效）"
+         dict disable <方案id> <词库id>... 停用分类/扩展词库（可多个，即时生效）\n  \
+         dict apply <方案id> enable=<id...> [disable=<id...>]\n  \
+                                          一次原子启停任意多个分类词库（逗号分隔，顺序不限）"
     );
 }
 
@@ -281,13 +296,71 @@ fn cmd_dict_toggle(id: &str, dict_ids: &[String], enable: bool) -> anyhow::Resul
     Ok(0)
 }
 
-/// 整句预设的「开」= `sentence_input=true` + 停用稀疏词库；「关」= 反向。
-/// 只做一次配置改写，词库开关仍交 `schema.setDictEnabled` 写稀疏 override。
+/// 解析 `dict apply` 的 `enable=a,b disable=c,d` 参数；顺序不限，至少一项。
+fn parse_dict_apply_args(args: &[String]) -> anyhow::Result<(Vec<String>, Vec<String>)> {
+    let mut enable = Vec::new();
+    let mut disable = Vec::new();
+    for a in args {
+        let Some((k, v)) = a.split_once('=') else {
+            anyhow::bail!(
+                "dict apply 参数须为 enable=<词库id...> 或 disable=<词库id...>，收到 {a:?}"
+            );
+        };
+        let ids: Vec<String> = v
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        if ids.is_empty() {
+            anyhow::bail!("{k}= 后缺少词库 id");
+        }
+        match k {
+            "enable" => enable.extend(ids),
+            "disable" => disable.extend(ids),
+            _ => anyhow::bail!("未知词库操作 {k:?}（仅支持 enable / disable）"),
+        }
+    }
+    if enable.is_empty() && disable.is_empty() {
+        anyhow::bail!("至少需要 enable= 或 disable= 一项");
+    }
+    Ok((enable, disable))
+}
+
+/// 校验词库 id 存在；`check_main` 为真时同时拒绝停用主库。
+fn validate_dict_ids(
+    cfg: &Value,
+    id: &str,
+    dict_ids: &[String],
+    check_main: bool,
+) -> anyhow::Result<()> {
+    let dicts: Vec<&Value> = cfg
+        .get("dictionaries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    for did in dict_ids {
+        let Some(d) = dicts
+            .iter()
+            .find(|d| d.get("id").and_then(Value::as_str) == Some(did.as_str()))
+        else {
+            anyhow::bail!("方案 {id} 无此词库: {did}");
+        };
+        if check_main && d.get("default").and_then(Value::as_bool).unwrap_or(false) {
+            anyhow::bail!("{did} 是方案 {id} 的主库，不可停用");
+        }
+    }
+    Ok(())
+}
+
+/// 整句预设的「开」= `sentence_input=true` + 停用所给词库；「关」= 反向。
+/// 词库名完全由调用方给出，不预设任何固定分类；只做一次配置改写。
 fn preset_sentence_config(
     mut cfg: Value,
     id: &str,
     enable: bool,
-    dict_id: &str,
+    dict_ids: &[String],
 ) -> anyhow::Result<Value> {
     const KEY: &str = "engine.codetable.sentence_input";
     let current = json_get_path(&cfg, KEY)
@@ -299,19 +372,8 @@ fn preset_sentence_config(
     if !json_set_path(&mut cfg, KEY, new) {
         anyhow::bail!("写入键 {KEY} 失败");
     }
-    // 与 cmd_dict_toggle 同口径校验词库存在且非主库，避免静默写进无效 id。
-    let dict = cfg
-        .get("dictionaries")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|d| d.get("id").and_then(Value::as_str) == Some(dict_id));
-    let Some(d) = dict else {
-        anyhow::bail!("方案 {id} 无此词库: {dict_id}");
-    };
-    if !enable && d.get("default").and_then(Value::as_bool).unwrap_or(false) {
-        anyhow::bail!("{dict_id} 是方案 {id} 的主库，不可停用");
-    }
+    // 与 cmd_dict_toggle 同口径校验词库存在且不可停用主库，避免静默写进无效 id。
+    validate_dict_ids(&cfg, id, dict_ids, enable)?;
     // 与 cmd_set 同口径剥掉 dictionaries（论坛 t281），防止整份结构数组写进 override。
     if let Some(o) = cfg.as_object_mut() {
         o.remove("dictionaries");
@@ -319,29 +381,73 @@ fn preset_sentence_config(
     Ok(cfg)
 }
 
-/// 原子切换整句模式：一次 getConfig → 一次 saveConfig → 一次 setDictEnabled → 一次 invalidate。
+/// 原子切换整句模式：一次 getConfig → 一次 saveConfig → 逐个 setDictEnabled → 一次 invalidate。
 /// 原来两条 `wind.cli` 并发改同一份 override，会出现只生效一半或被覆盖的竞态。
-fn cmd_preset_sentence(id: &str, enable: bool, dict_id: &str) -> anyhow::Result<i32> {
-    let cfg = preset_sentence_config(fetch_config(id)?, id, enable, dict_id)?;
+fn cmd_preset_sentence(id: &str, enable: bool, dict_ids: &[String]) -> anyhow::Result<i32> {
+    let cfg = preset_sentence_config(fetch_config(id)?, id, enable, dict_ids)?;
     rpc_online("schema.saveConfig", json!({ "id": id, "cfg": cfg }))?;
-    let r = rpc_online(
-        "schema.setDictEnabled",
-        json!({ "id": id, "dictId": dict_id, "enabled": !enable }),
-    )?;
+    let mut live = true;
+    for did in dict_ids {
+        let r = rpc_online(
+            "schema.setDictEnabled",
+            json!({ "id": id, "dictId": did, "enabled": !enable }),
+        )?;
+        live &= r.get("live").and_then(Value::as_bool).unwrap_or(false);
+    }
     rpc_online("schema.invalidate", json!({ "id": id }))?;
-    let live = r.get("live").and_then(Value::as_bool).unwrap_or(false);
     let label = if enable {
         "整句模式已启用"
     } else {
         "整句模式已关闭"
     };
+    if dict_ids.is_empty() {
+        println!("✓ {id}: {label}");
+        return Ok(0);
+    }
     let verb = if enable { "停用" } else { "启用" };
     let note = if live {
         String::new()
     } else {
         "（方案未加载，词库开关下次使用时生效）".into()
     };
-    println!("✓ {id}: {label}，{verb}词库 {dict_id}{note}");
+    println!("✓ {id}: {label}，{verb}词库 {}{note}", dict_ids.join(", "));
+    Ok(0)
+}
+
+/// 一次原子启停任意多个词库：整体校验 → 逐个 setDictEnabled → 一次 invalidate。
+fn cmd_dict_apply(id: &str, enable: &[String], disable: &[String]) -> anyhow::Result<i32> {
+    let cfg = fetch_config(id)?;
+    for did in disable {
+        if enable.contains(did) {
+            anyhow::bail!("词库 {did} 同时出现在 enable 与 disable 中");
+        }
+    }
+    validate_dict_ids(&cfg, id, enable, false)?;
+    validate_dict_ids(&cfg, id, disable, true)?;
+    let mut live = true;
+    for (dict_ids, enabled) in [(enable, true), (disable, false)] {
+        for did in dict_ids {
+            let r = rpc_online(
+                "schema.setDictEnabled",
+                json!({ "id": id, "dictId": did, "enabled": enabled }),
+            )?;
+            live &= r.get("live").and_then(Value::as_bool).unwrap_or(false);
+        }
+    }
+    rpc_online("schema.invalidate", json!({ "id": id }))?;
+    let mut parts = Vec::new();
+    if !enable.is_empty() {
+        parts.push(format!("启用词库 {}", enable.join(", ")));
+    }
+    if !disable.is_empty() {
+        parts.push(format!("停用词库 {}", disable.join(", ")));
+    }
+    let note = if live {
+        String::new()
+    } else {
+        "（方案未加载，词库开关下次使用时生效）".into()
+    };
+    println!("✓ {id}: {}{note}", parts.join("；"));
     Ok(0)
 }
 
@@ -370,14 +476,18 @@ mod tests {
             "engine": { "codetable": { "sentence_input": false } },
             "dictionaries": [
                 { "id": "main", "default": true },
-                { "id": "xz", "default_enabled": true, "enabled": true }
+                { "id": "xz", "default_enabled": true, "enabled": true },
+                { "id": "qmc", "default_enabled": false },
+                { "id": "qmz", "default_enabled": false },
+                { "id": "upz", "default_enabled": false }
             ]
         })
     }
 
     #[test]
     fn preset_sentence_on_and_off_are_symmetric() {
-        let on = preset_sentence_config(sample_cfg(), "flypy", true, "xz").unwrap();
+        let ids = vec!["xz".to_string()];
+        let on = preset_sentence_config(sample_cfg(), "flypy", true, &ids).unwrap();
         assert_eq!(
             json_get_path(&on, "engine.codetable.sentence_input"),
             Some(&json!(true))
@@ -386,7 +496,7 @@ mod tests {
             on.get("dictionaries").is_none(),
             "dictionaries 须剥除，不冻结方案定义"
         );
-        let off = preset_sentence_config(sample_cfg(), "flypy", false, "xz").unwrap();
+        let off = preset_sentence_config(sample_cfg(), "flypy", false, &ids).unwrap();
         assert_eq!(
             json_get_path(&off, "engine.codetable.sentence_input"),
             Some(&json!(false))
@@ -395,13 +505,41 @@ mod tests {
     }
 
     #[test]
+    fn preset_sentence_without_dict_ids_only_toggles_sentence() {
+        let on = preset_sentence_config(sample_cfg(), "flypy", true, &[]).unwrap();
+        assert_eq!(
+            json_get_path(&on, "engine.codetable.sentence_input"),
+            Some(&json!(true))
+        );
+        assert!(on.get("dictionaries").is_none());
+    }
+
+    #[test]
     fn preset_sentence_rejects_bad_dict_and_missing_key() {
-        assert!(preset_sentence_config(sample_cfg(), "flypy", true, "nope").is_err());
+        assert!(
+            preset_sentence_config(sample_cfg(), "flypy", true, &["nope".to_string()]).is_err()
+        );
+        assert!(
+            preset_sentence_config(sample_cfg(), "flypy", true, &["main".to_string()]).is_err()
+        );
         let mut bad = sample_cfg();
         bad["engine"]["codetable"]
             .as_object_mut()
             .unwrap()
             .remove("sentence_input");
-        assert!(preset_sentence_config(bad, "flypy", true, "xz").is_err());
+        assert!(preset_sentence_config(bad, "flypy", true, &["xz".to_string()]).is_err());
+    }
+
+    #[test]
+    fn parse_dict_apply_args_supports_both_directions() {
+        let args: Vec<String> = ["disable=qmz,upz", "enable=qmc"]
+            .iter()
+            .map(str::to_string)
+            .collect();
+        let (en, dis) = parse_dict_apply_args(&args).unwrap();
+        assert_eq!(en, vec!["qmc"]);
+        assert_eq!(dis, vec!["qmz", "upz"]);
+        assert!(parse_dict_apply_args(&["qmc".to_string()]).is_err());
+        assert!(parse_dict_apply_args(&["enable=".to_string()]).is_err());
     }
 }
