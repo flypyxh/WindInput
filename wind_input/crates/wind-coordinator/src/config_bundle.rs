@@ -77,6 +77,8 @@ pub(crate) struct ConfigBundle {
     /// 英文大小写档位循环的触发键 VK（预解析自 `input.english_case_cycle_key`）。
     /// `None` = 功能关闭：键即开关，没有第二个闸门。
     pub(crate) english_case_cycle_vk: Option<u32>,
+    /// CapsLock 作第二整句上屏可选键（预解析自 `input.capslock.sentence_second_key`）。
+    pub(crate) capslock_sentence_second: bool,
     /// 输入右符号本身是否跳出（`jump_out_keys` 含 `right_symbol`）。对称配对不受此项影响。
     pub(crate) jump_out_on_right_symbol: bool,
     /// 英文模式下需 DLL 吃键转发的标点源字符（见 `build` 的合成）。DLL 吃键与本侧出字的同源
@@ -367,6 +369,7 @@ impl ConfigBundle {
         let en_pairs = parse_pairs(&config.input.auto_pair.english_pairs);
         let jump_out_keys = parse_jump_out_keys(&config.input.auto_pair.jump_out_keys);
         let english_case_cycle_vk = parse_case_cycle_key(&config.input.english_case_cycle_key);
+        let capslock_sentence_second = config.input.capslock.sentence_second_key;
         if english_case_cycle_vk.is_none() && !config.input.english_case_cycle_key.trim().is_empty()
         {
             // 写了值却解析不出来：用户以为开了，实际是关的。
@@ -438,6 +441,7 @@ impl ConfigBundle {
             en_pairs,
             jump_out_keys,
             english_case_cycle_vk,
+            capslock_sentence_second,
             jump_out_on_right_symbol,
             custom_en_punct_chars,
             cn_passthrough_punct_chars,
