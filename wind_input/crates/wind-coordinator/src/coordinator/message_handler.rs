@@ -2141,7 +2141,9 @@ impl MessageHandler for Coordinator {
                 if data.modifiers & MOD_SHIFT == 0
                     && !state.input_buffer.is_empty()
                     && (self.manual_separator_key(data.key_code)
-                        || self.english_phrase_separator_key(data.key_code)) =>
+                        || self.english_phrase_separator_key(data.key_code)
+                        || (data.key_code == keymap::VK_QUOTE
+                            && self.sentence_active_mode(&state))) =>
             {
                 // 拼音手动音节分隔符：把 `'` 压入缓冲作硬边界（引擎按 `'` 强制切分、查询前剥除、
                 // preedit 原样保留含末尾 `'`）。走与字母键一致的候选刷新路径。
@@ -2223,9 +2225,24 @@ impl MessageHandler for Coordinator {
                     // 整段跳过（不选、也不记越界），该键按「联想窗不在」往下走——模式引导照常
                     // 进模式，否则落下方标点流水线，那里先收联想再出标点。
                     let mut select_overflow: Option<char> = None;
+                    // 整句态 `'` 卸三选、改手动切分键（空缓冲维持标点路径）。
+                    let quote_is_separator =
+                        data.key_code == keymap::VK_QUOTE && self.sentence_active_mode(&state);
                     if !self.assoc_yields_select_key(&state)
+                        && !quote_is_separator
                         && let Some(offset) = self.select_key_offset(data.key_code)
                     {
+                        // 多条整句并列：分号专走码表次选通道，锚定首行右侧次选槽位。
+                        if data.key_code == keymap::VK_SEMICOLON && self.sentence_multi_mode(&state)
+                        {
+                            if let Some(anchor) = state.sentence_anchor_slot.clone()
+                                && let Some(act) =
+                                    self.anchor_sentence_candidate(&mut state, &anchor)
+                            {
+                                return act;
+                            }
+                            return KeyAction::Consumed;
+                        }
                         let (start, end) = self.select_range(&state);
                         let idx = start + offset;
                         if idx < end {
