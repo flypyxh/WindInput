@@ -269,16 +269,16 @@ fn fn_ime_rs_named(
                     ));
                 }
             }
-            "wildcard_single" => {
+            "wildcard_single"
                 if !matches!(
                     v.trim().to_ascii_lowercase().as_str(),
                     "on" | "off" | "true" | "false" | "1" | "0" | "开" | "关"
-                ) {
-                    return Err(runtime_err(
-                        "ime.rs",
-                        anyhow::anyhow!("wildcard_single 需为 on/off 等布尔值，收到 {v:?}"),
-                    ));
-                }
+                ) =>
+            {
+                return Err(runtime_err(
+                    "ime.rs",
+                    anyhow::anyhow!("wildcard_single 需为 on/off 等布尔值，收到 {v:?}"),
+                ));
             }
             _ => {}
         }
