@@ -560,7 +560,7 @@ fn english_ranks_reorder_prefix_and_invalidate_cache() {
 fn obfuscate_text_builds_obfuscated_cache_and_rebuilds_plain_one() {
     let dir = wdat_only_dir("obf");
     let yaml = dir.join("m.dict.yaml");
-    std::fs::write(&yaml, "# comment\nab\t阿布\t1\ncd\t词典\t2\n").unwrap();
+    std::fs::write(&yaml, "---\nname: m\n...\n阿布\tab\t1\n词典\tcd\t2\n").unwrap();
     let slot = dir.join("cache/m.wdat");
 
     // 先按明文配置建一份：版本字段最高位 0，明文词条就在文件里。
