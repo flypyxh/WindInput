@@ -190,7 +190,9 @@ impl Coordinator {
         state.grid_keep = true;
         // 在靠后的页上展开（收起态已经翻到了末页附近）：可见区往前让，凑满一屏，
         // 别只露出一行真候选、下面全是占位行。
-        let full_top = self.total_pages(state).saturating_sub(self.grid_rows(state));
+        let full_top = self
+            .total_pages(state)
+            .saturating_sub(self.grid_rows(state));
         state.grid_top = Some(state.current_page.min(full_top));
         true
     }
@@ -760,7 +762,9 @@ impl Coordinator {
         state.current_page = idx / pp;
         state.selected_index = idx % pp;
         // 可见区尽量凑满一屏（同在靠后的页上展开）。
-        let full_top = self.total_pages(state).saturating_sub(self.grid_rows(state));
+        let full_top = self
+            .total_pages(state)
+            .saturating_sub(self.grid_rows(state));
         state.grid_top = Some(state.current_page.saturating_sub(anchor.row).min(full_top));
         self.grid_follow(state);
         self.clear_hover();
