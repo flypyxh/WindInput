@@ -127,6 +127,10 @@ impl Coordinator {
         // （见 `candidate_text_orientation_of`），故不经上面那条「模式 > 手动 > 方案 > 基线」
         // 的链——那条链回答的是用户的呈现偏好，这一根回答的是这套文字怎么写。
         want.text = self.candidate_text_orientation_of(state);
+        // 多条整句并列：忽略全局横竖排，整句区按约定竖排多行展示以便并排比较。
+        if self.sentence_multi_mode(state) {
+            want.vertical = true;
+        }
         // 竖排时归零：渲染端的 `list_vertical` 同时看两位，不归一化会得到「既按竖排堆叠
         // 又整体转 90°」这种没有定义的状态。归一化只此一处。
         want.normalized()
