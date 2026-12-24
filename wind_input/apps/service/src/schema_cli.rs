@@ -534,7 +534,7 @@ mod tests {
     fn parse_dict_apply_args_supports_both_directions() {
         let args: Vec<String> = ["disable=qmz,upz", "enable=qmc"]
             .iter()
-            .map(str::to_string)
+            .map(|s| s.to_string())
             .collect();
         let (en, dis) = parse_dict_apply_args(&args).unwrap();
         assert_eq!(en, vec!["qmc"]);
