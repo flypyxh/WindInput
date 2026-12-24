@@ -4260,6 +4260,10 @@ pub struct CapslockConfig {
     /// 消费端见 `Coordinator::take_input_on_mode_switch_cased`。
     #[serde(default)]
     pub commit_upper: bool,
+    /// 可选：CapsLock 作「多条整句并列」时第二整句上屏键（默认关闭，非强制）。
+    /// 开启后 CapsLock 仅在整句多行态上屏第二整句；全局钩子在有输入会话时吃键防大写翻转。
+    #[serde(default)]
+    pub sentence_second_key: bool,
 }
 
 impl Default for CapslockConfig {
@@ -4268,6 +4272,7 @@ impl Default for CapslockConfig {
             cancel_on_mode_switch: false,
             mode_after_cancel: default_capslock_mode_after_cancel(),
             commit_upper: false,
+            sentence_second_key: false,
         }
     }
 }
