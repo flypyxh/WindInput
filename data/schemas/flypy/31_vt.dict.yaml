@@ -57,8 +57,8 @@ $CC("[智能标点]", config.set("input.symbol.smart_mode", "true"))	ovn
 $CC("[关闭]", config.set("input.symbol.smart_mode", "false"))	ovn
 $CC("[四码后顶]", config.set("schema.codetable.auto_commit_at_full", "false"))	odp
 $CC("[自动上屏]", config.set("schema.codetable.auto_commit_at_full", "true"))	odp
-$CC("[万能键查字]", config.set("schema.codetable.wildcard_single_only", "true"), config.set("ui.candidate.grid_categories", ""))	oic
-$CC("[+词]", config.set("schema.codetable.wildcard_single_only", "false"), config.set("ui.candidate.grid_categories", "all, single, phrase"))	oic
+$CC("[万能键查字]", config.set("schema.codetable.wildcard_single_only", "true"), config.set("ui.candidate.grid_categories", ""))	oiz
+$CC("[+词]", config.set("schema.codetable.wildcard_single_only", "false"), config.set("ui.candidate.grid_categories", "all, single, phrase"))	oiz
 $CC("[四码空码清]", config.set("schema.codetable.clear_on_empty_max", "true"))	oqm
 $CC("[不清]", config.set("schema.codetable.clear_on_empty_max", "false"))	oqm
 $CC("[浮标]", config.set("ui.status.enabled", "true"))	ofb
@@ -96,6 +96,7 @@ $CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "
 $CC("[计算器]", proc.run("calc.exe"))	ojs		windows
 $CC("[计算器]", proc.run("open", "-a", "Calculator"))	ojs		darwin
 $CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))	ojs		linux
+
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oui		windows
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oiu		windows
 $CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))	oui		darwin
