@@ -497,6 +497,7 @@ static REGISTRY: &[ConfigField] = &[
         Enum(&["chinese", "english", "toggle"]),
     ),
     f("input.capslock.commit_upper", Bool),
+    f("input.capslock.sentence_second_key", Bool),
     f("input.temp_pinyin.enabled", Bool),
     f("input.temp_pinyin.trigger_keys", StrList),
     f("input.temp_pinyin.hotkey", Str),
