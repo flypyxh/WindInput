@@ -49,11 +49,7 @@ pub fn run(args: &[String]) -> i32 {
                         Some("off") => false,
                         Some(_) => return usage_err("preset sentence <方案id> [on|off] [词库id]"),
                     };
-                    cmd_preset_sentence(
-                        id,
-                        enable,
-                        dict_id.map(String::as_str).unwrap_or("xz"),
-                    )
+                    cmd_preset_sentence(id, enable, dict_id.map(String::as_str).unwrap_or("xz"))
                 }
                 _ => return usage_err("preset sentence <方案id> [on|off] [词库id]"),
             },
@@ -334,7 +330,11 @@ fn cmd_preset_sentence(id: &str, enable: bool, dict_id: &str) -> anyhow::Result<
     )?;
     rpc_online("schema.invalidate", json!({ "id": id }))?;
     let live = r.get("live").and_then(Value::as_bool).unwrap_or(false);
-    let label = if enable { "整句模式已启用" } else { "整句模式已关闭" };
+    let label = if enable {
+        "整句模式已启用"
+    } else {
+        "整句模式已关闭"
+    };
     let verb = if enable { "停用" } else { "启用" };
     let note = if live {
         String::new()
@@ -378,10 +378,19 @@ mod tests {
     #[test]
     fn preset_sentence_on_and_off_are_symmetric() {
         let on = preset_sentence_config(sample_cfg(), "flypy", true, "xz").unwrap();
-        assert_eq!(json_get_path(&on, "engine.codetable.sentence_input"), Some(&json!(true)));
-        assert!(on.get("dictionaries").is_none(), "dictionaries 须剥除，不冻结方案定义");
+        assert_eq!(
+            json_get_path(&on, "engine.codetable.sentence_input"),
+            Some(&json!(true))
+        );
+        assert!(
+            on.get("dictionaries").is_none(),
+            "dictionaries 须剥除，不冻结方案定义"
+        );
         let off = preset_sentence_config(sample_cfg(), "flypy", false, "xz").unwrap();
-        assert_eq!(json_get_path(&off, "engine.codetable.sentence_input"), Some(&json!(false)));
+        assert_eq!(
+            json_get_path(&off, "engine.codetable.sentence_input"),
+            Some(&json!(false))
+        );
         assert!(off.get("dictionaries").is_none());
     }
 
@@ -389,8 +398,10 @@ mod tests {
     fn preset_sentence_rejects_bad_dict_and_missing_key() {
         assert!(preset_sentence_config(sample_cfg(), "flypy", true, "nope").is_err());
         let mut bad = sample_cfg();
-        bad["engine"]["codetable"].as_object_mut().unwrap().remove("sentence_input");
+        bad["engine"]["codetable"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sentence_input");
         assert!(preset_sentence_config(bad, "flypy", true, "xz").is_err());
     }
-
 }

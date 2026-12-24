@@ -876,14 +876,12 @@ impl Engine for MixedEngine {
         max_candidates: usize,
         single_only_override: Option<bool>,
     ) -> Option<ConvertResult> {
-        let wc = self
-            .primary
-            .convert_wildcard_with_single_only(
-                input,
-                pattern,
-                max_candidates,
-                single_only_override,
-            )?;
+        let wc = self.primary.convert_wildcard_with_single_only(
+            input,
+            pattern,
+            max_candidates,
+            single_only_override,
+        )?;
         if self.secondary.is_none() {
             return Some(wc);
         }
