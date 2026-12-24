@@ -188,6 +188,7 @@ candidate_layout = "follow"
 cancel_on_mode_switch = true
 mode_after_cancel = "toggle"
 commit_upper = true
+sentence_second_key = true  # 整句模式第二条选择键
 
 [input.temp_pinyin]
 enabled = false
