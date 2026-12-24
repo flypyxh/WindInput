@@ -594,7 +594,10 @@ fn obfuscate_text_builds_obfuscated_cache_and_rebuilds_plain_one() {
     drop(obf);
     // 同名槽位上的缓存文件被覆盖为混淆版，且文件里不再有明文词条。
     let raw = std::fs::read(&cache_files[0]).unwrap();
-    assert_ne!(u32::from_le_bytes(raw[4..8].try_into().unwrap()) & (1 << 31), 0);
+    assert_ne!(
+        u32::from_le_bytes(raw[4..8].try_into().unwrap()) & (1 << 31),
+        0
+    );
     assert!(!raw.windows("阿布".len()).any(|w| w == "阿布".as_bytes()));
 
     // 再次按混淆要求加载：命中现有混淆缓存，直接 mmap。

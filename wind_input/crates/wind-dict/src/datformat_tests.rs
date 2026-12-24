@@ -1155,7 +1155,11 @@ fn obfuscated_text_pool_hides_plaintext_and_matches_plain_reader() {
             .collect()
     };
     for code in ["nihao", "ni", "a", "ab", "n", "zz"] {
-        assert_eq!(take(ro.search(code)), take(rp.search(code)), "search({code})");
+        assert_eq!(
+            take(ro.search(code)),
+            take(rp.search(code)),
+            "search({code})"
+        );
     }
     assert_eq!(
         take(ro.search_prefix("n", 10)),
@@ -1176,7 +1180,10 @@ fn obfuscated_text_pool_hides_plaintext_and_matches_plain_reader() {
     for (code, leaf) in ro.codes() {
         let ents = ro.leaf_entries(leaf);
         assert!(!ents.is_empty(), "{code} 应有条目");
-        assert!(ents.iter().all(|(t, _, _, _)| !t.is_empty()), "{code} 文本应解码成功");
+        assert!(
+            ents.iter().all(|(t, _, _, _)| !t.is_empty()),
+            "{code} 文本应解码成功"
+        );
     }
     let _ = (std::fs::remove_file(&plain), std::fs::remove_file(&p));
 }

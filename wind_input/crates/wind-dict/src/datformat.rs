@@ -556,7 +556,11 @@ impl WdatBlob {
 
         // Header (48B, LE)。
         f.write_all(&MAGIC)?;
-        let version = if self.obfuscated { VERSION | TEXT_POOL_OBFUSCATED } else { VERSION };
+        let version = if self.obfuscated {
+            VERSION | TEXT_POOL_OBFUSCATED
+        } else {
+            VERSION
+        };
         f.write_all(&version.to_le_bytes())?;
         f.write_all(&self.dat_size.to_le_bytes())?;
         f.write_all(&(self.leaves.len() as u32).to_le_bytes())?;
@@ -1083,15 +1087,7 @@ impl WdatStreamWriter {
         let t_abbrev = t_all.elapsed();
 
         let blob = assemble_blob(
-            dat,
-            leaves,
-            entries,
-            a_dat,
-            a_leaves,
-            a_entries,
-            pool,
-            meta,
-            obfuscate,
+            dat, leaves, entries, a_dat, a_leaves, a_entries, pool, meta, obfuscate,
         );
         tracing::debug!(
             keys = blob.leaves.len(),
@@ -1441,7 +1437,11 @@ impl WdatReader {
         let check_off = dat_off + dat_size as usize * 4;
         let maxw_off = check_off + dat_size as usize * 4;
         // 文本池紧跟在条目区后，到简拼区段（若有）或主 CharMap 为止；两段共享同一个池。
-        let str_end = if abbrev_off != 0 { abbrev_off } else { char_map_off };
+        let str_end = if abbrev_off != 0 {
+            abbrev_off
+        } else {
+            char_map_off
+        };
         if maxw_off + dat_size as usize * 4 > file_len
             || char_map_off + CHARMAP_SIZE > file_len
             || leaf_off > file_len
