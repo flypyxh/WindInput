@@ -398,9 +398,21 @@ pub trait Engine: Send + Sync {
     /// 按内容自判会把 `zh` 当 `?h` 判活，`z_key_action` 的夺取静默失效。
     fn convert_wildcard(
         &self,
+        input: &str,
+        pattern: &str,
+        max_candidates: usize,
+    ) -> Option<ConvertResult> {
+        self.convert_wildcard_with_single_only(input, pattern, max_candidates, None)
+    }
+
+    /// 同 [`Self::convert_wildcard`]，但本次查询可覆盖 `wildcard_single_only`（不碰配置/不落盘）。
+    /// `None` = 沿用引擎配置。仅转码直通按次放行词组候选时使用。
+    fn convert_wildcard_with_single_only(
+        &self,
         _input: &str,
         _pattern: &str,
         _max_candidates: usize,
+        _single_only_override: Option<bool>,
     ) -> Option<ConvertResult> {
         None
     }

@@ -869,15 +869,21 @@ impl Engine for MixedEngine {
     /// 前提：协调器只在整串 ≤ 主码表码长时给 pattern（超码长整串字面），故这里的字面
     /// `convert` 恒走码长内分支。上屏 / 清空意向一律不给（§3.2）；组合区显示原始缓冲，
     /// 拼音拆分形态沿用字面结果，供高亮拼音候选时的「高亮跟随」。
-    fn convert_wildcard(
+    fn convert_wildcard_with_single_only(
         &self,
         input: &str,
         pattern: &str,
         max_candidates: usize,
+        single_only_override: Option<bool>,
     ) -> Option<ConvertResult> {
         let wc = self
             .primary
-            .convert_wildcard(input, pattern, max_candidates)?;
+            .convert_wildcard_with_single_only(
+                input,
+                pattern,
+                max_candidates,
+                single_only_override,
+            )?;
         if self.secondary.is_none() {
             return Some(wc);
         }

@@ -326,25 +326,72 @@ fn on_error_stop_halts_remaining_actions() {
 
 #[test]
 fn parse_recode_command_reads_code_and_auto() {
+    let base = |code: &str, auto: Option<usize>| RecodeCommand {
+        code: code.into(),
+        auto,
+        page: 0,
+        wildcard_single: None,
+    };
     // 缺省 = 走正常上屏判定（简码待选 / 满码唯一自动上屏）。
     assert_eq!(
         parse_recode_command(r#"$CC("转符号", ime.rs("ofbd"))"#),
-        Some(("ofbd".into(), None))
+        Some(base("ofbd", None))
     );
     // 具名 auto=N 指定上屏第 N 候选。
     assert_eq!(
         parse_recode_command(r#"$CC("转符号", ime.rs("ofbd", auto=2))"#),
-        Some(("ofbd".into(), Some(2)))
+        Some(base("ofbd", Some(2)))
     );
     // 历史裸写法 auto_commit 视为缺省。
     assert_eq!(
         parse_recode_command(r#"$CC("转符号", ime.rs("ofbd", auto_commit))"#),
-        Some(("ofbd".into(), None))
+        Some(base("ofbd", None))
     );
     // auto=1 = 强制首选。
     assert_eq!(
         parse_recode_command(r#"$CC("x", ime.rs("bd", auto=1))"#),
-        Some(("bd".into(), Some(1)))
+        Some(base("bd", Some(1)))
+    );
+}
+
+#[test]
+fn parse_recode_command_page_and_wildcard_single() {
+    assert_eq!(
+        parse_recode_command(r#"$CC("[Emoji]", ime.rs("oi``", page=1, wildcard_single=false))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 1,
+            wildcard_single: Some(false),
+        })
+    );
+    assert_eq!(
+        parse_recode_command(r#"$CC("x", ime.rs("oi``", page=2, wildcard_single="off"))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 2,
+            wildcard_single: Some(false),
+        })
+    );
+    assert_eq!(
+        parse_recode_command(r#"$CC("x", ime.rs("oi``", wildcard_single=true))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 0,
+            wildcard_single: Some(true),
+        })
+    );
+    // 非法值按缺省处理，不使整条命令失效。
+    assert_eq!(
+        parse_recode_command(r#"$CC("x", ime.rs("oi``", page=-1, wildcard_single=maybe))"#),
+        Some(RecodeCommand {
+            code: "oi``".into(),
+            auto: None,
+            page: 0,
+            wildcard_single: None,
+        })
     );
 }
 

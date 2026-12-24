@@ -12,7 +12,7 @@ use crate::short_code_yield;
 use tracing::{debug, warn};
 use wind_bridge::handler::{KeyAction, KeyEventData};
 use wind_candidate::{Candidate, CandidateMeta, CandidateSource};
-use wind_cmdbar::parse_recode_command;
+use wind_cmdbar::{RecodeCommand, parse_recode_command};
 use wind_engine::manager::ENGLISH_SCHEMA;
 use wind_ipc::protocol::{MOD_SHIFT, MOD_SHORTCUT};
 use wind_keys::keymap;
@@ -1458,6 +1458,7 @@ impl Coordinator {
         &self,
         state: &mut State,
         limit: usize,
+        wildcard_single_only: Option<bool>,
     ) -> (usize, InputOutcome) {
         // 出简让全的沿途记录：淘汰与当前码无关的那些。放在最前面，因为下面每条返回路径都可能
         // 走不到记录点，而陈旧记录比没有更危险。这是唯一的失效点，缓冲清空、中间编辑、方案切换
@@ -1502,7 +1503,12 @@ impl Coordinator {
             _ => match (&wildcard_pattern, &continuous) {
                 (Some(p), _) => self
                     .engine_mgr
-                    .convert_wildcard(&state.input_buffer, p, limit)
+                    .convert_wildcard_with_single_only(
+                        &state.input_buffer,
+                        p,
+                        limit,
+                        wildcard_single_only,
+                    )
                     .unwrap_or_default(),
                 (None, Some(ca)) => {
                     self.engine_mgr
@@ -2506,6 +2512,7 @@ impl Coordinator {
         &self,
         state: &mut State,
         limit: usize,
+        wildcard_single_only: Option<bool>,
     ) -> (usize, InputOutcome) {
         // 手机端「首单元读法」：选了非默认读法时，按改写后的查询串问引擎（见 `leading_reading`）。
         let keypad = self.keypad_active();
@@ -2514,10 +2521,15 @@ impl Coordinator {
             .clone()
             .filter(|a| a.covers(&state.input_buffer, state.committed_segs.len(), keypad))
         {
-            return self.build_candidates_with_leading(state, limit, &applied);
+            return self.build_candidates_with_leading(
+                state,
+                limit,
+                &applied,
+                wildcard_single_only,
+            );
         }
         let Some(cut) = self.query_cut(state) else {
-            return self.build_candidates(state, limit);
+            return self.build_candidates(state, limit, wildcard_single_only);
         };
         let full = state.input_buffer.clone();
         let full_cased = state.input_buffer_cased.clone();
@@ -2526,7 +2538,7 @@ impl Coordinator {
         if cased_ok {
             state.input_buffer_cased.truncate(cut);
         }
-        let result = self.build_candidates(state, limit);
+        let result = self.build_candidates(state, limit, wildcard_single_only);
         state.input_buffer = full;
         state.input_buffer_cased = full_cased;
         for c in state.candidates.iter_mut().chain(&mut state.sentence_pool) {
@@ -2556,12 +2568,30 @@ impl Coordinator {
     /// 根据输入缓冲更新候选（动态分级加载：首次小批量，翻页到边界再扩展）。
     /// 返回输入结局（全码自动上屏 / 满码空码清空）；多数调用方忽略，仅正向输入字母时消费。
     pub(crate) fn update_candidates(&self, state: &mut State) -> InputOutcome {
-        let outcome = self.refill_candidates(state);
+        self.update_candidates_with_opts(state, None)
+    }
+
+    /// 同 [`Self::update_candidates`]，但本次通配查询可按次覆盖 `wildcard_single_only`
+    /// （仅转码直通的 `wildcard_single=` 使用，不碰全局配置）。
+    fn update_candidates_with_opts(
+        &self,
+        state: &mut State,
+        wildcard_single_only: Option<bool>,
+    ) -> InputOutcome {
+        let outcome = self.refill_candidates_with_opts(state, wildcard_single_only);
         self.grid_resume(state);
         outcome
     }
 
     fn refill_candidates(&self, state: &mut State) -> InputOutcome {
+        self.refill_candidates_with_opts(state, None)
+    }
+
+    fn refill_candidates_with_opts(
+        &self,
+        state: &mut State,
+        wildcard_single_only: Option<bool>,
+    ) -> InputOutcome {
         // 联想窗被新组合替换（联想态下打字母不经 `exit_assoc`）：注释翻转随旧窗作废。
         if state.assoc_active() {
             state.clear_comment_flips();
@@ -2619,7 +2649,8 @@ impl Coordinator {
             self.initial_candidate_limit(&state.input_buffer)
         };
         let t0 = std::time::Instant::now();
-        let (engine_count, outcome) = self.build_candidates_at_cursor(state, limit);
+        let (engine_count, outcome) =
+            self.build_candidates_at_cursor(state, limit, wildcard_single_only);
         self.apply_sentence_anchor(state);
         let t_build = t0.elapsed();
         // 引导字母的「重复上屏」：输入恰为单个引导字母时，把最近一次上屏内容注入候选顶部。
@@ -2748,7 +2779,7 @@ impl Coordinator {
         }
         let prev_limit = state.candidate_limit;
         // 翻页扩展不消费全码自动上屏（仅正向输入字母时才上屏）。
-        let (engine_count, _) = self.build_candidates_at_cursor(state, new_limit);
+        let (engine_count, _) = self.build_candidates_at_cursor(state, new_limit, None);
         // 重建后立刻重新展开变体（列表整份重建，变体须随之重展）。
         self.expand_s2t_variants(state);
         // 展开态正在按分类筛选：重建出来的是完整列表，重新筛一遍（见 `grid_reapply_filter`）。
@@ -4493,19 +4524,16 @@ impl Coordinator {
     /// state 锁（非可重入），同线程重入即死锁。
     /// 转码直通的同步执行体（按键线程、持 state 锁）。
     ///
-    /// 把输入缓冲改写成 `code`、重出候选，再按 `auto` 分流：
+    /// 把输入缓冲改写成 `spec.code`、重出候选，再按 `spec` 分流：
     /// - `auto = Some(n)`（1 起）：取重出候选的第 n 条上屏，越界降级首选；
-    /// - `auto = None`（缺省 / `auto_commit`）：按正常上屏判定——满码唯一则自动上屏，
-    ///   简码 / 重码留候选待选（组合区显示新编码）。
+    /// - `page = N`：向后翻 N 页并停在候选窗（指定的时候不走满码唯一自动上屏）；
+    /// - 其余：按正常上屏判定——满码唯一自动上屏，简码 / 重码留候选待选。
     ///
-    /// 走同步路径是刻意的：待选要重开宿主 composition，异步命令线程没有干净的落点
-    /// （见 `spawn_command`）。`cmd_recode_async` 只是 overlay 未被拦截时的兜底。
-    fn commit_recode_command(
-        &self,
-        state: &mut State,
-        code: &str,
-        auto: Option<usize>,
-    ) -> KeyAction {
+    /// `wildcard_single` 只作用于本次查询，不改全局配置。走同步路径是刻意的：待选要重开
+    /// 宿主 composition，异步命令线程没有干净的落点（见 `spawn_command`）。
+    /// `cmd_recode_async` 只是 overlay 未被拦截时的兜底。
+    fn commit_recode_command(&self, state: &mut State, spec: &RecodeCommand) -> KeyAction {
+        let code = &spec.code;
         if code.is_empty() {
             return KeyAction::ClearComposition;
         }
@@ -4517,10 +4545,10 @@ impl Coordinator {
         preedit_cursor::keep_cased_tail(&state.input_buffer, &mut state.input_buffer_cased);
         state.input_cursor_pos = code.len();
         state.direct_aux_prev = None;
-        let _ = self.update_candidates(state);
+        let _ = self.update_candidates_with_opts(state, spec.wildcard_single);
 
         // 指定候选位：取第 n 条可见候选上屏（跳过被 scope 过滤的），越界降级到第一条。
-        if let Some(n) = auto {
+        if let Some(n) = spec.auto {
             let idx = state
                 .candidates
                 .iter()
@@ -4542,22 +4570,28 @@ impl Coordinator {
             };
         }
 
-        // 缺省：满码唯一自动上屏（与输入码满码同一判据），否则留候选待选。
-        let auto_text = self
-            .engine_mgr
-            .recheck_auto_commit(code, &state.candidates)
-            .filter(|_| !state.candidates.is_empty());
-        if let Some(text) = auto_text
-            && let Some(idx) = state
-                .candidates
-                .iter()
-                .position(|c| c.text == text && !c.is_scope_filtered)
-        {
-            let cand = state.candidates[idx].clone();
-            return self.commit_selected(state, &cand, idx as i32);
+        // 未指定翻页：满码唯一自动上屏（与输入码满码同一判据），否则留候选待选。
+        // 指定 page=N 时跳过自动上屏，确保候选窗存在并停在翻页后的那一页。
+        if spec.page == 0 {
+            let auto_text = self
+                .engine_mgr
+                .recheck_auto_commit(code, &state.candidates)
+                .filter(|_| !state.candidates.is_empty());
+            if let Some(text) = auto_text
+                && let Some(idx) = state
+                    .candidates
+                    .iter()
+                    .position(|c| c.text == text && !c.is_scope_filtered)
+            {
+                let cand = state.candidates[idx].clone();
+                return self.commit_selected(state, &cand, idx as i32);
+            }
         }
-        // 待选：重开组合显示新编码 + 候选窗。
+        // 待选：重开组合显示新编码 + 候选窗，再按需翻页（与手按 `]` 同语义）。
         self.reset_first_show();
+        for _ in 0..spec.page {
+            self.page_next(state);
+        }
         self.notify_ui_update(state);
         KeyAction::UpdateComposition {
             caret_pos: self.composition_caret(state),
@@ -4569,9 +4603,9 @@ impl Coordinator {
         // 转码直通 `ime.rs(code, auto=N)`：按键线程同步改写输入缓冲、重出候选。
         // 简码/重码留候选待选，满码唯一或显式 auto=N 上屏——走同步路径才能在宿主里重开组合。
         if cand.is_command
-            && let Some((code, auto)) = parse_recode_command(&cand.phrase_template)
+            && let Some(recode) = parse_recode_command(&cand.phrase_template)
         {
-            return self.commit_recode_command(state, &code, auto);
+            return self.commit_recode_command(state, &recode);
         }
         // 前缀列举选中的命令携完整码 group_code，用它作执行输入上下文；精确码命令用当前缓冲。
         let input = if cand.group_code.is_empty() {
@@ -4647,8 +4681,8 @@ impl Coordinator {
         // 异步兜底 `cmd_recode_async` 在命令线程、会话已清，读不到上屏历史前缀，双检
         // `replace=1`（如「女子 → 好」）不会命中，只会出常规候选。同步路径重出候选时
         // 才能注入双检并按 auto 上屏——这也是引导码表转码要与常规编码转码表现一致的关键。
-        if let Some((recode_code, auto)) = parse_recode_command(&cand.phrase_template) {
-            return Some(self.commit_recode_command(state, &recode_code, auto));
+        if let Some(recode) = parse_recode_command(&cand.phrase_template) {
+            return Some(self.commit_recode_command(state, &recode));
         }
         let input = if cand.group_code.is_empty() {
             code.to_string()
@@ -5741,9 +5775,9 @@ impl Coordinator {
         } else {
             None
         };
-        if let Some((code, auto)) = recode {
+        if let Some(recode) = recode {
             let chinese_mode = state.chinese_mode;
-            let act = self.commit_recode_command(&mut state, &code, auto);
+            let act = self.commit_recode_command(&mut state, &recode);
             let act = self.finish_session_action(state, origin, act);
             self.push_no_key_ctx_action(&act, chinese_mode, true);
             return Some(act);

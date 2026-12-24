@@ -131,16 +131,32 @@ pub fn plain_type_text(src: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-/// 源是不是「转码直通」命令：`$CC("标签", ime.rs("新编码", auto=N))`。
+/// `ime.rs(...)` 转码直通的解析结果（按键线程同步路径用）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecodeCommand {
+    /// 转码目标编码（解析期定死，可含通配符反引号占位）。
+    pub code: String,
+    /// `auto=N`：强制上屏第 N 个候选（1 起）；省略按正常上屏判定。
+    pub auto: Option<usize>,
+    /// `page=N`：重出候选后向后翻 N 页，停在候选窗（0 = 不翻页）。
+    pub page: usize,
+    /// 本次通配查询对 `wildcard_single_only` 的按次覆盖；`None` = 沿用配置。
+    /// `Some(false)` 放行词组候选，不改全局配置。
+    pub wildcard_single: Option<bool>,
+}
+
+/// 源是不是「转码直通」命令：`$CC("标签", ime.rs("新编码", auto=N, page=N, wildcard_single=false))`。
 ///
-/// 把动作链里的 `ime.rs(code, auto=N)` 拆出 `(新编码, 候选位)`：
+/// 把动作链里的 `ime.rs(...)` 拆出 [`RecodeCommand`]：
 /// - `code` 必须是不含插值的字符串字面量（转码目标在解析期就定死）；
-/// - `auto` 是具名整数参数，1 起；省略 / 非法 / <1 一律按「走正常上屏判定」处理（`None`）。
+/// - `auto` 是具名整数参数，1 起；省略 / 非法 / <1 一律按「走正常上屏判定」处理（`None`）；
+/// - `page` 是非负整数，省略 / 非法按 0；
+/// - `wildcard_single` 认 on/off、true/false、1/0、开/关；省略 / 非法按 `None`。
 ///
 /// 给协调器在**按键线程**识别转码候选用：它要同步改写输入缓冲、重出候选（简码待选），
 /// 不能在命令的异步线程里重建 composition。其余形状（多动作、含插值、非 ime.rs）返回 `None`。
 /// 兼容历史写法 `ime.rs("code", auto_commit)`：裸标识符 `auto_commit` 视为 `auto` 缺省。
-pub fn parse_recode_command(src: &str) -> Option<(String, Option<usize>)> {
+pub fn parse_recode_command(src: &str) -> Option<RecodeCommand> {
     let Ok(Phrase::Command(cmd)) = parse(src) else {
         return None;
     };
@@ -172,23 +188,43 @@ pub fn parse_recode_command(src: &str) -> Option<(String, Option<usize>)> {
     let mut pos = match args.get(1) {
         Some(Expr::Ident(s)) if s.as_str() == "auto_commit" => None,
         Some(Expr::Number { value, .. }) if *value >= 1.0 => Some(*value as usize),
-        Some(Expr::StringLit(parts)) => literal_int(parts),
+        Some(Expr::StringLit(parts)) => literal_int(parts, 1),
         _ => None,
     };
+    let mut page = 0usize;
+    let mut wildcard_single = None;
     for (k, v) in named {
-        if k.as_str() == "auto" {
-            pos = match v {
-                Expr::Number { value, .. } if *value >= 1.0 => Some(*value as usize),
-                Expr::StringLit(parts) => literal_int(parts),
-                _ => None,
-            };
+        match k.as_str() {
+            "auto" => {
+                pos = match v {
+                    Expr::Number { value, .. } if *value >= 1.0 => Some(*value as usize),
+                    Expr::StringLit(parts) => literal_int(parts, 1),
+                    _ => None,
+                };
+            }
+            "page" => {
+                page = match v {
+                    Expr::Number { value, .. } if *value >= 0.0 => *value as usize,
+                    Expr::StringLit(parts) => literal_int(parts, 0).unwrap_or(0),
+                    _ => 0,
+                };
+            }
+            "wildcard_single" => {
+                wildcard_single = literal_bool(v);
+            }
+            _ => {}
         }
     }
-    Some((code, pos))
+    Some(RecodeCommand {
+        code,
+        auto: pos,
+        page,
+        wildcard_single,
+    })
 }
 
-/// 纯文本字符串字面量当整数解析（1 起）；<1 / 非数字 → None。
-fn literal_int(parts: &[StringPart]) -> Option<usize> {
+/// 纯文本字符串字面量当整数解析（下限 `min`，默认 <min / 非数字 → None）。
+fn literal_int(parts: &[StringPart], min: usize) -> Option<usize> {
     let mut s = String::new();
     for part in parts {
         match part {
@@ -196,7 +232,30 @@ fn literal_int(parts: &[StringPart]) -> Option<usize> {
             StringPart::Interp(_) => return None,
         }
     }
-    s.trim().parse::<usize>().ok().filter(|n| *n >= 1)
+    s.trim().parse::<usize>().ok().filter(|n| *n >= min)
+}
+
+/// 具名布尔实参解析（与 `ime.set` 的状态词表一致）；认不出返回 `None`。
+fn literal_bool(expr: &Expr) -> Option<bool> {
+    let raw = match expr {
+        Expr::Ident(s) => s.clone(),
+        Expr::StringLit(parts) => {
+            let mut t = String::new();
+            for part in parts {
+                match part {
+                    StringPart::Text(x) => t.push_str(x),
+                    StringPart::Interp(_) => return None,
+                }
+            }
+            t
+        }
+        _ => return None,
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "1" | "开" => Some(true),
+        "off" | "false" | "0" | "关" => Some(false),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

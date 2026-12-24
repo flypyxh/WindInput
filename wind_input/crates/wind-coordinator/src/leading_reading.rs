@@ -425,13 +425,14 @@ impl Coordinator {
         state: &mut State,
         limit: usize,
         applied: &Applied,
+        wildcard_single_only: Option<bool>,
     ) -> (usize, InputOutcome) {
         let full = state.input_buffer.clone();
         let full_cased = state.input_buffer_cased.clone();
         let query = rewrite_query(&full, &applied.head, applied.orig_len);
         state.input_buffer = query.clone();
         state.input_buffer_cased.clear();
-        let result = self.build_candidates(state, limit);
+        let result = self.build_candidates(state, limit, wildcard_single_only);
         state.input_buffer = full;
         state.input_buffer_cased = full_cased;
         let total = state.input_buffer.len();

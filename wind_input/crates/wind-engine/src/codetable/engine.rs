@@ -727,6 +727,7 @@ impl CodeTableEngine {
         pattern: &str,
         max_candidates: usize,
         include_disabled: bool,
+        single_only: bool,
     ) -> ConvertResult {
         let n = pattern.chars().count();
         let with_prefix = !self.opts.single_code_input;
@@ -755,7 +756,7 @@ impl CodeTableEngine {
                 // 两边都没取满才算取尽；没有影子层时 `0 < fetch` 恒真 ⇒ 与原判据相同。
                 let exhausted = got.len() < fetch && disabled_hits.len() < fetch;
                 hits = merge_disabled_hits(got, disabled_hits);
-                if !self.opts.wildcard_single_only {
+                if !single_only {
                     break;
                 }
                 hits.retain(|c| wind_candidate::single_markable_char(&c.text).is_some());
@@ -1064,14 +1065,16 @@ impl Engine for CodeTableEngine {
     /// 注释恒为完整编码（学码价值所在，不受 `show_code_hint` 门控）；
     /// `should_commit` / `should_clear` 恒 false（spec §3.2）。
     /// 影子层（未启用扩展库）挂着就并查，命中注释带 `*`；挂不挂由 `input.reverse.lookup_disabled_dicts` 定。
-    fn convert_wildcard(
+    fn convert_wildcard_with_single_only(
         &self,
         input: &str,
         pattern: &str,
         max_candidates: usize,
+        single_only_override: Option<bool>,
     ) -> Option<ConvertResult> {
         self.opts.wildcard?;
-        Some(self.wildcard_query(input, pattern, max_candidates, true))
+        let single_only = single_only_override.unwrap_or(self.opts.wildcard_single_only);
+        Some(self.wildcard_query(input, pattern, max_candidates, true, single_only))
     }
 
     fn reverse_wildcard_key(&self) -> Option<char> {
@@ -1093,7 +1096,13 @@ impl Engine for CodeTableEngine {
         max_candidates: usize,
     ) -> Option<ConvertResult> {
         self.opts.reverse_key?;
-        Some(self.wildcard_query(input, pattern, max_candidates, true))
+        Some(self.wildcard_query(
+            input,
+            pattern,
+            max_candidates,
+            true,
+            self.opts.wildcard_single_only,
+        ))
     }
 
     /// natural 模式（`base_sort = "natural"`）忽略权重：协调器据此对齐 `by_natural` 重排。

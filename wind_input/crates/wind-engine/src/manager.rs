@@ -3288,8 +3288,23 @@ impl EngineManager {
         pattern: &str,
         max_candidates: usize,
     ) -> Option<ConvertResult> {
-        self.active_engine()?
-            .convert_wildcard(input, pattern, max_candidates)
+        self.convert_wildcard_with_single_only(input, pattern, max_candidates, None)
+    }
+
+    /// 同 [`Self::convert_wildcard`]，但本次查询按次覆盖 `wildcard_single_only`（不落盘）。
+    pub fn convert_wildcard_with_single_only(
+        &self,
+        input: &str,
+        pattern: &str,
+        max_candidates: usize,
+        single_only_override: Option<bool>,
+    ) -> Option<ConvertResult> {
+        self.active_engine()?.convert_wildcard_with_single_only(
+            input,
+            pattern,
+            max_candidates,
+            single_only_override,
+        )
     }
 
     /// 同 [`Self::active_is_code_char`]，但取指定方案（overlay 用，见 [`Self::engine_for`]）。
