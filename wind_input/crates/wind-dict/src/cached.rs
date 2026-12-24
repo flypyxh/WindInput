@@ -256,7 +256,19 @@ impl CachedDict {
         wdat_path: &Path,
         lowercase_code: bool,
     ) -> anyhow::Result<Self> {
-        Self::load_impl(yaml_path, wdat_path, lowercase_code, None)
+        Self::load_at_with_opts(yaml_path, wdat_path, lowercase_code, false)
+    }
+
+    /// 同 [`load_at_with`]，可指定重建缓存时文本池是否混淆（`obfuscate_text`，预置二进制主
+    /// 词库用）。读取侧按文件头自描述识别是否混淆，故普通明文缓存与混淆缓存都能直接打开；
+    /// 此参数只约束「由 yaml 重建出来的缓存」必须带混淆——现有缓存若未混淆会被弃用重建。
+    pub fn load_at_with_opts(
+        yaml_path: &Path,
+        wdat_path: &Path,
+        lowercase_code: bool,
+        obfuscate_text: bool,
+    ) -> anyhow::Result<Self> {
+        Self::load_impl(yaml_path, wdat_path, lowercase_code, None, obfuscate_text)
     }
 
     /// 英文词库：code 列小写化（同 `load_at_with(.., true)`），并按英文词频名次表给没写权重
@@ -270,7 +282,7 @@ impl CachedDict {
         wdat_path: &Path,
         ranks_path: &Path,
     ) -> anyhow::Result<Self> {
-        Self::load_impl(yaml_path, wdat_path, true, Some(ranks_path))
+        Self::load_impl(yaml_path, wdat_path, true, Some(ranks_path), false)
     }
 
     fn load_impl(
@@ -278,6 +290,7 @@ impl CachedDict {
         wdat_path: &Path,
         lowercase_code: bool,
         ranks_path: Option<&Path>,
+        obfuscate_text: bool,
     ) -> anyhow::Result<Self> {
         // wdat-only：用户只投放编译好的二进制词库、不带 yaml 源。必须抢在 cache_is_valid 之前
         // （无源可比，且指纹把「源缺失」当稳定事实，不会判失效），也必须抢在
@@ -326,12 +339,15 @@ impl CachedDict {
         let content = crate::cache_fp::resolve_slot_fp(wdat_path, &sources, &tag)
             .map(|fp| (crate::cache_fp::slot_content_path(wdat_path, &fp), fp));
 
-        // 指纹对应的文件在 ⇒ 就是它（同时充当拿锁后的复查：等待期间别的线程可能已建好）
+        // 指纹对应的文件在 ⇒ 就是它（同时充当拿锁后的复查：等待期间别的线程可能已建好）。
+        // 例外：配置要求文本池混淆、存量缓存却是明文（旧版本建的或早先以明文配置建的）——
+        // 弃用并落到下面按 yaml 重建，否则切换配置后永远拿不到混淆缓存（旧明文文件同名，
+        // 重建会原子覆盖它）。反向（要求明文却读到混淆缓存）不必拒：读取侧两种都能读。
         if let Some((path, _)) = &content
             && path.is_file()
         {
             match crate::reader_pool::open_wdat(path) {
-                Ok(reader) => {
+                Ok(reader) if !(obfuscate_text && !reader.is_obfuscated()) => {
                     info!(
                         "Using mmap cache: {} ({} keys)",
                         path.display(),
@@ -339,6 +355,9 @@ impl CachedDict {
                     );
                     crate::cache_fp::touch_cache(path);
                     return Ok(Self::Mmap(reader));
+                }
+                Ok(_) => {
+                    info!("缓存 {} 文本池未混淆，按词库配置重建", path.display());
                 }
                 Err(e) => {
                     warn!("Failed to open mmap cache: {}, falling back to yaml", e);
@@ -382,7 +401,7 @@ impl CachedDict {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Err(e) = Self::write_cache(&dict, &path) {
+        if let Err(e) = Self::write_cache(&dict, &path, obfuscate_text) {
             // 退化成内存模式：词库整份常驻堆而非 mmap，大词库代价可观。此前只记一行
             // 「Failed to write」，看不出后果，用户也就无从解释内存为何偏高。
             warn!(
@@ -416,9 +435,14 @@ impl CachedDict {
         }
     }
 
-    /// 将内存词典写入 .wdat 缓存
-    fn write_cache(dict: &CodetableDict, wdat_path: &Path) -> anyhow::Result<()> {
+    /// 将内存词典写入 .wdat 缓存（`obfuscate_text` = 文本池按轻量掩码编码）
+    fn write_cache(
+        dict: &CodetableDict,
+        wdat_path: &Path,
+        obfuscate_text: bool,
+    ) -> anyhow::Result<()> {
         let mut writer = WdatWriter::new();
+        writer.set_obfuscated(obfuscate_text);
 
         // 遍历所有键，导出到 writer
         dict.export_to_wdat(&mut writer);

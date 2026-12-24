@@ -426,6 +426,15 @@ pub struct DictSpec {
     /// 主库合并、按权重排序时让其条目落在设计者选定的权重档，而非 weight=0 全部沉底。默认 None=用自身权重。
     #[serde(default)]
     pub default_weight: Option<i32>,
+    /// 文本池轻量混淆（仅预置二进制词库用，如主词库 `00_xh.wdat`）：为 true 时由本库 yaml
+    /// 重建出的 wdat 文本池做掩码编码，读侧按文件头自描述自动识别解码。分类词库不写=明文
+    /// 零拷贝直读，读/内存行为不变。纯防直接提取，不是加密。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub obfuscate_text: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// 双检规则表规格（`[[dual_lookup]]`）

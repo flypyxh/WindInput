@@ -552,3 +552,70 @@ fn english_ranks_reorder_prefix_and_invalidate_cache() {
     drop(ranked);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// `obfuscate_text`：配置为 true 时由 yaml 重建出的缓存文本池是混淆的、读得到词；同一槽位
+/// 已有的明文缓存会被弃用并原子覆盖为混淆版；不要求混淆的旧调用方也能读混淆缓存；最终
+/// 「只留预置 wdat、删掉 yaml」的 wdat-only 分发形态同样可读。
+#[test]
+fn obfuscate_text_builds_obfuscated_cache_and_rebuilds_plain_one() {
+    let dir = wdat_only_dir("obf");
+    let yaml = dir.join("m.dict.yaml");
+    std::fs::write(&yaml, "# comment\nab\t阿布\t1\ncd\t词典\t2\n").unwrap();
+    let slot = dir.join("cache/m.wdat");
+
+    // 先按明文配置建一份：版本字段最高位 0，明文词条就在文件里。
+    let plain = CachedDict::load_at_with(&yaml, &slot, false).unwrap();
+    match &plain {
+        CachedDict::Mmap(r) => assert!(!r.is_obfuscated()),
+        _ => panic!("应走 mmap 缓存"),
+    }
+    drop(plain);
+    let cache_files: Vec<_> = std::fs::read_dir(dir.join("cache"))
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "wdat"))
+        .collect();
+    assert_eq!(cache_files.len(), 1);
+    assert!(
+        std::fs::read(&cache_files[0])
+            .unwrap()
+            .windows("阿布".len())
+            .any(|w| w == "阿布".as_bytes())
+    );
+
+    // 同一 yaml、同一槽位，改要求混淆：必须弃用明文缓存、重建为混淆格式。
+    let obf = CachedDict::load_at_with_opts(&yaml, &slot, false, true).unwrap();
+    assert_eq!(obf.search("ab")[0].0, "阿布");
+    assert_eq!(obf.search("cd")[0].0, "词典");
+    match &obf {
+        CachedDict::Mmap(r) => assert!(r.is_obfuscated()),
+        _ => panic!("应走 mmap 缓存"),
+    }
+    drop(obf);
+    // 同名槽位上的缓存文件被覆盖为混淆版，且文件里不再有明文词条。
+    let raw = std::fs::read(&cache_files[0]).unwrap();
+    assert_ne!(u32::from_le_bytes(raw[4..8].try_into().unwrap()) & (1 << 31), 0);
+    assert!(!raw.windows("阿布".len()).any(|w| w == "阿布".as_bytes()));
+
+    // 再次按混淆要求加载：命中现有混淆缓存，直接 mmap。
+    let again = CachedDict::load_at_with_opts(&yaml, &slot, false, true).unwrap();
+    match &again {
+        CachedDict::Mmap(r) => assert!(r.is_obfuscated()),
+        _ => panic!("应走 mmap 缓存"),
+    }
+    drop(again);
+    // 不要求混淆的旧调用方也能读混淆缓存（读取侧按文件头自描述解码）。
+    let cross = CachedDict::load_at_with(&yaml, &slot, false).unwrap();
+    assert_eq!(cross.search("ab")[0].0, "阿布");
+    drop(cross);
+
+    // 分发形态：只留预置的混淆 wdat（即改名 `00_xh.wdat` 那一步），删掉 yaml 与缓存目录。
+    let ship = dir.join("m.wdat");
+    std::fs::copy(&cache_files[0], &ship).unwrap();
+    std::fs::remove_file(&yaml).unwrap();
+    std::fs::remove_dir_all(dir.join("cache")).unwrap();
+    let only = CachedDict::load_at_with(&yaml, &slot, false).unwrap();
+    assert_eq!(only.search("ab")[0].0, "阿布");
+    drop(only);
+    std::fs::remove_dir_all(&dir).ok();
+}

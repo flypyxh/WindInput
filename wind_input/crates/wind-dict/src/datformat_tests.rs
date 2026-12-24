@@ -1105,3 +1105,78 @@ fn code_cursor_is_sorted_and_matches_for_each_entry() {
     assert_eq!(via_cursor[0].0, "", "空码（根为终止态）先出");
     let _ = std::fs::remove_file(&p);
 }
+
+/// 文本池混淆：版本字段最高位置位、池里搜不到明文词条；精确/前缀/全表/简拼查询结果与
+/// 明文版逐条一致（主表与简拼区共享同一个池）。明文文件标志为 0、保持原文可读，两种格式
+/// 在同一进程里并存互不影响。
+#[test]
+fn obfuscated_text_pool_hides_plaintext_and_matches_plain_reader() {
+    let data: &[(&str, &[(&str, i32)])] = &[
+        ("nihao", &[("你好", 100), ("拟好", 20)]),
+        ("ni", &[("你", 500), ("泥", 6)]),
+        ("a", &[("啊", 1)]),
+        ("ab", &[("阿布", 2)]),
+    ];
+    // 明文基线：版本字段最高位为 0，词条明文躺在文件里。
+    let plain = build("wind_obf_plain.wdat", data);
+    let pb = std::fs::read(&plain).unwrap();
+    assert_eq!(u32::from_le_bytes(pb[4..8].try_into().unwrap()), VERSION);
+    assert!(pb.windows("你好".len()).any(|w| w == "你好".as_bytes()));
+    let rp = WdatReader::open(&plain).unwrap();
+    assert!(!rp.is_obfuscated());
+
+    // 混淆版：同一个构建器打开 set_obfuscated，外加简拼区段（与主表共享文本池）。
+    let p = std::env::temp_dir().join("wind_obf_on.wdat");
+    let mut w = WdatWriter::new();
+    w.set_obfuscated(true);
+    for (code, ents) in data {
+        let v: Vec<(String, i32)> = ents.iter().map(|(t, wt)| (t.to_string(), *wt)).collect();
+        w.add(code.to_string(), v);
+    }
+    w.add_abbrev("nh".into(), vec![("nihao".into(), 100)]);
+    w.write(&p).expect("write obfuscated wdat");
+    let ob = std::fs::read(&p).unwrap();
+    assert_eq!(
+        u32::from_le_bytes(ob[4..8].try_into().unwrap()),
+        VERSION | TEXT_POOL_OBFUSCATED
+    );
+    for kw in ["你好", "拟好", "阿布", "啊", "你", "阿", "nihao"] {
+        assert!(
+            !ob.windows(kw.len()).any(|x| x == kw.as_bytes()),
+            "混淆文件里不应出现明文 {kw}"
+        );
+    }
+    let ro = WdatReader::open(&p).unwrap();
+    assert!(ro.is_obfuscated());
+    // 候选查询：与明文逐条一致。
+    let take = |v: Vec<DictEntry>| -> Vec<(String, String, i32, u32)> {
+        v.into_iter()
+            .map(|e| (e.code, e.text, e.weight, e.order))
+            .collect()
+    };
+    for code in ["nihao", "ni", "a", "ab", "n", "zz"] {
+        assert_eq!(take(ro.search(code)), take(rp.search(code)), "search({code})");
+    }
+    assert_eq!(
+        take(ro.search_prefix("n", 10)),
+        take(rp.search_prefix("n", 10)),
+        "search_prefix"
+    );
+    // 简拼区段也经同一个解码池取码。
+    let ab = ro.search_abbrev("nh", 10);
+    assert_eq!(ab.len(), 1);
+    assert_eq!(ab[0].text, "nihao");
+    // 全表遍历与叶游标：文本全部正常解码、无空串。
+    let mut ov = Vec::new();
+    ro.for_each_entry(&mut |c, t, w| ov.push((c.to_string(), t.to_string(), w)));
+    let mut pv = Vec::new();
+    rp.for_each_entry(&mut |c, t, w| pv.push((c.to_string(), t.to_string(), w)));
+    assert_eq!(ov, pv);
+    assert_eq!(ov.len(), 6);
+    for (code, leaf) in ro.codes() {
+        let ents = ro.leaf_entries(leaf);
+        assert!(!ents.is_empty(), "{code} 应有条目");
+        assert!(ents.iter().all(|(t, _, _, _)| !t.is_empty()), "{code} 文本应解码成功");
+    }
+    let _ = (std::fs::remove_file(&plain), std::fs::remove_file(&p));
+}

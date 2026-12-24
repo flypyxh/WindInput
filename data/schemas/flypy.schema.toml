@@ -81,6 +81,8 @@ type = "rime_codetable"
 default = true    # 标记为主词库
 default_weight = 7000
 base_order = 0
+# 文本池轻量混淆：打包发出的主排汉词库生成的 wdat 文本池不以明文存储
+obfuscate_text = true
 
 [[dictionaries]]
 id = "fl"

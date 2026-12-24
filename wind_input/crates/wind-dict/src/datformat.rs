@@ -35,10 +35,27 @@ const MAGIC: [u8; 4] = *b"WDAT";
 //     按新逻辑读会把词当码查主表，故必须 bump。
 // v6：新增 MaxW 段，leaf/entry 偏移整体后移。
 const VERSION: u32 = 6;
+/// 版本字段最高位 = 文本池以轻量掩码编码（仅预置二进制主词库用，见 [`obf_byte`]）。
+///
+/// 不 bump [`VERSION`]：文件结构与查询语义都没变，只是文本池那串字节换了编码。低位仍须等于
+/// [`VERSION`]，故旧程序按 `version != VERSION` 直接拒绝带此位的文件（正合需要——旧版读不了
+/// 混淆词条）；不置位的普通缓存（分类词库、运行时重建）照旧零拷贝直读 mmap，互不影响。
+const TEXT_POOL_OBFUSCATED: u32 = 1 << 31;
 const HEADER_SIZE: usize = 48;
 const LEAF_SIZE: usize = 8;
 const ENTRY_SIZE: usize = 22;
 const CHARMAP_SIZE: usize = 4 + 256 * 4; // 1028
+
+/// 文本池的轻量混淆：按池内偏移生成掩码字节再异或。异或自反，写出与读回共用这一个函数。
+///
+/// 刻意不做加密：目标只是让词条不再以 UTF-8 明文躺在文件里（挡 `strings` / 直接解包抄库），
+/// 密钥就在客户端里，拦不住愿意逆向的人；换来的是读路径只需要一次线性解码、无块结构无随机
+/// 访问限制。偏移参与掩码，同一个字在不同位置不会留下可对齐的相同密文。
+#[inline]
+fn obf_byte(off: usize, b: u8) -> u8 {
+    let x = (off as u32).wrapping_mul(0x9E37_79B1) ^ 0x5A17_3C2D;
+    b ^ ((x ^ (x >> 15) ^ (x >> 7)) as u8)
+}
 
 /// `maxw[s]` 的空子树哨兵。刻意不复用 `i32::MIN` 之外的值：weight 为 i32，
 /// 任何真实条目的 weight 都 > i32::MIN，故该哨兵不会与真实值混淆。
@@ -506,6 +523,8 @@ pub struct WdatBlob {
     a_maxw: Vec<i32>,
     pool_buf: Vec<u8>,
     meta: Option<Vec<u8>>,
+    /// 文本池已按 [`obf_byte`] 编码（版本字段同时置 [`TEXT_POOL_OBFUSCATED`]）。
+    obfuscated: bool,
     dat_size: u32,
     dat_off: u32,
     leaf_off: u32,
@@ -537,7 +556,8 @@ impl WdatBlob {
 
         // Header (48B, LE)。
         f.write_all(&MAGIC)?;
-        f.write_all(&VERSION.to_le_bytes())?;
+        let version = if self.obfuscated { VERSION | TEXT_POOL_OBFUSCATED } else { VERSION };
+        f.write_all(&version.to_le_bytes())?;
         f.write_all(&self.dat_size.to_le_bytes())?;
         f.write_all(&(self.leaves.len() as u32).to_le_bytes())?;
         f.write_all(&self.dat_off.to_le_bytes())?;
@@ -730,6 +750,7 @@ pub struct WdatWriter {
     keys: Vec<(String, Vec<WriteEntry>)>,
     abbrevs: Vec<(String, Vec<WriteEntry>)>,
     meta: Option<Vec<u8>>,
+    obfuscate: bool,
 }
 
 /// 把 `(text, weight)` 列表补上 order：order = 该 code 内的条目序号（0,1,2…）。
@@ -749,7 +770,13 @@ impl WdatWriter {
             keys: Vec::new(),
             abbrevs: Vec::new(),
             meta: None,
+            obfuscate: false,
         }
+    }
+
+    /// 文本池按 [`obf_byte`] 编码写出（见 [`TEXT_POOL_OBFUSCATED`]）。默认关闭=明文直写。
+    pub fn set_obfuscated(&mut self, on: bool) {
+        self.obfuscate = on;
     }
 
     /// 追加一个 code 的候选（`(text, weight)`）。order 按 code 内序号自动补全（向后兼容旧语义）。
@@ -820,6 +847,7 @@ impl WdatWriter {
         let sort_ms = t_all.elapsed().as_millis() as u64;
         let mut sw = WdatStreamWriter::new();
         sw.sort_ms = sort_ms;
+        sw.set_obfuscated(self.obfuscate);
         for (code, ents) in keys {
             sw.push_code(
                 &code,
@@ -855,6 +883,8 @@ pub struct WdatStreamWriter {
     a_entries: Vec<DatEntryRow>,
     a_entry_byte_off: u32,
     meta: Option<Vec<u8>>,
+    /// 文本池按 [`obf_byte`] 编码（默认 false = 明文）。
+    obfuscate: bool,
     /// 由 [`WdatWriter::build`] 填入，只进 debug 打点。
     sort_ms: u64,
 }
@@ -880,8 +910,14 @@ impl WdatStreamWriter {
             a_entries: Vec::new(),
             a_entry_byte_off: 0,
             meta: None,
+            obfuscate: false,
             sort_ms: 0,
         }
+    }
+
+    /// 文本池按 [`obf_byte`] 编码写出（见 [`TEXT_POOL_OBFUSCATED`]）。默认关闭=明文直写。
+    pub fn set_obfuscated(&mut self, on: bool) {
+        self.obfuscate = on;
     }
 
     fn last_span<'b>(buf: &'b [u8], spans: &[(u32, u16)]) -> Option<&'b [u8]> {
@@ -1010,6 +1046,7 @@ impl WdatStreamWriter {
             "wdat section: DAT built"
         );
         drop(codes);
+        let obfuscate = self.obfuscate;
         let Self {
             pool,
             codes_buf,
@@ -1045,7 +1082,17 @@ impl WdatStreamWriter {
         drop((abbrevs_buf, abbrev_spans));
         let t_abbrev = t_all.elapsed();
 
-        let blob = assemble_blob(dat, leaves, entries, a_dat, a_leaves, a_entries, pool, meta);
+        let blob = assemble_blob(
+            dat,
+            leaves,
+            entries,
+            a_dat,
+            a_leaves,
+            a_entries,
+            pool,
+            meta,
+            obfuscate,
+        );
         tracing::debug!(
             keys = blob.leaves.len(),
             entries = blob.entries.len(),
@@ -1074,15 +1121,23 @@ fn assemble_blob(
     a_entries: Vec<DatEntryRow>,
     pool: StringPool,
     meta: Option<Vec<u8>>,
+    obfuscate: bool,
 ) -> WdatBlob {
     // 池的索引到这里就没用了（去重只发生在构建期），显式解构让那 8B×槽数 立刻归还
     // ——65 万条约 10 MB，而下面还要把整个文件写一遍。
     let StringPool {
-        buf: pool_buf,
+        buf: mut pool_buf,
         slots,
         filled: _,
     } = pool;
     drop(slots);
+    // 文本池是唯一被混淆的区段：索引、偏移、条目结构都保持原样，读侧照常二分定位。
+    // 在池建成后一次性编码（池内去重仍按明文比较），只此一遍、O(pool)。
+    if obfuscate {
+        for (i, b) in pool_buf.iter_mut().enumerate() {
+            *b = obf_byte(i, *b);
+        }
+    }
 
     // MaxW 段（v6 剪枝上界），与各自的 DAT 同长。
     let maxw = compute_maxw(&dat, &leaves, &entries);
@@ -1139,6 +1194,7 @@ fn assemble_blob(
         a_maxw,
         pool_buf,
         meta,
+        obfuscated: obfuscate,
         dat_size,
         dat_off,
         leaf_off,
@@ -1325,6 +1381,8 @@ pub struct WdatReader {
     path: std::path::PathBuf,
     leaf_count: u32,
     str_off: usize, // 共享字符串池（主表与简拼共用）
+    /// 文本池混淆时的解码副本（仅 `TEXT_POOL_OBFUSCATED` 置位的文件有；`None` = 明文直读 mmap）。
+    decoded_pool: Option<Vec<u8>>,
     main: DatView,
     abbrev: Option<DatView>, // 简拼区段（声母缩写，独立 DAT，不污染全拼前缀查询）
 }
@@ -1344,9 +1402,14 @@ impl WdatReader {
         let rd = |off: usize| u32::from_le_bytes(mmap[off..off + 4].try_into().unwrap());
         // 版本必须匹配：v2→v3 EntryRecord 由 10→14B，旧缓存若按新步长解析会读到错乱候选。
         // 校验失败即 bail，调用方（cached/load_merged_dicts）捕获 Err 后回退重建，自动升级缓存。
-        let version = rd(4);
+        // 最高位单独表示文本池混淆（见 [`TEXT_POOL_OBFUSCATED`]），不参与版本号比较。
+        let raw_version = rd(4);
+        let obfuscated = raw_version & TEXT_POOL_OBFUSCATED != 0;
+        let version = raw_version & !TEXT_POOL_OBFUSCATED;
         if version != VERSION {
-            anyhow::bail!("wdat version mismatch: file={version}, expected={VERSION} (需重建缓存)");
+            anyhow::bail!(
+                "wdat version mismatch: file={raw_version}, expected={VERSION} (需重建缓存)"
+            );
         }
         let dat_size = rd(8);
         let leaf_count = rd(12);
@@ -1377,13 +1440,32 @@ impl WdatReader {
         // 主区段越界校验。v6 起 base/check/maxw 三段等长依次排列。
         let check_off = dat_off + dat_size as usize * 4;
         let maxw_off = check_off + dat_size as usize * 4;
+        // 文本池紧跟在条目区后，到简拼区段（若有）或主 CharMap 为止；两段共享同一个池。
+        let str_end = if abbrev_off != 0 { abbrev_off } else { char_map_off };
         if maxw_off + dat_size as usize * 4 > file_len
             || char_map_off + CHARMAP_SIZE > file_len
             || leaf_off > file_len
             || str_off > file_len
+            || str_end < str_off
+            || str_end > file_len
         {
             anyhow::bail!("wdat offsets out of range");
         }
+        // 文本池混淆：整池一次解码到堆（池只装去重后的字符串，约 0.5 MB，远小于整文件），
+        // 之后 read_string 仍借 &str、零分配——热路径不因解码多一次拷贝。明文文件走 None，
+        // 行为与成本与从前逐字节相同。
+        let decoded_pool = if obfuscated {
+            let mut pool = mmap[str_off..str_end].to_vec();
+            for (i, b) in pool.iter_mut().enumerate() {
+                *b = obf_byte(i, *b);
+            }
+            if std::str::from_utf8(&pool).is_err() {
+                anyhow::bail!("wdat 文本池解码后不是合法 UTF-8（文件损坏）");
+            }
+            Some(pool)
+        } else {
+            None
+        };
         let (char_map, rev_map, max_code) = read_charmap(char_map_off);
         let main = DatView {
             dat_off,
@@ -1427,17 +1509,19 @@ impl WdatReader {
         };
 
         info!(
-            "Opened wdat: {} ({} keys, dat_size={}, abbrev={})",
+            "Opened wdat: {} ({} keys, dat_size={}, abbrev={}, obfuscated={})",
             path.display(),
             leaf_count,
             dat_size,
-            abbrev.is_some()
+            abbrev.is_some(),
+            obfuscated
         );
         Ok(Self {
             mmap,
             path: path.to_path_buf(),
             leaf_count,
             str_off,
+            decoded_pool,
             main,
             abbrev,
         })
@@ -1445,6 +1529,12 @@ impl WdatReader {
 
     pub fn key_count(&self) -> u32 {
         self.leaf_count
+    }
+
+    /// 文本池是否混淆编码（版本字段最高位置位）。供缓存层判断现有缓存是否满足
+    /// `obfuscate_text` 要求。
+    pub fn is_obfuscated(&self) -> bool {
+        self.decoded_pool.is_some()
     }
 
     /// 本 reader 映射的 wdat 文件路径（见字段注释：供二级缓存认源）。
@@ -1511,7 +1601,16 @@ impl WdatReader {
     }
 
     fn read_string(&self, off: u32, len: u16) -> &str {
-        let start = self.str_off + off as usize;
+        let start = off as usize;
+        let end = start + len as usize;
+        // 混淆文件读打开时已解码好的池副本；明文文件走下面的 mmap 切片（零拷贝原路）。
+        if let Some(pool) = &self.decoded_pool {
+            if end > pool.len() {
+                return "";
+            }
+            return std::str::from_utf8(&pool[start..end]).unwrap_or("");
+        }
+        let start = self.str_off + start;
         let end = start + len as usize;
         if end > self.mmap.len() {
             return "";
