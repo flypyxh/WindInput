@@ -63,8 +63,6 @@ $CC("[四码空码清]", config.set("schema.codetable.clear_on_empty_max", "true
 $CC("[不清]", config.set("schema.codetable.clear_on_empty_max", "false"))	oqm
 $CC("[浮标]", config.set("ui.status.enabled", "true"))	ofb
 $CC("[不显]", config.set("ui.status.enabled", "false"))	ofb
-$CC("[shift+space全半角]", config.set("keys.toggle_full_width", "shift+space"))	oqbj
-$CC("[关闭]", config.set("keys.toggle_full_width", "none"))	oqbj
 $CC("[数字标点]", config.set("input.punct.smart_after_digit", "true"))	osz
 $CC("[关闭]", config.set("input.punct.smart_after_digit", "false"))	osz
 $CC("[安装目录]", open("${APP_DIR}"))	oav
@@ -98,7 +96,6 @@ $CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "
 $CC("[计算器]", proc.run("calc.exe"))	ojs		windows
 $CC("[计算器]", proc.run("open", "-a", "Calculator"))	ojs		darwin
 $CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))	ojs		linux
-
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oui		windows
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oiu		windows
 $CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))	oui		darwin

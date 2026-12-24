@@ -36,8 +36,6 @@ $CC("⇥", key.seq("End"))	n
 $CC("[Emoji]", ime.rs("oi``", page=1))	mm
 $CC("[Q表情]", ime.rs("oq``", page=1, wildcard_single=false))	mq
 $CC("[W表情]", ime.rs("ow``", page=1, wildcard_single=false))	mw
-
-
 🤤	me
 🔥	mr
 🤭	mt
@@ -52,7 +50,6 @@ $CC("[W表情]", ime.rs("ow``", page=1, wildcard_single=false))	mw
 🐷	mv
 🙏	mb
 🐮	mn
-
 😵	my
 🤝	mu
 🍚	mi

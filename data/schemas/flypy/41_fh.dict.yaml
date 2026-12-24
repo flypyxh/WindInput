@@ -108,7 +108,6 @@ $CC("Q可爱", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sl
 $CC("Q口罩", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("K"), key.sleep(150), key.tap("Z"), key.sleep(150), key.tap("H"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqkv
 $CC("Q傲慢", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("M"), ime.set("cn-en", "on"))	oqam
 $CC("Q爱情", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("A"), key.sleep(150), key.tap("I"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqaq
-$CC("Q拜托", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("T"), ime.set("cn-en", "on"))	oqbt
 $CC("Q抱拳", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("Q"), ime.set("cn-en", "on"))	oqbq
 $CC("Q鄙视", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("S"), ime.set("cn-en", "on"))	oqbu
 $CC("Q便便", ime.set("cn-en", "off"), key.sleep(150), key.tap("Slash"), key.sleep(150), key.tap("B"), key.sleep(150), key.tap("B"), ime.set("cn-en", "on"))	oqbb
