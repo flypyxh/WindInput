@@ -1,25 +1,21 @@
 name: Release
 
-# 三平台发布。两种触发:
-#   - push tag v*        → 产出草稿 Release(附 Windows Setup.exe/Portable.zip + macOS .pkg
-#                          + Linux .deb(amd64/arm64) + 试验性 .rpm(x86_64/aarch64) + .sha256)
-#   - workflow_dispatch  → 只产出可测 artifact(不发 Release),供合并前多平台实测
+# Windows x64 安装包的发布流水线(并负责建草稿 Release)。两种触发:
+#   - push tag v*        → 产 Windows x64 Setup.exe/Portable.zip + .sha256 并建草稿 Release;
+#                          ARM64 / Linux / macOS 由各自独立工作流并行构建后挂到同一个草稿
+#   - workflow_dispatch  → 只产出可测 artifact(不发 Release)
 #
 # 作业编排(为什么是多个 job 而不是一个):
 #   prep           → 定版本号。各平台的产物文件名都带版本,必须同源一次算出;各自算会在
 #                    手动触发时因 sha 截取口径漂移而产出对不上号的几套文件名。
 #   build-windows  → windows-2022 原生 MSVC,产 Setup.exe + Portable.zip
-#   build-windows-arm64 → 同一台 windows-2022 x64 runner 上用原生 MSVC 交叉编 ARM64(dev.ps1 -Arch arm64),
-#                    产 WindInput-Setup-<版本>-arm64.exe + Portable-<版本>-arm64.zip。ARM64 是独立的 -arm64 正式包,
-#                    与 x64 同版同发、同为硬依赖。为什么不用 windows-11-arm 见该 job 注释。
-#   build-macos    → 已拆出:见 release-macos.yml(独立工作流、默认 macos-15,产物挂到同一草稿 Release)。
-#                    原因:macOS arm64 runner 池容量紧张时常排队 15 分钟拿不到机器,留在本文件里
-#                    会连累 Windows / ARM64 / Linux 一起失败或整条重来。
-#   build-linux    → 调 linux-build.yml:ubuntu-22.04 / 22.04-arm 原生 runner 各产一个 .deb,另在 Fedora 容器里打 .rpm(试验性,失败只告警)。
-#                    **任一 Linux 架构失败都不建草稿**,Windows / Linux 同版同发。
-#                    想先单独发 Linux 包 / 补包:release-linux.yml(手动触发,填本 tag)。
-#   publish        → 汇总 Windows(x64/ARM64)/ Linux 的 artifact,建**一个**草稿 Release;
-#                    macOS .pkg 由 release-macos.yml 的 attach 随后(或提前)挂到同一个草稿上。
+#   publish        → 汇总本 run 的 Windows x64 artifact,建**一个**草稿 Release(正文/Release Notes 在此生成)。
+#
+# 其他平台已各自拆成独立工作流(互不阻塞、可单独触发/重试/补包,共用 concurrency 组 release-<tag>):
+#   release-windows-arm64.yml → Windows ARM64(Setup/Portable -arm64)
+#   release-linux.yml         → Linux .deb(amd64/arm64)+ 试验性 .rpm(reusable: linux-build.yml)
+#   release-macos.yml         → macOS 通用二进制 .pkg(默认 macos-15)
+# 任一方先跑完都会先建草稿,其余工作流(含本文件的 publish)复用该草稿并追加/覆盖各自产物。
 #
 # ⚠️ 创建 Release 必须收口到单个 job。softprops/action-gh-release 是「先查是否存在、
 #   不存在则创建」,两个 build job 各自调它就是标准的 TOCTOU —— 并发下会建出两个草稿,
@@ -39,7 +35,7 @@ on:
     tags: ['v*']
   # 手动触发:走完整打包,只产出可测 artifact,不发 Release。
   # 发版前在 main 上先跑一次,可预热 rust-cache(缓存按 ref 隔离,tag 只读得到 main 的缓存,
-  # 否则发版冷编译,Windows 多约 8 分钟、macOS 多约 4 分钟)。
+  # 否则发版冷编译,Windows 多约 8 分钟)。
   workflow_dispatch: {}
 
 permissions:
@@ -171,127 +167,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # ───────────────────────── Windows ARM64 ─────────────────────────
-  # ARM64 单独成包(不做 x64+ARM64 通用包),设计见 docs/design/windows-arm64.md。
-  #
-  # runner 选择:windows-2022(x64)+ 原生 MSVC 交叉编 ARM64,而不是 windows-11-arm 原生 runner。
-  #   · 与编译机(x64 + MSVC,dev.ps1 -Arch arm64 的验证环境)同一条路径,已实测能出完整 ARM64 包;
-  #   · windows-2022 镜像明确带 VC.Tools.ARM64 / VC.Tools.ARM64EC(ARM64X 转发器必需)与 LLVM clang(ring 在
-  #     aarch64-windows 上强制用 clang),并与 x64 job 共用镜像与缓存口径;
-  #   · windows-11-arm 对本仓(public)免费可用,但其镜像清单里没有列出 x64/x86 目标的 C++ 交叉工具,
-  #     而 ARM64 包的 TSF 需要同时产 x64 / x86 实现 DLL,未经实测不冒这个险。要改用它先在分支上跑通。
-  #   原生 ARM64 机器上的冒烟(注册转发器、x64 宿主经转发器加载)CI 做不了,靠发版前的靶机验证。
-  build-windows-arm64:
-    name: Windows ARM64 安装包
-    needs: prep
-    runs-on: windows-2022
-    env:
-      BUILD_VERSION: ${{ needs.prep.outputs.version }}
-    steps:
-      - name: 检出 WindInput
-        uses: actions/checkout@v7
-        with:
-          path: WindInput
-      - name: 检出 wind-installer
-        uses: actions/checkout@v7
-        with:
-          repository: huanfeng/wind-installer
-          path: wind-installer
-      - name: 检出 wind-portable
-        uses: actions/checkout@v7
-        with:
-          repository: huanfeng/wind-portable
-          path: wind-portable
-      - name: 检出 wind-setting
-        uses: actions/checkout@v7
-        with:
-          repository: flypyxh/wind-setting
-          path: wind-setting
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-pc-windows-msvc
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # ARM64 与 x64 的 target 目录不同,缓存键单独加后缀避免互相覆盖
-          key: arm64
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            WindInput/wind_input
-            wind-installer
-            wind-portable
-            wind-setting
-
-      - name: 写入 docs/VERSION
-        shell: bash
-        working-directory: WindInput
-        run: printf '%s' "$BUILD_VERSION" > docs/VERSION
-
-      # 脚本自测(PE 工具 / 升级清单合并),先于耗时的构建,挂了早停
-      - name: 脚本单测
-        shell: pwsh
-        working-directory: WindInput
-        run: python -m unittest discover -s scripts/tests -p "test_*.py"
-
-      # -Arch arm64 8 = 全构建(产物落 build_arm64\,内含 PE 架构校验:转发器 ARM64X、三份实现、其余 ARM64)
-      #                + 打包 → dist\WindInput-Setup-<版本>-arm64.exe(+ .sha256 + latest-arm64.json 片段)
-      - name: 构建并打包 ARM64 安装程序
-        shell: pwsh
-        working-directory: WindInput
-        run: .\scripts\dev.ps1 -Arch arm64 8
-
-      - name: 打包 ARM64 便携版压缩包
-        shell: pwsh
-        working-directory: WindInput
-        run: .\scripts\dev.ps1 -Arch arm64 9s
-
-      # 与 x64 同理:中转的是打包之前的散件,签名夹在打包中间。文件名带 -arm64,stage.json 带 arch,
-      # unstage 时按 -Arch 硬校验,防止把 ARM64 散件还原进 x64 的 build\。
-      - name: 打包 ARM64 发布中转产物
-        shell: pwsh
-        working-directory: WindInput
-        run: .\scripts\dev.ps1 -Arch arm64 stage
-
-      - name: 上传 Windows ARM64 产物
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-windows-arm64
-          path: |
-            WindInput/dist/FlyPY-Setup-*-arm64.exe
-            WindInput/dist/FlyPY-Setup-*-arm64.exe.sha256
-            WindInput/dist/FlyPY-Portable-*-arm64.zip
-            WindInput/dist/FlyPY-Portable-*-arm64.zip.sha256
-          if-no-files-found: error
-          retention-days: 14
-
-      # 单列 artifact,理由同 stage-windows(不能混进 dist-*,否则会出现在 Release 下载列表)
-      - name: 上传 ARM64 中转产物
-        uses: actions/upload-artifact@v7
-        with:
-          name: stage-windows-arm64
-          path: WindInput/dist/FlyPY-Stage-*-arm64.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  # ───────────────────────── Linux ─────────────────────────
-  build-linux:
-    name: Linux 安装包
-    needs: prep
-    uses: ./.github/workflows/linux-build.yml
-    with:
-      version: ${{ needs.prep.outputs.version }}
-
   # ───────────────────────── 汇总发布 ─────────────────────────
   publish:
     name: 创建草稿 Release
-    # Linux 与另两个平台一样是硬依赖:曾经让它不阻塞、发布后再单独挂包,结果是 Linux 一挂
-    # 草稿照样只带 Windows / macOS,全靠人记得核对。依赖它之后,Linux 失败 → 不建草稿 →
-    # 「Re-run failed jobs」会连同 publish 一起跑**第一次**,不存在覆盖已签名产物 / 人工改过
-    # 的正文的问题(那只在 publish 已经成功过之后重跑才会发生)。
-    needs: [prep, build-windows, build-windows-arm64, build-linux]
+    # ARM64 / Linux / macOS 已各自独立成工作流,不再作为本 job 的前置:它们失败不影响 Windows x64
+    # 建草稿(缺的包之后用对应工作流 -f tag=vX 单独补挂)。本 job 只依赖 prep + build-windows,
+    # 因此「Re-run failed jobs」不会重复覆盖已签名产物或人工改过的正文(那只在 publish 已成功后重跑才会发生)。
+    needs: [prep, build-windows]
     if: github.ref_type == 'tag'
-    # 与 release-linux.yml 的 attach 共用一个组(先查后建 Release 是 TOCTOU)
+    # 与 release-windows-arm64.yml / release-linux.yml / release-macos.yml 的 attach 共用一个组
+    # (先查后建 Release 是 TOCTOU)
     concurrency:
       group: release-${{ github.ref_name }}
       cancel-in-progress: false
@@ -310,41 +195,15 @@ jobs:
         with:
           name: dist-windows
           path: dist
-      - name: 下载 Windows ARM64 产物
-        uses: actions/download-artifact@v8
-        with:
-          name: dist-windows-arm64
-          path: dist
-      - name: 下载 Linux 产物
-        uses: actions/download-artifact@v8
-        with:
-          pattern: dist-linux-*
-          merge-multiple: true
-          path: dist
 
       - name: 核对产物齐全
         run: |
           ls -lh dist
-          # 少了任何一个都说明某个 build job 悄悄产出了空目录 —— 与其发一个缺平台的
+          # 少了任何一个都说明 build-windows 悄悄产出了空目录 —— 与其发一个缺包的
           # Release,不如在这里失败。
-          # macOS 的 .pkg 不在本 run 的产物里(见 release-macos.yml 的 attach),不在此核对。
-          for pat in "FlyPY-Setup-*.exe" "FlyPY-Portable-*.zip"; do
-            # shellcheck disable=SC2086
-            ls dist/$pat >/dev/null 2>&1 || { echo "缺产物: $pat" >&2; exit 1; }
-          done
-          # ARM64 是独立的 -arm64 正式包,与 x64 同版同发:精确文件名核对(上面的通配会把 -arm64 也算进去,
-          # x64 缺失时会被 arm64 的同名模式掩盖)
-          for f in "FlyPY-Setup-${BUILD_VERSION}.exe" "FlyPY-Portable-${BUILD_VERSION}.zip" \
-                   "FlyPY-Setup-${BUILD_VERSION}-arm64.exe" "FlyPY-Portable-${BUILD_VERSION}-arm64.zip"; do
+          # ARM64 / Linux / macOS 的包不在本 run 的产物里(各自由独立工作流的 attach 挂到草稿),不在此核对。
+          for f in "FlyPY-Setup-${BUILD_VERSION}.exe" "FlyPY-Portable-${BUILD_VERSION}.zip"; do
             [ -f "dist/$f" ] && [ -f "dist/$f.sha256" ] || { echo "缺产物或校验文件: $f" >&2; exit 1; }
-          done
-          # Linux 两个架构都要(release-published 也是两个都在才同步 R2,只来一个等于没发)
-          for a in amd64 arm64; do
-            [ -f "dist/FlyPY-${BUILD_VERSION}-linux-${a}.deb" ] || { echo "缺产物: linux-${a}.deb" >&2; exit 1; }
-          done
-          # rpm 是试验性产物(linux-build.yml 的 rpm 任务 continue-on-error):缺了只告警,不拦发布
-          for a in x86_64 aarch64; do
-            [ -f "dist/FlyPY-${BUILD_VERSION}-linux-${a}.rpm" ] || echo "::warning::缺 linux-${a}.rpm(rpm 任务失败?Release 将不带该 rpm)"
           done
 
       # Windows 产物在 CI 上【必然未签名】—— 云签名的会话要做二次验证、只活 2 小时、

@@ -1,0 +1,201 @@
+name: Release Windows ARM64
+
+# Windows ARM64 安装包的独立入口——「各平台各自独立构建」：ARM64 不再和 Windows x64 / Linux 挤在
+# 同一个运行里，可单独触发、单独重试、单独补包。
+#   gh workflow run release-windows-arm64.yml                        # 不填 tag:只产出可测 artifact,不发 Release
+#   gh workflow run release-windows-arm64.yml -f tag=v0.123.0        # 构建该 tag 的源码,并把 arm64 包挂到该 tag 的 Release
+#                                                                    # (Release 不存在则建草稿,不直接发布)
+#   gh workflow run release-windows-arm64.yml -f version=1.26.12.137 # 指定正式版本号(不经 tag)
+#
+# tag 推送(v*)也会自动触发本工作流:release.yml 不再构建 ARM64,草稿 Release 由 release.yml 的
+# publish 建出(Windows x64),本工作流构建完再把 arm64 产物挂上去(gh release upload --clobber);
+# 若本工作流先跑完,则由它先建草稿,release.yml 的 publish 复用该草稿并覆盖正文为正式 Release Notes。
+# 所有挂包工作流共用 concurrency 组 release-<tag>,不会并发建出两个草稿。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "把 arm64 包挂到该 tag 的 Release(如 v0.123.0,tag 须已存在);留空只产出 artifact"
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "直接指定构建版本号(如 1.26.12.137);留空则走 tag / dev 占位逻辑"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read            # 默认只读;仅 attach job 提权到 write
+
+jobs:
+  prep:
+    name: 确定版本号
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - id: v
+        env:
+          IN_TAG: ${{ inputs.tag }}
+          IN_VERSION: ${{ inputs.version }}
+          PUSH_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          TAG_EFF="${IN_TAG:-$PUSH_TAG}"
+          for f in scripts/dev.ps1; do
+            [ -f "$f" ] || { echo "::error::${TAG_EFF:-当前提交} 的源码里没有 $f——该 tag 早于 ARM64 构建接入，不能用本工作流补包。"; exit 1; }
+          done
+          if [ -n "$IN_VERSION" ]; then
+            V="$IN_VERSION"                                             # 手动指定正式版本号(不经 tag,不建 Release)
+          elif [ -n "$TAG_EFF" ]; then
+            V="${TAG_EFF#v}"
+          else
+            V="$(tr -d '[:space:]' < docs/VERSION)-dev.${GITHUB_SHA:0:8}"   # 手动触发:开发占位版本
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "build version = $V"
+
+  # ───────────────────────── Windows ARM64 ─────────────────────────
+  # ARM64 单独成包(不做 x64+ARM64 通用包),设计见 docs/design/windows-arm64.md。
+  #
+  # runner 选择:windows-2022(x64)+ 原生 MSVC 交叉编 ARM64,而不是 windows-11-arm 原生 runner。
+  #   · 与编译机(x64 + MSVC,dev.ps1 -Arch arm64 的验证环境)同一条路径,已实测能出完整 ARM64 包;
+  #   · windows-2022 镜像明确带 VC.Tools.ARM64 / VC.Tools.ARM64EC(ARM64X 转发器必需)与 LLVM clang(ring 在
+  #     aarch64-windows 上强制用 clang),并与 x64 job 共用镜像与缓存口径;
+  #   · windows-11-arm 对本仓(public)免费可用,但其镜像清单里没有列出 x64/x86 目标的 C++ 交叉工具,
+  #     而 ARM64 包的 TSF 需要同时产 x64 / x86 实现 DLL,未经实测不冒这个险。要改用它先在分支上跑通。
+  #   原生 ARM64 机器上的冒烟(注册转发器、x64 宿主经转发器加载)CI 做不了,靠发版前的靶机验证。
+  build-windows-arm64:
+    name: Windows ARM64 安装包
+    needs: prep
+    runs-on: windows-2022
+    env:
+      BUILD_VERSION: ${{ needs.prep.outputs.version }}
+    steps:
+      - name: 检出 WindInput
+        uses: actions/checkout@v7
+        with:
+          path: WindInput
+      - name: 检出 wind-installer
+        uses: actions/checkout@v7
+        with:
+          repository: huanfeng/wind-installer
+          path: wind-installer
+      - name: 检出 wind-portable
+        uses: actions/checkout@v7
+        with:
+          repository: huanfeng/wind-portable
+          path: wind-portable
+      - name: 检出 wind-setting
+        uses: actions/checkout@v7
+        with:
+          repository: flypyxh/wind-setting
+          path: wind-setting
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # ARM64 与 x64 的 target 目录不同,缓存键单独加后缀避免互相覆盖
+          key: arm64
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: |
+            WindInput/wind_input
+            wind-installer
+            wind-portable
+            wind-setting
+
+      - name: 写入 docs/VERSION
+        shell: bash
+        working-directory: WindInput
+        run: printf '%s' "$BUILD_VERSION" > docs/VERSION
+
+      # 脚本自测(PE 工具 / 升级清单合并),先于耗时的构建,挂了早停
+      - name: 脚本单测
+        shell: pwsh
+        working-directory: WindInput
+        run: python -m unittest discover -s scripts/tests -p "test_*.py"
+
+      # -Arch arm64 8 = 全构建(产物落 build_arm64\,内含 PE 架构校验:转发器 ARM64X、三份实现、其余 ARM64)
+      #                + 打包 → dist\WindInput-Setup-<版本>-arm64.exe(+ .sha256 + latest-arm64.json 片段)
+      - name: 构建并打包 ARM64 安装程序
+        shell: pwsh
+        working-directory: WindInput
+        run: .\scripts\dev.ps1 -Arch arm64 8
+
+      - name: 打包 ARM64 便携版压缩包
+        shell: pwsh
+        working-directory: WindInput
+        run: .\scripts\dev.ps1 -Arch arm64 9s
+
+      # 与 x64 同理:中转的是打包之前的散件,签名夹在打包中间。文件名带 -arm64,stage.json 带 arch,
+      # unstage 时按 -Arch 硬校验,防止把 ARM64 散件还原进 x64 的 build\。
+      - name: 打包 ARM64 发布中转产物
+        shell: pwsh
+        working-directory: WindInput
+        run: .\scripts\dev.ps1 -Arch arm64 stage
+
+      - name: 上传 Windows ARM64 产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-windows-arm64
+          path: |
+            WindInput/dist/FlyPY-Setup-*-arm64.exe
+            WindInput/dist/FlyPY-Setup-*-arm64.exe.sha256
+            WindInput/dist/FlyPY-Portable-*-arm64.zip
+            WindInput/dist/FlyPY-Portable-*-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      # 单列 artifact,理由同 stage-windows(不能混进 dist-*,否则会出现在 Release 下载列表)
+      - name: 上传 ARM64 中转产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: stage-windows-arm64
+          path: WindInput/dist/FlyPY-Stage-*-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # ───────────────────────── 挂到 Release(填了 tag 或 tag 推送才跑) ─────────────────────────
+  attach:
+    name: 挂 ARM64 包到 Release
+    needs: [prep, build-windows-arm64]
+    if: inputs.tag != '' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # 与 release.yml 的 publish / release-macos.yml / release-linux.yml 共用同一个组：先查后建 Release 是 TOCTOU
+    concurrency:
+      group: release-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+      VERSION: ${{ needs.prep.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-windows-arm64
+          path: dist
+      - name: 核对 arm64 产物齐全
+        run: |
+          ls -lh dist
+          for f in "FlyPY-Setup-${VERSION}-arm64.exe" "FlyPY-Portable-${VERSION}-arm64.zip"; do
+            [ -f "dist/$f" ] && [ -f "dist/$f.sha256" ] || { echo "缺产物或校验文件: $f" >&2; exit 1; }
+          done
+      # Release 不存在就建草稿(不发布):草稿由人工审过再点 Publish;release.yml 的 publish 对同一
+      # tag 建 Release 时会复用这个草稿并把正文换成正式 Release Notes。
+      - name: 创建或更新 Release 并上传
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            PRE=(); [[ "$VERSION" == *-* ]] && PRE=(--prerelease)
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft "${PRE[@]}"               --verify-tag --title "小鹤音形 v${VERSION}"               --notes "小鹤音形 Windows ARM64 测试版安装包。Windows x64 / Linux / macOS 安装包随后补充。"
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*

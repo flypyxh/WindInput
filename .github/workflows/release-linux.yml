@@ -1,14 +1,19 @@
 name: Release Linux
 
-# Linux 安装包的独立入口(手动触发)——「Linux 先独立发包」,不必等 Windows / macOS 两条重流水线:
+# Linux 安装包的独立入口——「各平台各自独立构建」:Linux 不再混在 release.yml 里,可单独触发、
+# 单独重试、单独补包:
 #   gh workflow run release-linux.yml                       # 不填 tag:只产出可测 artifact,不发 Release
 #   gh workflow run release-linux.yml -f tag=v0.123.0       # 构建该 tag 的源码,.deb 挂到该 tag 的 Release
 #                                                           # (Release 不存在则建草稿,不直接发布)
-# 构建流水线本体在 linux-build.yml(与 release.yml 共用,为什么拆开见该文件头)。
+# 构建流水线本体在 linux-build.yml(reusable,为什么拆开见该文件头)。
 #
-# 之后 tag 推送触发 release.yml 时会对同一个 tag 再构建一遍 Linux 并 --clobber 式覆盖同名资产,
-# 与独立发的包不冲突(版本号同源于 tag)。
+# tag 推送(v*)也会自动触发本工作流:release.yml 不再构建 Linux,草稿 Release 由 release.yml 的
+# publish 建出(Windows x64),本工作流构建完再把 .deb / .rpm 挂上去(gh release upload --clobber);
+# 若本工作流先跑完,则由它先建草稿,release.yml 的 publish 复用该草稿并覆盖正文为正式 Release Notes。
+# 所有挂包工作流共用 concurrency 组 release-<tag>,不会并发建出两个草稿。
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -44,16 +49,18 @@ jobs:
         env:
           IN_TAG: ${{ inputs.tag }}
           IN_VERSION: ${{ inputs.version }}
+          PUSH_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
+          TAG_EFF="${IN_TAG:-$PUSH_TAG}"
           # 工作流文件取自触发时选的分支，构建脚本却取自 tag 的源码：早于 Linux 接入的 tag 里没有它们，
           # 与其在构建深处报「找不到文件」，不如这里说清楚。
           for f in scripts/linux/build-deb.sh scripts/linux/verify-deb.sh; do
-            [ -f "$f" ] || { echo "::error::${IN_TAG:-当前提交} 的源码里没有 $f——该 tag 早于 Linux 接入，不能用本工作流补包。"; exit 1; }
+            [ -f "$f" ] || { echo "::error::${TAG_EFF:-当前提交} 的源码里没有 $f——该 tag 早于 Linux 接入，不能用本工作流补包。"; exit 1; }
           done
           if [ -n "$IN_VERSION" ]; then
             V="$IN_VERSION"                                             # 手动指定正式版本号(不经 tag,不建 Release)
-          elif [ -n "$IN_TAG" ]; then
-            V="${IN_TAG#v}"
+          elif [ -n "$TAG_EFF" ]; then
+            V="${TAG_EFF#v}"
           else
             V="$(tr -d '[:space:]' < docs/VERSION)-dev.${GITHUB_SHA:0:8}"   # 手动触发:开发占位版本
           fi
@@ -69,21 +76,22 @@ jobs:
       ref: ${{ inputs.tag }}
       setting_ref: ${{ inputs.setting_ref }}
 
-  # ───────────────────────── 挂到指定 tag 的 Release(填了 tag 才跑) ─────────────────────────
+  # ───────────────────────── 挂到 Release(填了 tag 或 tag 推送才跑) ─────────────────────────
   attach:
-    name: 挂到 Release ${{ inputs.tag }}
+    name: 挂 Linux 包到 Release
     needs: [prep, build]
-    if: inputs.tag != ''
+    if: inputs.tag != '' || github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     permissions:
       contents: write
-    # 与 release.yml 的 publish 共用一个组：先查后建 Release 是 TOCTOU，并发会建出两个草稿
+    # 与 release.yml 的 publish / release-windows-arm64.yml / release-macos.yml 共用同一个组：
+    # 先查后建 Release 是 TOCTOU，并发会建出两个草稿
     concurrency:
-      group: release-${{ inputs.tag }}
+      group: release-${{ inputs.tag || github.ref_name }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       VERSION: ${{ needs.prep.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
@@ -98,7 +106,7 @@ jobs:
             [ -f "dist/FlyPY-${VERSION}-linux-${a}.deb" ] || { echo "缺 $a 的 .deb" >&2; exit 1; }
           done
       # Release 不存在就建草稿(不发布):草稿由人工审过再点 Publish;后续 release.yml 对同一 tag
-      # 建 Release 时会复用这个草稿并追加 Windows / macOS 产物。
+      # 建 Release 时会复用这个草稿并把正文换成正式 Release Notes。
       - name: 创建或更新 Release 并上传
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
