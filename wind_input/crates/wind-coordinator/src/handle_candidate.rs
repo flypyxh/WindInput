@@ -4229,6 +4229,23 @@ impl Coordinator {
         }
     }
 
+    /// CapsLock 可选第二整句上屏：仅整句多行态生效，取整句块第 2 条直接上屏。
+    pub(crate) fn capslock_sentence_second_action(&self) -> Option<KeyAction> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.sentence_multi_mode(&state) {
+            return None;
+        }
+        let mut sentences: Vec<Candidate> = state
+            .candidates
+            .iter()
+            .filter(|c| c.sentence_rank > 0 && !c.is_sentence_demoted)
+            .cloned()
+            .collect();
+        sentences.sort_by_key(|c| c.sentence_rank);
+        let cand = sentences.get(1)?.clone();
+        Some(self.commit_selected(&mut state, &cand, 1))
+    }
+
     /// 数字键选词统一入口（num 为 1-based：1-9 选页内对应候选，10 表示主键盘 `0` 选第 10 个）。
     /// 命中当前页范围 → 选词上屏；越界 → 走 overflow 策略（对齐 Go handleNumberKey）。
     pub(crate) fn handle_number_key_select(&self, state: &mut State, num: usize) -> KeyAction {
