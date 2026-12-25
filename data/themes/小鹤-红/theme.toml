@@ -127,7 +127,7 @@ color = { light = "#4A4A4A", dark = "#C4C8D0" }
 dual_assoc = { light = "#9B1C2E", dark = "#FF7875" }
 
 [text.selected]
-color = { light = "#B42538", dark = "#B42538" }
+color = { light = "#B42538", dark = "#FFFFFF" }
 
 [comment]
 margin = { left = 4 }

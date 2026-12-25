@@ -8,18 +8,18 @@ description = "纯白圆角卡片 + 柔和大阴影 + 蓝色竖条与蓝色选�
 
 [colors]
 primary = "#1677FF"
-bg = { light = "#FFFFFFFF", dark = "#05121826" }
+bg = { light = "#FFFFFFFF", dark = "#051218FF" }
 surface = { light = "#F2F4F8", dark = "#1E2A3E" }
 border = { light = "#E2E5EB", dark = "#2E3650" }
 text = { light = "#1A1D24", dark = "#F2F3F7" }
 text_dim = { light = "#5A6072", dark = "#9AA3B4" }
-text_hint = { light = "#9AA0AE", dark = "#5C6376" }
+text_hint = { light = "#9AA0AE", dark = "#9AA3B4" }
 accent = "${primary}"
 on_accent = "#FFFFFF"
 accent_text = "${accent}"
 accent_soft = { light = "#1677FF1A", dark = "#1677FF33" }
 accent_menu = { light = "#1557B0", dark = "#8AB4F8" }
-shadow = { light = "#00000011", dark = "#00000080" }
+shadow = { light = "#00000011", dark = "#00000000" }
 separator = { light = "#000012", dark = "#FFFF14" }
 success = { light = "#1E8E3E", dark = "#81C995" }
 warning = { light = "#B06000", dark = "#FDD663" }
@@ -30,10 +30,10 @@ selection_text = "${accent_text}"
 hover = { light = "#00000008", dark = "#FFFFFF12" }
 menu_bg = "${bg}"
 menu_border = { light = "#E2E5EB", dark = "${border}" }
-menu_text = "${text}"
-menu_disabled = { light = "#A8AEBC", dark = "#6B7180" }
+menu_text = { light = "#1A1D24", dark = "#FFFFFF" }
+menu_disabled = { light = "#A8AEBC", dark = "#A8B0C0" }
 menu_hover_bg = "${accent_soft}"
-menu_hover_text = "${accent_menu}"
+menu_hover_text = { light = "#1557B0", dark = "#A8D0FF" }
 menu_separator = { light = "#EBEDF2", dark = "${border}" }
 tooltip_bg = { light = "#2A2F3EF5", dark = "#12151FF5" }
 tooltip_text = { light = "#FFFFFF", dark = "${text}" }
@@ -136,7 +136,7 @@ color = "${text_hint}"
 font_size = -3
 
 [comment.selected]
-color = { light = "#999999", dark = "#808080" }
+color = { light = "#999999", dark = "#A8B0C0" }
 
 [accent_bar]
 background = { light = "#1677FF", dark = "#69A8FF" }
