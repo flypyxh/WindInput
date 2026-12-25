@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use wind_config::Config;
 use wind_webdav_sync::{
     ConfigPaths, SyncMode,
+    client::{agent, propfind},
     config::{load_config, set_user_config},
     run_sync,
     state::SyncState,
@@ -50,6 +51,7 @@ pub fn run(args: &[String]) -> i32 {
         },
         Some("set") => cmd_set(&args[1..]),
         Some("status") => cmd_status(),
+        Some("test") => cmd_test(),
         Some("help") | Some("--help") | Some("-h") | None => {
             print_usage();
             0
@@ -71,7 +73,8 @@ fn print_usage() {
          download                手动下载：覆盖本地差异文件，本地时间设为云端时间\n  \
          auto [on|off]           查看/开关定时自动同步\n  \
          set KEY=VALUE [...]     修改 [webdav_sync] 配置项（给空值即清空）\n  \
-         status                  查看配置与同步状态\n\
+         status                  查看配置与同步状态\n  \
+         test                    测试 WebDAV 连接（PROPFIND）\n\
          \n\
          可设项: server_url username password cloud_dir auto_enabled interval_minutes\n  \
                  upload_allow upload_deny download_allow download_deny\n\
@@ -165,6 +168,42 @@ fn cmd_status() -> i32 {
     println!("下载黑名单: {:?}", cfg.download_deny);
     println!("已记账文件: {}", state.files.len());
     0
+}
+
+/// 只发一次 PROPFIND 验证服务器、凭据与云端目录是否可达。
+fn cmd_test() -> i32 {
+    let paths = match ConfigPaths::resolve() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    let cfg = match load_config(&paths) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    match propfind(&agent(), &cfg) {
+        Ok((files, exists)) => {
+            println!(
+                "连接成功：云端目录{}，文件 {} 个",
+                if exists {
+                    "存在"
+                } else {
+                    "尚不存在（上传时自动创建）"
+                },
+                files.len()
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("连接失败: {e}");
+            1
+        }
+    }
 }
 
 /// 服务启动时拉起定时同步线程：每分钟检查一次配置，到点才执行自动同步。
