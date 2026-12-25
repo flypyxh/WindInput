@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use wind_config::Config;
 use wind_webdav_sync::{
     ConfigPaths, SyncMode,
-    client::{agent, propfind},
+    client::{agent, ensure_remote_dirs, propfind},
     config::{load_config, set_user_config},
     run_sync,
     state::SyncState,
@@ -170,7 +170,7 @@ fn cmd_status() -> i32 {
     0
 }
 
-/// 只发一次 PROPFIND 验证服务器、凭据与云端目录是否可达。
+/// 验证服务器、凭据与云端目录；目录不存在时按设定名 MKCOL 建立。
 fn cmd_test() -> i32 {
     let paths = match ConfigPaths::resolve() {
         Ok(p) => p,
@@ -187,18 +187,34 @@ fn cmd_test() -> i32 {
         }
     };
     match propfind(&agent(), &cfg) {
-        Ok((files, exists)) => {
+        Ok((files, true)) => {
             println!(
-                "连接成功：云端目录{}，文件 {} 个",
-                if exists {
-                    "存在"
-                } else {
-                    "尚不存在（上传时自动创建）"
-                },
+                "连接成功：云端文件夹「{}」已存在，文件 {} 个",
+                cfg.cloud_dir,
                 files.len()
             );
             0
         }
+        Ok((_, false)) => match ensure_remote_dirs(&agent(), &cfg, &[]) {
+            Ok(()) => match propfind(&agent(), &cfg) {
+                Ok((files, _)) => {
+                    println!(
+                        "连接成功：已创建云端文件夹「{}」，文件 {} 个",
+                        cfg.cloud_dir,
+                        files.len()
+                    );
+                    0
+                }
+                Err(e) => {
+                    eprintln!("创建后复查失败: {e}");
+                    1
+                }
+            },
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        },
         Err(e) => {
             eprintln!("连接失败: {e}");
             1
