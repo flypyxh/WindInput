@@ -129,8 +129,12 @@ pub fn decide(
                 }
                 return Action::Skip;
             };
-            let local_changed = local.is_none_or(|l| l.sha != p.local_sha);
-            let remote_changed = remote.is_none_or(|r| r.etag != p.remote_etag);
+            // 内容指纹或时间任一比状态表新，都算这一侧有更新（B2 下本地 mtime 可能
+            // 与云端时间不同，不能只靠 mtime 比；touch 过而内容未变时按时间算新）。
+            let local_changed =
+                local.is_none_or(|l| l.sha != p.local_sha || l.mtime > p.local_mtime);
+            let remote_changed =
+                remote.is_none_or(|r| r.etag != p.remote_etag || r.mtime > p.remote_mtime);
             if !local_changed && !remote_changed {
                 return Action::Unchanged;
             }
