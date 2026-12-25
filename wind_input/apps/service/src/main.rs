@@ -32,9 +32,9 @@ mod restart_cli;
 mod schema_cli;
 mod sync;
 mod sync_cli;
-mod webdav_cli;
 mod theme_cli;
 mod ui_cli;
+mod webdav_cli;
 // 仅 Windows：它的动作全是写 HKLM 的 TSF 登记项（`wind_coordinator::tsf_profile_name`
 // 本身也在 `#[cfg(windows)]` 之下）。少了这道门控，darwin 构建会在 use 处就 E0432。
 #[cfg(windows)]
