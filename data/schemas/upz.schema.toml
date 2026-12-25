@@ -41,6 +41,7 @@ type = "rime_codetable"
 default = true
 default_weight = 3500
 base_order = 0
+obfuscate_text = false
 
 [[dictionaries]]
 id = "upz"

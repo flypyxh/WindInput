@@ -38,6 +38,7 @@ path = "flypy/81_kf.dict.yaml"
 type = "rime_codetable"
 default = true    # 标记为主词库
 base_order = 0
+obfuscate_text = false
 
 [ui.candidate]
 per_page = 1
