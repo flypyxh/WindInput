@@ -291,3 +291,60 @@ fn aux_continuous_global_default_and_override() {
     let g: AuxCodeGlobal = toml::from_str("direct = true\n").unwrap();
     assert!(g.continuous, "全局段不写 continuous = 连续（serde 默认）");
 }
+
+/// 文本池混淆 tri-state：不写跟随主库 `default`，显式 false 可关闭主库混淆，
+/// 分类库不写仍保持明文零拷贝。
+#[test]
+fn dict_obfuscate_text_tristate() {
+    let s: Schema = toml::from_str(
+        r#"
+[[dictionaries]]
+id = "xh"
+path = "a.dict.yaml"
+default = true
+
+[[dictionaries]]
+id = "fl"
+path = "b.dict.yaml"
+"#,
+    )
+    .unwrap();
+    assert!(
+        s.dictionaries[0].effective_obfuscate_text(),
+        "主库不写 obfuscate_text = 默认混淆"
+    );
+    assert!(
+        !s.dictionaries[1].effective_obfuscate_text(),
+        "分类库不写 = 明文"
+    );
+
+    let s: Schema = toml::from_str(
+        r#"
+[[dictionaries]]
+id = "xh"
+path = "a.dict.yaml"
+default = true
+obfuscate_text = false
+"#,
+    )
+    .unwrap();
+    assert!(
+        !s.dictionaries[0].effective_obfuscate_text(),
+        "显式 false 关闭主库混淆"
+    );
+
+    let s: Schema = toml::from_str(
+        r#"
+[[dictionaries]]
+id = "xh"
+path = "a.dict.yaml"
+default = true
+obfuscate_text = true
+"#,
+    )
+    .unwrap();
+    assert!(
+        s.dictionaries[0].effective_obfuscate_text(),
+        "显式 true 等价默认"
+    );
+}

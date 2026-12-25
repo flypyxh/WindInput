@@ -7870,7 +7870,7 @@ impl EngineManager {
             .map(|e| {
                 let full = Self::resolve_dict_file(&e.path, schemas_dir);
                 let is_english = e.dict_type == "english";
-                let obfuscate_text = e.obfuscate_text;
+                let obfuscate_text = e.effective_obfuscate_text();
                 let schemas_dir = schemas_dir.to_path_buf();
                 crate::codetable::DisabledDictSource {
                     id: e.id.clone(),
@@ -7919,7 +7919,7 @@ impl EngineManager {
         let wdat = cache_path(full, "wdat");
         if english {
             let ranks = Self::resolve_dict_file(ENGLISH_FREQ_RANKS, schemas_dir);
-            // 英文词库不走文本池混淆（混淆面向预置二进制主词库，由 `DictSpec::obfuscate_text` 控制）。
+            // 英文词库不走文本池混淆（混淆面向预置二进制主词库，由 `DictSpec::effective_obfuscate_text` 控制）。
             CachedDict::load_english_at(full, &wdat, &ranks)
         } else {
             CachedDict::load_at_with_opts(full, &wdat, false, obfuscate_text)
@@ -7940,7 +7940,7 @@ impl EngineManager {
 
         let load_one = |e: &DictSpec| -> Option<CachedDict> {
             let full = resolve(&e.path);
-            match Self::load_table_dict(&full, is_english(e), schemas_dir, e.obfuscate_text) {
+            match Self::load_table_dict(&full, is_english(e), schemas_dir, e.effective_obfuscate_text()) {
                 Ok(d) => Some(d),
                 Err(err) => {
                     warn!("Failed to load codetable dict {}: {}", full.display(), err);
@@ -8043,7 +8043,7 @@ impl EngineManager {
             "rime_pinyin" => Self::load_rime_pinyin_dict(&full),
             // english：code 列小写化，与 load_codetable_layers 的缓存 tag 一致，
             // 否则会另建一份大小写不同的 wdat。
-            t => Self::load_table_dict(&full, t == "english", schemas_dir, e.obfuscate_text).ok(),
+            t => Self::load_table_dict(&full, t == "english", schemas_dir, e.effective_obfuscate_text()).ok(),
         }
     }
 
@@ -8525,7 +8525,7 @@ impl EngineManager {
             } else {
                 // 英文词库：code 列小写化（大小写不敏感前缀匹配，text 保留原样）。
                 let lowercase = dtype(e) == "english";
-                match Self::load_table_dict(&full, lowercase, schemas_dir, e.obfuscate_text) {
+                match Self::load_table_dict(&full, lowercase, schemas_dir, e.effective_obfuscate_text()) {
                     Ok(d) => {
                         info!("Dictionary loaded: {} entries", d.len());
                         Some(d)
