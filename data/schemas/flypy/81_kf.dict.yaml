@@ -34,7 +34,7 @@ $CC("[变]", ime.rs("ohbm"))	b
 $CC("⇥", key.seq("End"))	n
 @	m
 $CC("[Emoji]", ime.rs("oi``", page=1, rows_min=4))	mm
-$CC("[Q表情]", ime.rs("oq``", page=1, wildcard_single=false, rows_min=4))   mq
+$CC("[Q表情]", ime.rs("oq``", page=1, wildcard_single=false, rows_min=4))	mq
 $CC("[W表情]", ime.rs("ow``", page=1, wildcard_single=false, rows_min=4))	mw
 🤝	mu
 🤤	me

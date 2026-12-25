@@ -106,7 +106,7 @@ fn parse_bool(v: &str) -> Result<bool, String> {
 }
 
 fn parse_list(v: &str) -> Vec<toml::Value> {
-    v.split(|c| c == ',' || c == ';')
+    v.split([',', ';'])
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| toml::Value::String(s.replace('\\', "/")))
