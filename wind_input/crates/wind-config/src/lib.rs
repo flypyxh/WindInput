@@ -34,6 +34,7 @@ pub mod user_meta;
 #[cfg(test)]
 mod value_domain_guard;
 pub mod variant;
+pub mod webdav_sync;
 pub mod win_arch;
 
 pub use code_charset::{CodeCharSet, CodeCharSetError};

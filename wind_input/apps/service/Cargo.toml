@@ -31,6 +31,7 @@ wind-rpc = { path = "../../crates/wind-rpc" }
 wind-hook = { path = "../../crates/wind-hook" }
 wind-supervise = { path = "../../crates/wind-supervise" }
 wind-sync-ipc = { path = "../../crates/wind-sync-ipc" }
+wind-webdav-sync = { path = "../../crates/wind-webdav-sync" }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracing-appender = { workspace = true }

@@ -32,6 +32,7 @@ mod restart_cli;
 mod schema_cli;
 mod sync;
 mod sync_cli;
+mod webdav_cli;
 mod theme_cli;
 mod ui_cli;
 // 仅 Windows：它的动作全是写 HKLM 的 TSF 登记项（`wind_coordinator::tsf_profile_name`
@@ -58,6 +59,7 @@ fn print_root_usage() {
          ui        桌面提示：ui toast <文案>（需 core 在线）\n  \
          ime       输入状态：中英/全半角/简繁/工具栏的查看与切换（需 core 在线）\n  \
          sync      数据同步：sync now 立即同步、sync status 查看状态（需 core 在线）\n  \
+         webdav    WebDAV 数据源同步：upload/download/auto/set/status\n  \
          path      目录变量 APP_DIR / USER_DATA / LOCAL_DATA 的实际路径（纯本地）\n  \
          system    系统集成：Dota 2 兼容等（写 HKLM，需管理员权限）\n  \
          help      显示本帮助；--version 显示版本\n\
@@ -143,6 +145,7 @@ fn main() {
                 | "ui"
                 | "ime"
                 | "sync"
+                | "webdav"
                 | "path"
                 | "help"
                 | "--help"
@@ -169,6 +172,7 @@ fn main() {
             Some("ui") => ui_cli::run(&cli_args[2..]),
             Some("ime") => ime_cli::run(&cli_args[2..]),
             Some("sync") => sync_cli::run(&cli_args[2..]),
+            Some("webdav") => webdav_cli::run(&cli_args[2..]),
             Some("path") => path_cli::run(&cli_args[2..]),
             #[cfg(windows)]
             Some("system") => system_cli::run(&cli_args[2..]),
@@ -571,6 +575,9 @@ fn main() {
         pipe_suffix, pipe_suffix, pipe_suffix
     );
     startup_trace::stage("service-ready");
+
+    // 数据源级 WebDAV 定时同步：每分钟查一次四层配置，到点按时间新覆盖旧。
+    webdav_cli::start_auto_loop();
 
     // 手动重启（区别于开机首启/CLI 离线启动）：新进程就绪后补一次用户可见反馈，
     // 因为旧进程连同其 UI 窗口线程已在重启前被销毁，反馈只能由新进程接力弹出。

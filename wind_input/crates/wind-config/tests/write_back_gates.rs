@@ -109,6 +109,16 @@ const CONFIG_LOAD_SITES: &[(&str, usize, &str)] = &[
          不产生任何写回种子）",
     ),
     (
+        "apps/service/src/webdav_cli.rs",
+        2,
+        "只读：auto 状态显示与定时循环检查 [webdav_sync]，不写盘",
+    ),
+    (
+        "crates/wind-webdav-sync/src/config.rs",
+        1,
+        "只读：load_config 仅取 [webdav_sync] 段供同步使用，不写盘",
+    ),
+    (
         "crates/wind-webdata/src/lib.rs",
         3,
         "config_patch_diff 已闸（mark_degraded_seeds）；keys_overview 只显示不写盘，\

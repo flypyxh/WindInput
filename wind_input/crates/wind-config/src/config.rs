@@ -11,6 +11,7 @@
 //! `app_compat.rs`（独立的 `compat.toml` 文件，字段级合并，键名不受本文件四层合并约束）。
 
 use crate::by_layout::ByLayout;
+use crate::webdav_sync::WebdavSyncConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -633,6 +634,8 @@ pub struct Config {
     /// 移动端对上面各域的覆盖；桌面构建完全无视。见 [`MobileConfig`]。
     #[serde(default)]
     pub mobile: MobileConfig,
+    #[serde(default)]
+    pub webdav_sync: WebdavSyncConfig,
 }
 
 // ──────────────── input.default（启动默认状态，原 general 域）────────────────

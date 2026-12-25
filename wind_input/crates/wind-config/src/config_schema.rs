@@ -821,6 +821,17 @@ static REGISTRY: &[ConfigField] = &[
     f("mobile.grammar.enabled", Bool),
     f("mobile.grammar.weight", Float),
     f("mobile.grammar.model", Str),
+    // -- WebDAV 数据源同步（安装目录 data/ 级，独立于输入方案）--
+    f("webdav_sync.server_url", Str),
+    f("webdav_sync.username", Str),
+    f("webdav_sync.password", Str),
+    f("webdav_sync.cloud_dir", Str),
+    f("webdav_sync.auto_enabled", Bool),
+    f("webdav_sync.interval_minutes", Int),
+    f("webdav_sync.upload_allow", StrList),
+    f("webdav_sync.upload_deny", StrList),
+    f("webdav_sync.download_allow", StrList),
+    f("webdav_sync.download_deny", StrList),
 ];
 
 /// 返回配置字段注册表。

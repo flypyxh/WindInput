@@ -36,6 +36,7 @@ members = [
     "crates/wind-supervise",
     "crates/wind-sync-ipc",
     "crates/wind-sync",
+    "crates/wind-webdav-sync",
     "apps/service",
     "apps/extension_host",
     "apps/sync",
