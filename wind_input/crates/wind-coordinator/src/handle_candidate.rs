@@ -2684,10 +2684,11 @@ impl Coordinator {
         self.expand_s2t_variants(state);
         // 组合区按高亮候选类型重算（混输高亮跟随；含已转换前缀拼接）。
         self.sync_preedit_to_highlight(state);
-        // 逐键出字计时（info 级，默认日志即可见）：组合态每次刷新打一行，
-        // 便于量化明文 / 混淆 wdat 的候选构建耗时差异；`build` 为引擎+装配段，`total` 含后处理。
+        // 逐键出字计时（debug 级，默认 info 日志不输出）：组合态每次刷新打一行，
+        // 复测明文 / 混淆 wdat 时可临时把 debug.log_level 设为 "debug"；
+        // `build` 为引擎+装配段，`total` 含后处理。
         if !state.input_buffer.is_empty() {
-            info!(
+            debug!(
                 "cand_timing: buf='{}' build={:.3}ms total={:.3}ms n={}",
                 state.input_buffer,
                 t_build.as_secs_f64() * 1000.0,

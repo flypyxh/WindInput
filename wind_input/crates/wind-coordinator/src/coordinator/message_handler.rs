@@ -1014,10 +1014,10 @@ impl MessageHandler for Coordinator {
         }
         // 扩展事件：取最终结果（上面两道改判之后），占位替换只是显示层加工，不影响它。
         self.hook_after_key(data, &action);
-        // 逐键按键总耗时（仅 keydown）：含键服务端处理 + 候选构建 + 上屏，
-        // 与 cand_timing 配合可直观每键出字延迟。
+        // 逐键按键总耗时（仅 keydown，debug 级，默认 info 日志不输出）：含键服务端处理 +
+        // 候选构建 + 上屏，与 cand_timing 配合可直观每键出字延迟。
         if data.event_type == EVENT_KEY_DOWN {
-            info!(
+            debug!(
                 "key_timing: vk=0x{:02X} total={:.3}ms",
                 data.key_code,
                 t_key.elapsed().as_secs_f64() * 1000.0
