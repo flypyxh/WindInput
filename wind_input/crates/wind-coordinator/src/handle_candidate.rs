@@ -9,7 +9,7 @@ use crate::coordinator::{
 use crate::pipeline::ModeKind;
 use crate::preedit_cursor;
 use crate::short_code_yield;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use wind_bridge::handler::{KeyAction, KeyEventData};
 use wind_candidate::{Candidate, CandidateMeta, CandidateSource};
 use wind_cmdbar::{RecodeCommand, parse_recode_command};
@@ -2684,6 +2684,17 @@ impl Coordinator {
         self.expand_s2t_variants(state);
         // 组合区按高亮候选类型重算（混输高亮跟随；含已转换前缀拼接）。
         self.sync_preedit_to_highlight(state);
+        // 逐键出字计时（info 级，默认日志即可见）：组合态每次刷新打一行，
+        // 便于量化明文 / 混淆 wdat 的候选构建耗时差异；`build` 为引擎+装配段，`total` 含后处理。
+        if !state.input_buffer.is_empty() {
+            info!(
+                "cand_timing: buf='{}' build={:.3}ms total={:.3}ms n={}",
+                state.input_buffer,
+                t_build.as_secs_f64() * 1000.0,
+                t0.elapsed().as_secs_f64() * 1000.0,
+                state.candidates.len()
+            );
+        }
         if t0.elapsed() >= SLOW_STAGE {
             debug!(
                 "refill_candidates 慢: build={:?} total={:?} buf='{}' n={}",

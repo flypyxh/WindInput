@@ -886,6 +886,7 @@ impl MessageHandler for Coordinator {
     /// 再做 preedit 占位后处理。集中在此避免修改 40+ 个 commit 返回点（对齐旧 Go
     /// HandleKeyEvent 末尾的 recordCommitFallback 思路）。
     fn handle_key_event_policed(&self, data: &KeyEventData) -> KeyAction {
+        let t_key = std::time::Instant::now();
         // 上一按之后、这一按之前有键被透传给宿主 ⇒ 智能符号武装态失效。英文半角下 TSF 只吃
         // 标点键，中间的字母数字不产生按键事件，出口的「非同键解除武装」与 `smart_symbol_press2`
         // 的「缓冲非空」都看不见，只有 DLL 知道，经 `TOGGLE_PASSTHROUGH_KEY` 上报
@@ -1013,6 +1014,15 @@ impl MessageHandler for Coordinator {
         }
         // 扩展事件：取最终结果（上面两道改判之后），占位替换只是显示层加工，不影响它。
         self.hook_after_key(data, &action);
+        // 逐键按键总耗时（仅 keydown）：含键服务端处理 + 候选构建 + 上屏，
+        // 与 cand_timing 配合可直观每键出字延迟。
+        if data.event_type == EVENT_KEY_DOWN {
+            info!(
+                "key_timing: vk=0x{:02X} total={:.3}ms",
+                data.key_code,
+                t_key.elapsed().as_secs_f64() * 1000.0
+            );
+        }
         if self.preedit_uses_placeholder() {
             action.with_composition_placeholder(self.composition_placeholder())
         } else if let Some(sep) = self.syllable_separator() {
