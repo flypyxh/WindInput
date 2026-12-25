@@ -18,6 +18,9 @@ pub struct RemoteFile {
     pub size: u64,
 }
 
+/// 单次 PROPFIND 的解析结果：(文件, 子目录, 目录是否存在)。
+pub type DirListing = (BTreeMap<String, RemoteFile>, Vec<String>, bool);
+
 pub fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(15))
@@ -121,11 +124,7 @@ pub fn propfind(
 }
 
 /// 对单个目录发 `Depth: 1` PROPFIND，返回 `(文件, 子目录, 目录是否存在)`。
-fn list_dir(
-    agent: &ureq::Agent,
-    cfg: &WebdavConfig,
-    rel: &str,
-) -> Result<(BTreeMap<String, RemoteFile>, Vec<String>, bool), String> {
+fn list_dir(agent: &ureq::Agent, cfg: &WebdavConfig, rel: &str) -> Result<DirListing, String> {
     let url = file_url(cfg, rel)?;
     let resp = match agent
         .request("PROPFIND", &url)
@@ -199,10 +198,7 @@ pub fn get(agent: &ureq::Agent, cfg: &WebdavConfig, rel: &str) -> Result<Vec<u8>
 }
 
 /// 从 PROPFIND 207 XML 中抽取文件与子目录条目；相对路径均相对 `root_prefix`。
-fn parse_propfind(
-    xml: &str,
-    root_prefix: &str,
-) -> (BTreeMap<String, RemoteFile>, Vec<String>, bool) {
+fn parse_propfind(xml: &str, root_prefix: &str) -> DirListing {
     let mut files = BTreeMap::new();
     let mut dirs = Vec::new();
     let mut exists = false;
