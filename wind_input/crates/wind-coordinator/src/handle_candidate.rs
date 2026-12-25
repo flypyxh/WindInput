@@ -9,7 +9,7 @@ use crate::coordinator::{
 use crate::pipeline::ModeKind;
 use crate::preedit_cursor;
 use crate::short_code_yield;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 use wind_bridge::handler::{KeyAction, KeyEventData};
 use wind_candidate::{Candidate, CandidateMeta, CandidateSource};
 use wind_cmdbar::{RecodeCommand, parse_recode_command};
