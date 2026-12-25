@@ -7940,7 +7940,12 @@ impl EngineManager {
 
         let load_one = |e: &DictSpec| -> Option<CachedDict> {
             let full = resolve(&e.path);
-            match Self::load_table_dict(&full, is_english(e), schemas_dir, e.effective_obfuscate_text()) {
+            match Self::load_table_dict(
+                &full,
+                is_english(e),
+                schemas_dir,
+                e.effective_obfuscate_text(),
+            ) {
                 Ok(d) => Some(d),
                 Err(err) => {
                     warn!("Failed to load codetable dict {}: {}", full.display(), err);
@@ -8043,7 +8048,13 @@ impl EngineManager {
             "rime_pinyin" => Self::load_rime_pinyin_dict(&full),
             // english：code 列小写化，与 load_codetable_layers 的缓存 tag 一致，
             // 否则会另建一份大小写不同的 wdat。
-            t => Self::load_table_dict(&full, t == "english", schemas_dir, e.effective_obfuscate_text()).ok(),
+            t => Self::load_table_dict(
+                &full,
+                t == "english",
+                schemas_dir,
+                e.effective_obfuscate_text(),
+            )
+            .ok(),
         }
     }
 
@@ -8525,7 +8536,12 @@ impl EngineManager {
             } else {
                 // 英文词库：code 列小写化（大小写不敏感前缀匹配，text 保留原样）。
                 let lowercase = dtype(e) == "english";
-                match Self::load_table_dict(&full, lowercase, schemas_dir, e.effective_obfuscate_text()) {
+                match Self::load_table_dict(
+                    &full,
+                    lowercase,
+                    schemas_dir,
+                    e.effective_obfuscate_text(),
+                ) {
                     Ok(d) => {
                         info!("Dictionary loaded: {} entries", d.len());
                         Some(d)
