@@ -12,6 +12,12 @@ pub const SYNC_ROOT_DATA: &str = "data";
 pub const SYNC_ROOT_USERDATA: &str = "userdata";
 pub const SYNC_ROOT_DIYDATA: &str = "diydata";
 
+/// 自定义目录预设：Windows 为 D:\\IME\\userfiles，其它平台留空由用户自填 POSIX 绝对路径。
+#[cfg(windows)]
+pub const DEFAULT_DIYDATA_DIR: &str = "D:\\IME\\userfiles";
+#[cfg(not(windows))]
+pub const DEFAULT_DIYDATA_DIR: &str = "";
+
 /// 归一化同步根列表：只认 `data` / `userdata` / `diydata`，去重并稳定排序；空则回落 `["data"]`。
 pub fn normalize_sync_roots(raw: &[String]) -> Vec<String> {
     let mut out = Vec::new();
@@ -34,21 +40,36 @@ pub fn normalize_sync_roots(raw: &[String]) -> Vec<String> {
     out
 }
 
-/// 归一化自定义绝对目录 `diydata_dir`：仅接受 Windows 绝对路径，禁止盘符根、UNC、`..` 与控制字符。
+#[cfg(windows)]
+fn is_valid_absolute_dir(v: &str) -> bool {
+    let bytes = v.as_bytes();
+    !v.starts_with("\\\\")
+        && bytes.len() >= 4
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'\\'
+        && !bytes[3..].contains(&b':')
+        && std::path::Path::new(v).is_absolute()
+}
+
+#[cfg(not(windows))]
+fn is_valid_absolute_dir(v: &str) -> bool {
+    v.starts_with('/') && v.len() >= 2 && std::path::Path::new(v).is_absolute()
+}
+
+/// 归一化自定义绝对目录 `diydata_dir`：按当前平台只接受绝对路径，禁止根目录、UNC 与 `..`。
 /// 语义边界（不得与安装目录重叠等）由 `wind-webdav-sync::config` 再校验。
 pub fn normalize_diydata_dir(raw: &str) -> Result<String, String> {
-    let v = raw.trim().trim_matches('"').trim().replace('/', "\\");
-    let v = v.trim_end_matches('\\');
-    let bytes = v.as_bytes();
-    if bytes.len() < 4
-        || !bytes[0].is_ascii_alphabetic()
-        || bytes[1] != b':'
-        || bytes[2] != b'\\'
-        || bytes[3..].contains(&b':')
+    let v = raw.trim().trim_matches('"').trim();
+    let v = v.replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR);
+    let v = v.trim_end_matches(std::path::MAIN_SEPARATOR_STR);
+    if !is_valid_absolute_dir(v)
         || v.chars().any(char::is_control)
-        || v.split('\\').any(|seg| seg == "..")
+        || std::path::Path::new(v)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
     {
-        return Err("diydata_dir 须为 Windows 绝对路径".into());
+        return Err("diydata_dir 须为当前平台的绝对路径（不能是根目录、UNC 或含 ..）".into());
     }
     Ok(v.to_string())
 }
@@ -106,7 +127,7 @@ impl Default for WebdavSyncConfig {
             password: String::new(),
             cloud_dir: DEFAULT_CLOUD_DIR.to_string(),
             sync_roots: vec![SYNC_ROOT_DATA.to_string()],
-            diydata_dir: String::new(),
+            diydata_dir: DEFAULT_DIYDATA_DIR.to_string(),
             auto_enabled: false,
             interval_minutes: DEFAULT_INTERVAL_MINUTES,
             upload_allow: Vec::new(),
@@ -223,11 +244,7 @@ mod tests {
                 toml::Value::String("userdata".into()),
             ])
         );
-        assert_eq!(normalize_diydata_dir(" D:/MyData/ ").unwrap(), "D:\\MyData");
-        assert_eq!(
-            parse_set_value("diydata_dir", "E:\\Notes").unwrap(),
-            toml::Value::String("E:\\Notes".into())
-        );
+        assert!(normalize_diydata_dir("relative/dir").is_err());
         assert_eq!(
             parse_set_value("sync_roots", "").unwrap(),
             toml::Value::Array(vec![])
@@ -270,9 +287,32 @@ mod tests {
         assert!(parse_set_value("server_url", "dav.jianguoyun.com").is_err());
         assert!(parse_set_value("sync_roots", "evil").is_err());
         assert!(parse_set_value("diydata_dir", "relative/dir").is_err());
-        assert!(parse_set_value("diydata_dir", "D:\\").is_err());
-        assert!(parse_set_value("diydata_dir", "D:/a/../b").is_err());
-        assert!(parse_set_value("diydata_dir", "\\\\server\\share\\dir").is_err());
         assert!(parse_set_value("unknown", "x").is_err());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn diydata_dir_windows_paths() {
+    assert_eq!(normalize_diydata_dir(" D:/MyData/ ").unwrap(), "D:\\MyData");
+    assert_eq!(
+        parse_set_value("diydata_dir", "E:\\Notes").unwrap(),
+        toml::Value::String("E:\\Notes".into())
+    );
+    assert_eq!(DEFAULT_DIYDATA_DIR, "D:\\IME\\userfiles");
+    assert!(parse_set_value("diydata_dir", "D:\\").is_err());
+    assert!(parse_set_value("diydata_dir", "\\\\server\\share\\dir").is_err());
+}
+
+#[cfg(not(windows))]
+#[test]
+fn diydata_dir_unix_paths() {
+    assert_eq!(normalize_diydata_dir(" /tmp/mydata/ ").unwrap(), "/tmp/mydata");
+    assert_eq!(
+        parse_set_value("diydata_dir", "/home/u/notes").unwrap(),
+        toml::Value::String("/home/u/notes".into())
+    );
+    assert_eq!(DEFAULT_DIYDATA_DIR, "");
+    assert!(parse_set_value("diydata_dir", "/").is_err());
+    assert!(parse_set_value("diydata_dir", "/tmp/../etc").is_err());
 }

@@ -51,7 +51,7 @@ impl ConfigPaths {
 }
 
 /// 解析 `diydata_dir` 并排除与安装目录重叠的路径（含安装目录自身、其父目录或其子目录），
-/// 避免双向同步把安装目录/状态表卷进去形成递归。
+/// 避免双向同步把安装目录/状态表卷进去形成递归；目录可暂不存在，等待用户创建或下载时生成。
 fn resolve_diydata_dir(raw: &str, data_dir: &Path) -> Option<PathBuf> {
     if raw.trim().is_empty() {
         return None;
@@ -64,7 +64,7 @@ fn resolve_diydata_dir(raw: &str, data_dir: &Path) -> Option<PathBuf> {
     if path.starts_with(app_root) || app_root.starts_with(&path) {
         return None;
     }
-    path.is_dir().then_some(path)
+    Some(path)
 }
 
 /// 读取 core 四层合并后的 `[webdav_sync]` 配置，并归一化 `sync_roots`。
