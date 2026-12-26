@@ -93,7 +93,7 @@ mod tests {
         assert!(SyncState::load(&p).files.is_empty());
         let mut st = SyncState::default();
         st.files.insert(
-            "schemas/flypy/00_xh.wdat".into(),
+            "data/schemas/flypy/00_xh.wdat".into(),
             FileState {
                 local_sha: "abcd".into(),
                 local_mtime: 1_700_000_000,
@@ -105,7 +105,7 @@ mod tests {
         st.save(&p).unwrap();
         let got = SyncState::load(&p);
         assert_eq!(got.files.len(), 1);
-        assert_eq!(got.files["schemas/flypy/00_xh.wdat"].remote_etag, "etag1");
+        assert_eq!(got.files["data/schemas/flypy/00_xh.wdat"].remote_etag, "etag1");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
