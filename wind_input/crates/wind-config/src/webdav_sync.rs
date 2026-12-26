@@ -30,7 +30,11 @@ pub fn normalize_sync_roots(raw: &[String]) -> Vec<String> {
 /// 硬排除：无论黑白名单如何配置，这两个文件都不参与同步。
 /// `userdata/config.toml` 含坚果云账号密码；`webdav_sync_state.json` 是差异判定依据本身。
 pub fn is_hard_excluded(rel: &str) -> bool {
-    let r = rel.trim().trim_start_matches('/').replace('\\', "/").to_ascii_lowercase();
+    let r = rel
+        .trim()
+        .trim_start_matches('/')
+        .replace('\\', "/")
+        .to_ascii_lowercase();
     matches!(
         r.as_str(),
         "userdata/config.toml" | "userdata/webdav_sync_state.json"

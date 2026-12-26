@@ -70,7 +70,8 @@ mod tests {
 
     #[test]
     fn migrates_legacy_keys_to_data_prefix() {
-        let dir = std::env::temp_dir().join(format!("wind_webdav_state_mig_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("wind_webdav_state_mig_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("state.json");
         std::fs::write(

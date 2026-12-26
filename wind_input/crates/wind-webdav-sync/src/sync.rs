@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 
 use crate::client::{self, RemoteFile};
 use crate::config::{
-    ConfigPaths, SYNC_ROOT_DATA, SYNC_ROOT_USERDATA, WebdavConfig, is_hard_excluded,
-    load_config, root_for_rel,
+    ConfigPaths, SYNC_ROOT_DATA, SYNC_ROOT_USERDATA, WebdavConfig, is_hard_excluded, load_config,
+    root_for_rel,
 };
 use crate::glob::allowed;
 use crate::state::{FileState, SyncState};
@@ -243,7 +243,11 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
     let (remote_all, _) = client::propfind(&agent, &cfg)?;
     let remote: BTreeMap<String, RemoteFile> = remote_all
         .into_iter()
-        .filter(|(rel, _)| cfg.sync_roots.iter().any(|r| rel.starts_with(&format!("{r}/"))))
+        .filter(|(rel, _)| {
+            cfg.sync_roots
+                .iter()
+                .any(|r| rel.starts_with(&format!("{r}/")))
+        })
         .collect();
     let mut report = SyncReport::default();
 
@@ -292,15 +296,13 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
                 }
                 Err(e) => report.errors.push(e),
             },
-            Action::Download => {
-                match download_one(&agent, &cfg, paths, &rel, &remote[&rel]) {
-                    Ok(fs) => {
-                        report.downloaded += 1;
-                        state.files.insert(rel, fs);
-                    }
-                    Err(e) => report.errors.push(e),
+            Action::Download => match download_one(&agent, &cfg, paths, &rel, &remote[&rel]) {
+                Ok(fs) => {
+                    report.downloaded += 1;
+                    state.files.insert(rel, fs);
                 }
-            }
+                Err(e) => report.errors.push(e),
+            },
         }
     }
 
