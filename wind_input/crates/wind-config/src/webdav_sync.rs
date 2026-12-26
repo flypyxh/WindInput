@@ -50,7 +50,7 @@ pub fn normalize_diydata_dir(raw: &str) -> Result<String, String> {
     {
         return Err("diydata_dir 须为 Windows 绝对路径".into());
     }
-    Ok(v)
+    Ok(v.to_string())
 }
 
 /// 硬排除：无论黑白名单如何配置，这两个文件都不参与同步。
