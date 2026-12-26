@@ -54,7 +54,7 @@ pub fn load_config(paths: &ConfigPaths) -> Result<WebdavConfig, String> {
 }
 
 /// 按云端相对路径的首段（同步根）返回对应的本地根目录。
-pub fn root_for_rel<'a>(paths: &'a ConfigPaths, rel: &str) -> Option<(&'a PathBuf, &'a str)> {
+pub fn root_for_rel<'a>(paths: &'a ConfigPaths, rel: &'a str) -> Option<(&'a PathBuf, &'a str)> {
     let (root_name, rest) = rel.split_once('/')?;
     match root_name {
         SYNC_ROOT_DATA => Some((&paths.data_dir, rest)),
