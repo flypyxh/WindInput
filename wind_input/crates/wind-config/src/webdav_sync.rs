@@ -307,7 +307,10 @@ fn diydata_dir_windows_paths() {
 #[cfg(not(windows))]
 #[test]
 fn diydata_dir_unix_paths() {
-    assert_eq!(normalize_diydata_dir(" /tmp/mydata/ ").unwrap(), "/tmp/mydata");
+    assert_eq!(
+        normalize_diydata_dir(" /tmp/mydata/ ").unwrap(),
+        "/tmp/mydata"
+    );
     assert_eq!(
         parse_set_value("diydata_dir", "/home/u/notes").unwrap(),
         toml::Value::String("/home/u/notes".into())
