@@ -105,7 +105,10 @@ mod tests {
         st.save(&p).unwrap();
         let got = SyncState::load(&p);
         assert_eq!(got.files.len(), 1);
-        assert_eq!(got.files["data/schemas/flypy/00_xh.wdat"].remote_etag, "etag1");
+        assert_eq!(
+            got.files["data/schemas/flypy/00_xh.wdat"].remote_etag,
+            "etag1"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
