@@ -10,21 +10,47 @@ pub const DEFAULT_CLOUD_DIR: &str = "FlyPY-Data";
 pub const DEFAULT_INTERVAL_MINUTES: i64 = 30;
 pub const SYNC_ROOT_DATA: &str = "data";
 pub const SYNC_ROOT_USERDATA: &str = "userdata";
+pub const SYNC_ROOT_DIYDATA: &str = "diydata";
 
-/// 归一化同步根列表：只认 `data` / `userdata`，去重并稳定排序；空则回落 `["data"]`。
+/// 归一化同步根列表：只认 `data` / `userdata` / `diydata`，去重并稳定排序；空则回落 `["data"]`。
 pub fn normalize_sync_roots(raw: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for item in raw {
         let v = item.trim().trim_matches('/').to_ascii_lowercase();
-        if (v == SYNC_ROOT_DATA || v == SYNC_ROOT_USERDATA) && !out.contains(&v) {
+        if (v == SYNC_ROOT_DATA || v == SYNC_ROOT_USERDATA || v == SYNC_ROOT_DIYDATA)
+            && !out.contains(&v)
+        {
             out.push(v);
         }
     }
     if out.is_empty() {
         out.push(SYNC_ROOT_DATA.to_string());
     }
-    out.sort_by_key(|v| if v == SYNC_ROOT_DATA { 0 } else { 1 });
+    out.sort_by_key(|v| match v.as_str() {
+        SYNC_ROOT_DATA => 0,
+        SYNC_ROOT_USERDATA => 1,
+        _ => 2,
+    });
     out
+}
+
+/// 归一化自定义绝对目录 `diydata_dir`：仅接受 Windows 绝对路径，禁止盘符根、UNC、`..` 与控制字符。
+/// 语义边界（不得与安装目录重叠等）由 `wind-webdav-sync::config` 再校验。
+pub fn normalize_diydata_dir(raw: &str) -> Result<String, String> {
+    let v = raw.trim().trim_matches('"').trim().replace('/', "\\");
+    let v = v.trim_end_matches('\\');
+    let bytes = v.as_bytes();
+    if bytes.len() < 4
+        || !bytes[0].is_ascii_alphabetic()
+        || bytes[1] != b':'
+        || bytes[2] != b'\\'
+        || bytes[3..].contains(&b':')
+        || v.chars().any(char::is_control)
+        || v.split('\\').any(|seg| seg == "..")
+    {
+        return Err("diydata_dir 须为 Windows 绝对路径".into());
+    }
+    Ok(v)
 }
 
 /// 硬排除：无论黑白名单如何配置，这两个文件都不参与同步。
@@ -41,7 +67,7 @@ pub fn is_hard_excluded(rel: &str) -> bool {
     )
 }
 
-/// WebDAV 同步配置。四组名单均相对云端 `cloud_dir`（根前缀 `data/` 或 `userdata/`），
+/// WebDAV 同步配置。四组名单均相对云端 `cloud_dir`（根前缀 `data/`、`userdata/` 或 `diydata/`），
 /// 支持 `*`、`?`、`**`，黑名单优先；`sync_roots` 选择参与同步的本地目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -54,8 +80,10 @@ pub struct WebdavSyncConfig {
     pub password: String,
     /// 云端同步文件夹名，相对 `server_url`。
     pub cloud_dir: String,
-    /// 参与同步的本地目录（安装目录 `data` / `userdata`），默认仅 `["data"]`。
+    /// 参与同步的本地目录（`data` / `userdata` / `diydata`），默认仅 `["data"]`。
     pub sync_roots: Vec<String>,
+    /// `diydata` 对应的本地绝对路径；为空表示未启用自定义目录。
+    pub diydata_dir: String,
     /// 定时自动同步总开关；手动上传/下载始终可用。
     pub auto_enabled: bool,
     /// 定时自动同步间隔（分钟），1–1440。
@@ -78,6 +106,7 @@ impl Default for WebdavSyncConfig {
             password: String::new(),
             cloud_dir: DEFAULT_CLOUD_DIR.to_string(),
             sync_roots: vec![SYNC_ROOT_DATA.to_string()],
+            diydata_dir: String::new(),
             auto_enabled: false,
             interval_minutes: DEFAULT_INTERVAL_MINUTES,
             upload_allow: Vec::new(),
@@ -117,6 +146,7 @@ pub fn parse_set_value(key: &str, raw: &str) -> Result<toml::Value, String> {
         "username" | "password" => Ok(toml::Value::String(value.to_string())),
         "cloud_dir" => Ok(toml::Value::String(normalize_cloud_dir(value)?)),
         "sync_roots" => Ok(toml::Value::Array(parse_roots(value)?)),
+        "diydata_dir" => Ok(toml::Value::String(normalize_diydata_dir(value)?)),
         "auto_enabled" => Ok(toml::Value::Boolean(parse_bool(value)?)),
         "interval_minutes" => {
             let n: i64 = value
@@ -138,8 +168,8 @@ fn parse_roots(v: &str) -> Result<Vec<toml::Value>, String> {
     let mut out: Vec<String> = Vec::new();
     for item in v.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
         let s = item.trim_matches('/').to_ascii_lowercase();
-        if s != SYNC_ROOT_DATA && s != SYNC_ROOT_USERDATA {
-            return Err(format!("sync_roots 只认 data、userdata: {item}"));
+        if s != SYNC_ROOT_DATA && s != SYNC_ROOT_USERDATA && s != SYNC_ROOT_DIYDATA {
+            return Err(format!("sync_roots 只认 data、userdata、diydata: {item}"));
         }
         if !out.contains(&s) {
             out.push(s);
@@ -186,6 +216,19 @@ mod tests {
             ])
         );
         assert_eq!(
+            parse_set_value("sync_roots", "diydata,data,userdata").unwrap(),
+            toml::Value::Array(vec![
+                toml::Value::String("diydata".into()),
+                toml::Value::String("data".into()),
+                toml::Value::String("userdata".into()),
+            ])
+        );
+        assert_eq!(normalize_diydata_dir(" D:/MyData/ ").unwrap(), "D:\\MyData");
+        assert_eq!(
+            parse_set_value("diydata_dir", "E:\\Notes").unwrap(),
+            toml::Value::String("E:\\Notes".into())
+        );
+        assert_eq!(
             parse_set_value("sync_roots", "").unwrap(),
             toml::Value::Array(vec![])
         );
@@ -226,6 +269,10 @@ mod tests {
         assert!(parse_set_value("auto_enabled", "maybe").is_err());
         assert!(parse_set_value("server_url", "dav.jianguoyun.com").is_err());
         assert!(parse_set_value("sync_roots", "evil").is_err());
+        assert!(parse_set_value("diydata_dir", "relative/dir").is_err());
+        assert!(parse_set_value("diydata_dir", "D:\\").is_err());
+        assert!(parse_set_value("diydata_dir", "D:/a/../b").is_err());
+        assert!(parse_set_value("diydata_dir", "\\\\server\\share\\dir").is_err());
         assert!(parse_set_value("unknown", "x").is_err());
     }
 }

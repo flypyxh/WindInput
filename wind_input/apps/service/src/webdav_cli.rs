@@ -76,10 +76,11 @@ fn print_usage() {
          status                  查看配置与同步状态\n  \
          test                    测试 WebDAV 连接（PROPFIND）\n\
          \n\
-         可设项: server_url username password cloud_dir auto_enabled interval_minutes\n  \
-                 upload_allow upload_deny download_allow download_deny\n\
+         可设项: server_url username password cloud_dir diydata_dir sync_roots\n  \
+                 auto_enabled interval_minutes upload_allow upload_deny\n  \
+                 download_allow download_deny\n\
          \n\
-         名单用逗号/分号分隔，相对安装目录 data\\ 根，支持 * ? **，黑名单优先"
+         名单用逗号/分号分隔，相对云端 cloud_dir（根前缀 data/、userdata/、diydata/），支持 * ? **，黑名单优先"
     );
 }
 
@@ -162,6 +163,16 @@ fn cmd_status() -> i32 {
         cfg.interval_minutes
     );
     println!("本地目录:   {}", paths.data_dir.display());
+    println!("userdata:   {}", paths.userdata_dir.display());
+    println!(
+        "diydata:    {}",
+        paths
+            .diydata_dir
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "未设置".into())
+    );
+    println!("同步根:     {:?}", cfg.sync_roots);
     println!("上传白名单: {:?}", cfg.upload_allow);
     println!("上传黑名单: {:?}", cfg.upload_deny);
     println!("下载白名单: {:?}", cfg.download_allow);

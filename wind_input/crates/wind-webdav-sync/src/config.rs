@@ -1,13 +1,13 @@
 //! WebDAV 同步的路径与配置读取：统一走 core 的四层配置（`[webdav_sync]`）。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use wind_config::{Config, webdav_sync::WebdavSyncConfig};
 
 pub use wind_config::webdav_sync::{
     DEFAULT_CLOUD_DIR, DEFAULT_INTERVAL_MINUTES, DEFAULT_SERVER_URL, SYNC_ROOT_DATA,
-    SYNC_ROOT_USERDATA, is_hard_excluded, normalize_cloud_dir, normalize_sync_roots,
-    parse_set_value,
+    SYNC_ROOT_DIYDATA, SYNC_ROOT_USERDATA, is_hard_excluded, normalize_cloud_dir,
+    normalize_sync_roots, parse_set_value,
 };
 
 /// 本 crate 消费的配置形态；与 core 的 `[webdav_sync]` 段是同一类型。
@@ -22,6 +22,8 @@ pub struct ConfigPaths {
     pub data_dir: PathBuf,
     /// `userdata` 根目录：与 `data` 并列，用户主题/用户词库等。
     pub userdata_dir: PathBuf,
+    /// `diydata` 根目录：用户配置的单个本地绝对路径；空/非法/与安装目录重叠时为 None。
+    pub diydata_dir: Option<PathBuf>,
     /// 状态表：与 core 用户配置同目录（便携版 `<安装根>/localdata`，安装版 `%APPDATA%\<app>`）。
     pub state: PathBuf,
 }
@@ -36,12 +38,33 @@ impl ConfigPaths {
             .parent()
             .map(|p| p.join(SYNC_ROOT_USERDATA))
             .unwrap_or_else(|| user_dir.clone());
+        let diydata_dir = Config::load(Some(&data_dir))
+            .ok()
+            .and_then(|cfg| resolve_diydata_dir(&cfg.webdav_sync.diydata_dir, &data_dir));
         Ok(Self {
             data_dir,
             userdata_dir,
+            diydata_dir,
             state: user_dir.join(STATE_FILE),
         })
     }
+}
+
+/// 解析 `diydata_dir` 并排除与安装目录重叠的路径（含安装目录自身、其父目录或其子目录），
+/// 避免双向同步把安装目录/状态表卷进去形成递归。
+fn resolve_diydata_dir(raw: &str, data_dir: &Path) -> Option<PathBuf> {
+    if raw.trim().is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    if !path.is_absolute() {
+        return None;
+    }
+    let app_root = data_dir.parent()?;
+    if path.starts_with(app_root) || app_root.starts_with(&path) {
+        return None;
+    }
+    path.is_dir().then_some(path)
 }
 
 /// 读取 core 四层合并后的 `[webdav_sync]` 配置，并归一化 `sync_roots`。
@@ -59,6 +82,7 @@ pub fn root_for_rel<'a>(paths: &'a ConfigPaths, rel: &'a str) -> Option<(&'a Pat
     match root_name {
         SYNC_ROOT_DATA => Some((&paths.data_dir, rest)),
         SYNC_ROOT_USERDATA => Some((&paths.userdata_dir, rest)),
+        SYNC_ROOT_DIYDATA => paths.diydata_dir.as_ref().map(|base| (base, rest)),
         _ => None,
     }
 }

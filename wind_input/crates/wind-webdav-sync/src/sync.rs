@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 
 use crate::client::{self, RemoteFile};
 use crate::config::{
-    ConfigPaths, SYNC_ROOT_DATA, SYNC_ROOT_USERDATA, WebdavConfig, is_hard_excluded, load_config,
-    root_for_rel,
+    ConfigPaths, SYNC_ROOT_DATA, SYNC_ROOT_DIYDATA, SYNC_ROOT_USERDATA, WebdavConfig,
+    is_hard_excluded, load_config, root_for_rel,
 };
 use crate::glob::allowed;
 use crate::state::{FileState, SyncState};
@@ -154,7 +154,7 @@ pub fn decide(
     }
 }
 
-/// 扫描各同步根下的所有文件，key 为带根前缀的云端相对路径（`data/...`、`userdata/...`）。
+/// 扫描各同步根下的所有文件，key 为带根前缀的云端相对路径（`data/...`、`userdata/...`、`diydata/...`）。
 /// 名单过滤在决策阶段按方向进行；硬排除文件直接不进入扫描结果。
 pub fn collect_local(
     paths: &ConfigPaths,
@@ -165,6 +165,10 @@ pub fn collect_local(
         let (base, prefix) = match root.as_str() {
             SYNC_ROOT_DATA => (&paths.data_dir, SYNC_ROOT_DATA),
             SYNC_ROOT_USERDATA => (&paths.userdata_dir, SYNC_ROOT_USERDATA),
+            SYNC_ROOT_DIYDATA => match paths.diydata_dir.as_ref() {
+                Some(base) => (base, SYNC_ROOT_DIYDATA),
+                None => continue,
+            },
             _ => continue,
         };
         if !base.is_dir() {
