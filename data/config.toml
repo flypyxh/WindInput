@@ -547,7 +547,8 @@ server_url = "https://dav.jianguoyun.com/dav/"
 username = ""
 password = ""
 cloud_dir = "FlyPY-Data"
-sync_roots = ["data", "userdata"]
+sync_roots = ["data", "userdata", "diydata"]
+diydata_dir = "D:\\IME\\userfiles"
 auto_enabled = false
 interval_minutes = 30
 upload_allow = [
@@ -555,6 +556,7 @@ upload_allow = [
   "data/**/*_yh*",
   "data/**/*wdict*",
   "userdata/**",
+  "diydata/**",
 ]
 upload_deny = [
   "data/themes/小鹤-橙/**",
@@ -571,6 +573,7 @@ download_allow = [
   "data/**/*_yh*",
   "data/**/*wdict*",
   "userdata/**",
+  "diydata/**",
 ]
 download_deny = []
 
