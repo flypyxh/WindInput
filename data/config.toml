@@ -547,26 +547,30 @@ server_url = "https://dav.jianguoyun.com/dav/"
 username = ""
 password = ""
 cloud_dir = "FlyPY-Data"
+sync_roots = ["data", "userdata"]
 auto_enabled = false
 interval_minutes = 30
 upload_allow = [
-  "themes",
-  "*_yh*",
-  "*wdict*",
+  "data/themes",
+  "data/**/*_yh*",
+  "data/**/*wdict*",
+  "userdata/**",
 ]
 upload_deny = [
-  "themes/小鹤-橙/**",
-  "themes/小鹤-简/**",
-  "themes/小鹤-红/**",
-  "themes/小鹤-绿/**",
-  "themes/小鹤-蓝/**",
-  "themes/清风-蓝/**",
-  "**/*schema*",
+  "data/themes/小鹤-橙/**",
+  "data/themes/小鹤-简/**",
+  "data/themes/小鹤-红/**",
+  "data/themes/小鹤-绿/**",
+  "data/themes/小鹤-蓝/**",
+  "data/themes/清风-蓝/**",
+  "data/**/*schema*",
+  "**/.backup/**",
 ]
 download_allow = [
-  "themes",
-  "*_yh*",
-  "*wdict*",
+  "data/themes",
+  "data/**/*_yh*",
+  "data/**/*wdict*",
+  "userdata/**",
 ]
 download_deny = []
 
