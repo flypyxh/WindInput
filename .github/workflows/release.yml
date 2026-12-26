@@ -84,12 +84,12 @@ jobs:
       - name: 检出 wind-installer
         uses: actions/checkout@v7
         with:
-          repository: huanfeng/wind-installer
+          repository: ${{ vars.INSTALLER_REPO }}
           path: wind-installer
       - name: 检出 wind-portable
         uses: actions/checkout@v7
         with:
-          repository: huanfeng/wind-portable
+          repository: ${{ vars.PORTABLE_REPO }}
           path: wind-portable
 
       - name: 检出 wind-setting
