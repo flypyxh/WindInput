@@ -826,6 +826,7 @@ static REGISTRY: &[ConfigField] = &[
     f("webdav_sync.username", Str),
     f("webdav_sync.password", Str),
     f("webdav_sync.cloud_dir", Str),
+    f("webdav_sync.sync_roots", StrList),
     f("webdav_sync.auto_enabled", Bool),
     f("webdav_sync.interval_minutes", Int),
     f("webdav_sync.upload_allow", StrList),

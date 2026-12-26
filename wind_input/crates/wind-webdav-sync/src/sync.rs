@@ -7,7 +7,10 @@ use std::time::{Duration, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 use crate::client::{self, RemoteFile};
-use crate::config::{ConfigPaths, WebdavConfig, load_config};
+use crate::config::{
+    ConfigPaths, SYNC_ROOT_DATA, SYNC_ROOT_USERDATA, WebdavConfig, is_hard_excluded,
+    load_config, root_for_rel,
+};
 use crate::glob::allowed;
 use crate::state::{FileState, SyncState};
 
@@ -151,52 +154,70 @@ pub fn decide(
     }
 }
 
-/// 扫描本地 `data/` 下所有文件（相对路径 `/` 分隔）；名单过滤在决策阶段按方向进行。
-pub fn collect_local(data_dir: &Path) -> Result<BTreeMap<String, LocalFile>, String> {
+/// 扫描各同步根下的所有文件，key 为带根前缀的云端相对路径（`data/...`、`userdata/...`）。
+/// 名单过滤在决策阶段按方向进行；硬排除文件直接不进入扫描结果。
+pub fn collect_local(
+    paths: &ConfigPaths,
+    roots: &[String],
+) -> Result<BTreeMap<String, LocalFile>, String> {
     let mut out = BTreeMap::new();
-    let mut stack = vec![data_dir.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let entries =
-            std::fs::read_dir(&dir).map_err(|e| format!("读取目录 {} 失败: {e}", dir.display()))?;
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || name.contains(".dav_tmp") {
-                continue;
+    for root in roots {
+        let (base, prefix) = match root.as_str() {
+            SYNC_ROOT_DATA => (&paths.data_dir, SYNC_ROOT_DATA),
+            SYNC_ROOT_USERDATA => (&paths.userdata_dir, SYNC_ROOT_USERDATA),
+            _ => continue,
+        };
+        if !base.is_dir() {
+            continue;
+        }
+        let mut stack = vec![base.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let entries = std::fs::read_dir(&dir)
+                .map_err(|e| format!("读取目录 {} 失败: {e}", dir.display()))?;
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || name.contains(".dav_tmp") {
+                    continue;
+                }
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if !path.is_file() {
+                    continue;
+                }
+                let sub = path
+                    .strip_prefix(base)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let rel = format!("{prefix}/{sub}");
+                if is_hard_excluded(&rel) {
+                    continue;
+                }
+                let bytes = std::fs::read(&path)
+                    .map_err(|e| format!("读取文件 {} 失败: {e}", path.display()))?;
+                let mut hasher = Sha256::new();
+                hasher.update(&bytes);
+                let sha = hex(&hasher.finalize());
+                let meta = std::fs::metadata(&path)
+                    .map_err(|e| format!("读取 {} 元数据失败: {e}", path.display()))?;
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                out.insert(
+                    rel,
+                    LocalFile {
+                        sha,
+                        mtime,
+                        size: bytes.len() as u64,
+                    },
+                );
             }
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            if !path.is_file() {
-                continue;
-            }
-            let rel = path
-                .strip_prefix(data_dir)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let bytes = std::fs::read(&path)
-                .map_err(|e| format!("读取文件 {} 失败: {e}", path.display()))?;
-            let mut hasher = Sha256::new();
-            hasher.update(&bytes);
-            let sha = hex(&hasher.finalize());
-            let meta = std::fs::metadata(&path)
-                .map_err(|e| format!("读取 {} 元数据失败: {e}", path.display()))?;
-            let mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            out.insert(
-                rel,
-                LocalFile {
-                    sha,
-                    mtime,
-                    size: bytes.len() as u64,
-                },
-            );
         }
     }
     Ok(out)
@@ -217,9 +238,13 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
         return Err("未设置坚果云账号或第三方应用密码".into());
     }
     let mut state = SyncState::load(&paths.state);
-    let local = collect_local(&paths.data_dir)?;
+    let local = collect_local(paths, &cfg.sync_roots)?;
     let agent = client::agent();
-    let (remote, _) = client::propfind(&agent, &cfg)?;
+    let (remote_all, _) = client::propfind(&agent, &cfg)?;
+    let remote: BTreeMap<String, RemoteFile> = remote_all
+        .into_iter()
+        .filter(|(rel, _)| cfg.sync_roots.iter().any(|r| rel.starts_with(&format!("{r}/"))))
+        .collect();
     let mut report = SyncReport::default();
 
     // 决定每个相对路径的动作；下载方向用下载名单，上传方向用上传名单。
@@ -228,6 +253,9 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
     keys.dedup();
     let mut actions: Vec<(String, Action)> = Vec::new();
     for rel in keys {
+        if is_hard_excluded(rel) || root_for_rel(paths, rel).is_none() {
+            continue;
+        }
         let up_ok = allowed(&cfg.upload_allow, &cfg.upload_deny, rel);
         let down_ok = allowed(&cfg.download_allow, &cfg.download_deny, rel);
         let act = decide(
@@ -257,7 +285,7 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
                 align_state(&mut state, &local, &remote, &rel);
             }
             Action::Skip => report.skipped += 1,
-            Action::Upload => match upload_one(&agent, &cfg, &paths.data_dir, &rel) {
+            Action::Upload => match upload_one(&agent, &cfg, paths, &rel) {
                 Ok(fs) => {
                     report.uploaded += 1;
                     state.files.insert(rel, fs);
@@ -265,7 +293,7 @@ pub fn run_sync(mode: SyncMode, paths: &ConfigPaths) -> Result<SyncReport, Strin
                 Err(e) => report.errors.push(e),
             },
             Action::Download => {
-                match download_one(&agent, &cfg, &paths.data_dir, &rel, &remote[&rel]) {
+                match download_one(&agent, &cfg, paths, &rel, &remote[&rel]) {
                     Ok(fs) => {
                         report.downloaded += 1;
                         state.files.insert(rel, fs);
@@ -304,10 +332,11 @@ fn align_state(
 fn upload_one(
     agent: &ureq::Agent,
     cfg: &WebdavConfig,
-    data_dir: &Path,
+    paths: &ConfigPaths,
     rel: &str,
 ) -> Result<FileState, String> {
-    let full = resolve_under(data_dir, rel)?;
+    let (base, sub) = root_for_rel(paths, rel).ok_or_else(|| format!("未知同步根: {rel}"))?;
+    let full = resolve_under(base, sub)?;
     let bytes = std::fs::read(&full).map_err(|e| format!("读取 {} 失败: {e}", full.display()))?;
     let mut hasher = Sha256::new();
     hasher.update(&bytes);
@@ -335,11 +364,12 @@ fn upload_one(
 fn download_one(
     agent: &ureq::Agent,
     cfg: &WebdavConfig,
-    data_dir: &Path,
+    paths: &ConfigPaths,
     rel: &str,
     remote: &RemoteFile,
 ) -> Result<FileState, String> {
-    let full = resolve_under(data_dir, rel)?;
+    let (base, sub) = root_for_rel(paths, rel).ok_or_else(|| format!("未知同步根: {rel}"))?;
+    let full = resolve_under(base, sub)?;
     let bytes = client::get(agent, cfg, rel)?;
     if remote.size > 0 && bytes.len() as u64 != remote.size {
         return Err(format!(
@@ -387,7 +417,7 @@ fn tmp_path(full: &Path) -> PathBuf {
     full.with_file_name(format!(".{name}.dav_tmp"))
 }
 
-/// 防止配置里的相对路径逃逸出 `data/`。
+/// 防止配置里的相对路径逃逸出对应同步根目录。
 fn resolve_under(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let mut out = root.to_path_buf();
     for seg in rel.split('/').filter(|s| !s.is_empty()) {

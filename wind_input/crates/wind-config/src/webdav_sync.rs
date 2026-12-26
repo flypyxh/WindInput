@@ -8,8 +8,37 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_SERVER_URL: &str = "https://dav.jianguoyun.com/dav/";
 pub const DEFAULT_CLOUD_DIR: &str = "FlyPY-Data";
 pub const DEFAULT_INTERVAL_MINUTES: i64 = 30;
+pub const SYNC_ROOT_DATA: &str = "data";
+pub const SYNC_ROOT_USERDATA: &str = "userdata";
 
-/// WebDAV 同步配置。四组名单均相对安装目录 `data/` 根，支持 `*`、`?`、`**`，黑名单优先。
+/// 归一化同步根列表：只认 `data` / `userdata`，去重并稳定排序；空则回落 `["data"]`。
+pub fn normalize_sync_roots(raw: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in raw {
+        let v = item.trim().trim_matches('/').to_ascii_lowercase();
+        if (v == SYNC_ROOT_DATA || v == SYNC_ROOT_USERDATA) && !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    if out.is_empty() {
+        out.push(SYNC_ROOT_DATA.to_string());
+    }
+    out.sort_by_key(|v| if v == SYNC_ROOT_DATA { 0 } else { 1 });
+    out
+}
+
+/// 硬排除：无论黑白名单如何配置，这两个文件都不参与同步。
+/// `userdata/config.toml` 含坚果云账号密码；`webdav_sync_state.json` 是差异判定依据本身。
+pub fn is_hard_excluded(rel: &str) -> bool {
+    let r = rel.trim().trim_start_matches('/').replace('\\', "/").to_ascii_lowercase();
+    matches!(
+        r.as_str(),
+        "userdata/config.toml" | "userdata/webdav_sync_state.json"
+    )
+}
+
+/// WebDAV 同步配置。四组名单均相对云端 `cloud_dir`（根前缀 `data/` 或 `userdata/`），
+/// 支持 `*`、`?`、`**`，黑名单优先；`sync_roots` 选择参与同步的本地目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebdavSyncConfig {
@@ -21,6 +50,8 @@ pub struct WebdavSyncConfig {
     pub password: String,
     /// 云端同步文件夹名，相对 `server_url`。
     pub cloud_dir: String,
+    /// 参与同步的本地目录（安装目录 `data` / `userdata`），默认仅 `["data"]`。
+    pub sync_roots: Vec<String>,
     /// 定时自动同步总开关；手动上传/下载始终可用。
     pub auto_enabled: bool,
     /// 定时自动同步间隔（分钟），1–1440。
@@ -42,6 +73,7 @@ impl Default for WebdavSyncConfig {
             username: String::new(),
             password: String::new(),
             cloud_dir: DEFAULT_CLOUD_DIR.to_string(),
+            sync_roots: vec![SYNC_ROOT_DATA.to_string()],
             auto_enabled: false,
             interval_minutes: DEFAULT_INTERVAL_MINUTES,
             upload_allow: Vec::new(),
@@ -80,6 +112,7 @@ pub fn parse_set_value(key: &str, raw: &str) -> Result<toml::Value, String> {
         }
         "username" | "password" => Ok(toml::Value::String(value.to_string())),
         "cloud_dir" => Ok(toml::Value::String(normalize_cloud_dir(value)?)),
+        "sync_roots" => Ok(toml::Value::Array(parse_roots(value)?)),
         "auto_enabled" => Ok(toml::Value::Boolean(parse_bool(value)?)),
         "interval_minutes" => {
             let n: i64 = value
@@ -95,6 +128,20 @@ pub fn parse_set_value(key: &str, raw: &str) -> Result<toml::Value, String> {
         }
         _ => Err(format!("未知配置项: {key}")),
     }
+}
+
+fn parse_roots(v: &str) -> Result<Vec<toml::Value>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in v.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
+        let s = item.trim_matches('/').to_ascii_lowercase();
+        if s != SYNC_ROOT_DATA && s != SYNC_ROOT_USERDATA {
+            return Err(format!("sync_roots 只认 data、userdata: {item}"));
+        }
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    Ok(out.into_iter().map(toml::Value::String).collect())
 }
 
 fn parse_bool(v: &str) -> Result<bool, String> {
@@ -128,6 +175,24 @@ mod tests {
             toml::Value::String("FlyPY-Data".into())
         );
         assert_eq!(
+            parse_set_value("sync_roots", "userdata,data,data").unwrap(),
+            toml::Value::Array(vec![
+                toml::Value::String("userdata".into()),
+                toml::Value::String("data".into()),
+            ])
+        );
+        assert_eq!(
+            parse_set_value("sync_roots", "").unwrap(),
+            toml::Value::Array(vec![])
+        );
+        assert_eq!(
+            normalize_sync_roots(&["userdata".into(), "data".into(), "evil".into()]),
+            vec!["data".to_string(), "userdata".to_string()]
+        );
+        assert!(is_hard_excluded("userdata/config.toml"));
+        assert!(is_hard_excluded("userdata/webdav_sync_state.json"));
+        assert!(!is_hard_excluded("userdata/data/flypy/user.dict.yaml"));
+        assert_eq!(
             parse_set_value("auto_enabled", "on").unwrap(),
             toml::Value::Boolean(true)
         );
@@ -156,6 +221,7 @@ mod tests {
         assert!(parse_set_value("interval_minutes", "1441").is_err());
         assert!(parse_set_value("auto_enabled", "maybe").is_err());
         assert!(parse_set_value("server_url", "dav.jianguoyun.com").is_err());
+        assert!(parse_set_value("sync_roots", "evil").is_err());
         assert!(parse_set_value("unknown", "x").is_err());
     }
 }

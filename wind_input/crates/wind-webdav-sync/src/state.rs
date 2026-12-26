@@ -29,10 +29,23 @@ impl SyncState {
         if !path.is_file() {
             return Self::default();
         }
-        match std::fs::read_to_string(path) {
+        let mut st: Self = match std::fs::read_to_string(path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
-            Err(_) => Self::default(),
+            Err(_) => return Self::default(),
+        };
+        // 兼容并排目录之前的旧状态表：旧 key 相对 data/，补上 `data/` 前缀，
+        // 避免云端目录结构变更后把所有文件当成新文件重新传一遍。
+        let old: Vec<(String, FileState)> = st
+            .files
+            .iter()
+            .filter(|(k, _)| !k.starts_with("data/") && !k.starts_with("userdata/"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        for (k, v) in old {
+            st.files.remove(&k);
+            st.files.insert(format!("data/{k}"), v);
         }
+        st
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -54,6 +67,22 @@ impl SyncState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrates_legacy_keys_to_data_prefix() {
+        let dir = std::env::temp_dir().join(format!("wind_webdav_state_mig_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("state.json");
+        std::fs::write(
+            &p,
+            r#"{"files":{"schemas/flypy/00_xh.wdat":{"local_sha":"abcd","local_mtime":1,"remote_etag":"e1","remote_mtime":2,"remote_size":42}}}"#,
+        )
+        .unwrap();
+        let got = SyncState::load(&p);
+        assert!(got.files.contains_key("data/schemas/flypy/00_xh.wdat"));
+        assert!(!got.files.contains_key("schemas/flypy/00_xh.wdat"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn load_missing_and_roundtrip() {
