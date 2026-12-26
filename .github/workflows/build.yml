@@ -22,19 +22,19 @@ jobs:
       - name: 检出 wind-portable
         uses: actions/checkout@v4
         with:
-          repository: ${{ vars.PORTABLE_REPO }}
+          repository: flypyxh/wind-portable
           path: wind-portable
 
       - name: 检出 wind-installer
         uses: actions/checkout@v4
         with:
-          repository: ${{ vars.INSTALLER_REPO }}
+          repository: flypyxh/wind-installer
           path: wind-installer
 
       - name: 检出 wind-setting（自己的精简 fork，需与主仓平级）
         uses: actions/checkout@v4
         with:
-          repository: flypyxh/wind-setting
+          repository: ${{ vars.SETTING_REPO }}
           path: wind-setting
 
       - name: 安装 Rust

@@ -118,7 +118,7 @@ jobs:
       - name: 检出 wind-setting
         uses: actions/checkout@v7
         with:
-          repository: flypyxh/wind-setting
+          repository: ${{ vars.SETTING_REPO }}
           path: wind-setting
           ref: ${{ inputs.setting_ref }}
 

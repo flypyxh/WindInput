@@ -84,18 +84,18 @@ jobs:
       - name: 检出 wind-installer
         uses: actions/checkout@v7
         with:
-          repository: ${{ vars.INSTALLER_REPO }}
+          repository: huanfeng/wind-installer
           path: wind-installer
       - name: 检出 wind-portable
         uses: actions/checkout@v7
         with:
-          repository: ${{ vars.PORTABLE_REPO }}
+          repository: huanfeng/wind-portable
           path: wind-portable
 
       - name: 检出 wind-setting
         uses: actions/checkout@v7
         with:
-          repository: flypyxh/wind-setting
+          repository: ${{ vars.SETTING_REPO }}
           path: wind-setting
 
       # windows-2022 镜像自带 VS2022(含 C++ 工具链)+ CMake + Rust(stable-msvc),
