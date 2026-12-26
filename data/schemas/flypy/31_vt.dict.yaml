@@ -50,6 +50,7 @@ $CC("[按键项]", setting.open("keys"))	oaj
 $CC("[外观项]", setting.open("ui"))	owg
 $CC("[用户词库管理]", setting.open("dict", "--schema=flypy --type=user-dict"))	ock
 $CC("[快符调整管理]", setting.open("dict", "--schema=kf --type=user-dict"))	ock
+$CC("[同步项]", setting.open("sync"))	otb
 $CC("[高级项]", setting.open("advanced"))	ogj
 $CC("[关于项]", setting.open("about"))	ogy
 $SS("反查", "{dict.rev(clip(), 1, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), 2, min_len=4, format="${char}：${code_all:_}")}", "{dict.rev(clip(), min_len=4, format="${char}：${code_all:_}")}")	ofi
@@ -83,6 +84,10 @@ $CC("[关闭]", config.set("input.dual_lookup.enable", "false"))	oak
 $CC("[启用联想]", config.set("input.dual_lookup.assoc_pos", "1"))	olx
 $CC("[关闭]", config.set("input.dual_lookup.assoc_pos", "0"))	olx
 $CC("完美：切分+暗库", config.set("input.dual_lookup.enable", "true", toast="off"), wind.cli("schema set flypy engine.codetable.split_input true", ok="「切分+暗库已启用」"))	owm
+$CC("[上传]", wind.cli("webdav", "upload", wait="60000", ok="上传已执行"))	otbu
+$CC("[下载]", wind.cli("webdav", "download", wait="60000", ok="下载已执行"))	otbu
+$CC("[定时同步开]", wind.cli("webdav", "set", "auto_enabled=on", "interval_minutes=30", ok="定时同步已开启（每 30 分钟）"))	otbu
+$CC("[关]", wind.cli("webdav", "auto", "off", ok="定时同步已关闭"))	otbu
 $CC("[画图]", proc.run("mspaint.exe"))	oht		windows
 $CC("[控制面板]", proc.run("control.exe"))	okv		windows
 $CC("[卸载更改]", proc.run("control.exe", "appwiz.cpl"))	okv		windows
@@ -96,7 +101,6 @@ $CC("[文本编辑]", proc.any("gnome-text-editor", "gedit", "kate", "kwrite", "
 $CC("[计算器]", proc.run("calc.exe"))	ojs		windows
 $CC("[计算器]", proc.run("open", "-a", "Calculator"))	ojs		darwin
 $CC("[计算器]", proc.any("gnome-calculator", "kcalc", "deepin-calculator", "mate-calc", "galculator", "qalculate-gtk", "xcalc"))	ojs		linux
-
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oui		windows
 $CC("[删行]", key.tap("End"), key.sleep(50), key.tap("Shift+Home"), key.sleep(50), key.tap("Backspace"))	oiu		windows
 $CC("[删行]", key.seq("Cmd+←", "Shift+Cmd+→". "Delete"))	oui		darwin
@@ -161,3 +165,4 @@ $AA("[下标符号]", "₁₂₃₄₅₆₇₈₉₀₊₋₌₍₎ₙₐₑ")	
 $AA("[制表符号]", "┌└┐┘─│├┤┬┴┼┏┗┓┛━┃┣┫┳┻╋")	ofvb	980
 $AA("[结构符号]", "⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")	ofjg	970
 $SS("[八卦符号]", "乾☰", "坤☷", "震☳", "艮☶", "离☲", "坎☵", "兑☱", "巽☴")	ofbg	960
+

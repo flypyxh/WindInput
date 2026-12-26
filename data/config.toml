@@ -542,6 +542,34 @@ scale = 1.0
 english = "En"   # 英文半角：左/右 Shift 切出的英文态，按键原样透传
 caps_lock = "A"  # 大写锁定
 
+[webdav_sync]
+server_url = "https://dav.jianguoyun.com/dav/"
+username = ""
+password = ""
+cloud_dir = "FlyPY-Data"
+auto_enabled = false
+interval_minutes = 30
+upload_allow = [
+  "themes",
+  "*_yh*",
+  "*wdict*",
+]
+upload_deny = [
+  "themes/小鹤-橙/**",
+  "themes/小鹤-简/**",
+  "themes/小鹤-红/**",
+  "themes/小鹤-绿/**",
+  "themes/小鹤-蓝/**",
+  "themes/清风-蓝/**",
+  "**/*schema*",
+]
+download_allow = [
+  "themes",
+  "*_yh*",
+  "*wdict*",
+]
+download_deny = []
+
 [stats]
 enabled = true
 track_english = false
@@ -578,16 +606,3 @@ model = "wanxiang-mini.gram"
 [input.dual_lookup]
 enable = false
 assoc_pos = 1   # 0=不联想；1=占第一候选；2=占第二候选（第一留给空格）
-
-# WebDAV 数据源同步（安装目录 data/ 级；密码可留空，由设置界面或直通命令写入）
-[webdav_sync]
-server_url = "https://dav.jianguoyun.com/dav/"
-username = ""
-password = ""
-cloud_dir = "FlyPY-Data"
-auto_enabled = false
-interval_minutes = 30
-upload_allow = []
-upload_deny = []
-download_allow = []
-download_deny = []
