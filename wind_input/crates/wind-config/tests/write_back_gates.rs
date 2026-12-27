@@ -115,8 +115,9 @@ const CONFIG_LOAD_SITES: &[(&str, usize, &str)] = &[
     ),
     (
         "crates/wind-webdav-sync/src/config.rs",
-        1,
-        "只读：load_config 仅取 [webdav_sync] 段供同步使用，不写盘",
+        2,
+        "只读：load_config 仅取 [webdav_sync] 段供同步使用；ConfigPaths::resolve 仅取 diydata_dir \
+         做安装目录重叠校验，两处均不写盘",
     ),
     (
         "crates/wind-webdata/src/lib.rs",
