@@ -46,6 +46,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub mod config_api;
 mod schema_settings;
 mod scheme_form;
+#[cfg(feature = "sync")]
 pub mod sync;
 mod touch;
 

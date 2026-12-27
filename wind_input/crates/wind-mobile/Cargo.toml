@@ -24,9 +24,11 @@ wind-phrase = { path = "../wind-phrase" }
 # 方案包导入 / 预览 / 删除（设置页「导入方案」），与桌面共用一份实现
 wind-transfer = { path = "../wind-transfer" }
 # 数据同步（进程内运行，见 sync.rs）。网络与加密依赖由 wind_sync_host 带入，须能为 Android 目标编译。
-wind_sync_host = { path = "../../apps/sync" }
-wind-sync = { path = "../wind-sync" }
-wind-sync-ipc = { path = "../wind-sync-ipc" }
+# 同步门面仅在 sync feature 下接入：鸿蒙基础访问模式禁网络/剪贴板，
+# 以 default-features=false 关闭可避免把 rustls/ring 拖进 OHOS cdylib。
+wind_sync_host = { path = "../../apps/sync", optional = true }
+wind-sync = { path = "../wind-sync", optional = true }
+wind-sync-ipc = { path = "../wind-sync-ipc", optional = true }
 serde_json = { workspace = true }
 chrono = "0.4"
 tracing = { workspace = true }
@@ -38,6 +40,8 @@ toml = { workspace = true }
 wind-scene-wasm = { path = "../wind-scene-wasm", optional = true }
 
 [features]
+default = ["sync"]
+sync = ["dep:wind_sync_host", "dep:wind-sync", "dep:wind-sync-ipc"]
 candidate-window = ["dep:wind-scene-wasm"]
 
 [lints]
