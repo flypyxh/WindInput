@@ -142,15 +142,24 @@ jobs:
         working-directory: WindInput
         run: .\scripts\dev.ps1 -Arch arm64 stage
 
-      - name: 上传 Windows ARM64 产物
+      # 与 x64 一致：安装版与便携版分列两个独立 artifact，便于单独下载与单独补包。
+      - name: 上传 ARM64 便携包
         uses: actions/upload-artifact@v7
         with:
-          name: dist-windows-arm64
+          name: FlyPY-Portable-arm64
+          path: |
+            WindInput/dist/FlyPY-Portable-*-arm64.zip
+            WindInput/dist/FlyPY-Portable-*-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 上传 ARM64 安装包
+        uses: actions/upload-artifact@v7
+        with:
+          name: FlyPY-Setup-arm64
           path: |
             WindInput/dist/FlyPY-Setup-*-arm64.exe
             WindInput/dist/FlyPY-Setup-*-arm64.exe.sha256
-            WindInput/dist/FlyPY-Portable-*-arm64.zip
-            WindInput/dist/FlyPY-Portable-*-arm64.zip.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -182,7 +191,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: dist-windows-arm64
+          name: FlyPY-Setup-arm64
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: FlyPY-Portable-arm64
           path: dist
       - name: 核对 arm64 产物齐全
         run: |
