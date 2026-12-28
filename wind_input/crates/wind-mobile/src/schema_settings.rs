@@ -101,6 +101,9 @@ const CODETABLE_KEYS: &[(&str, SchemaSettingKind)] = &[
     ("punct_commit", SchemaSettingKind::Bool),
     ("show_code_hint", SchemaSettingKind::Bool),
     ("single_char", SchemaSettingKind::Bool),
+    // 切分模式 / 整句模式：直通 oqf / ovj 的鸿蒙渠道开关
+    ("split_input", SchemaSettingKind::Bool),
+    ("sentence_input", SchemaSettingKind::Bool),
     ("frequency.enabled", SchemaSettingKind::Bool),
     ("english_merge.enable", SchemaSettingKind::Bool),
     ("auto_commit_min_len", SchemaSettingKind::Int),
