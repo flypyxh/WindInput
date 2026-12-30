@@ -104,7 +104,10 @@ fn calc_amount_via_expression() {
     };
     assert_eq!(c.get("AMT").unwrap(), "柒元整");
     assert_eq!(eval_expr("{amt()}", &c).unwrap(), "柒元整");
-    assert_eq!(eval_expr("{amt(unit='圆', zheng='false')}", &c).unwrap(), "柒圆");
+    assert_eq!(
+        eval_expr("{amt(unit='圆', zheng='false')}", &c).unwrap(),
+        "柒圆"
+    );
     let neg = QuickValues::Calc {
         expr: "1-5".into(),
         result: "-4".into(),
