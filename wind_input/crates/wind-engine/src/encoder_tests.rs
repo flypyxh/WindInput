@@ -5,6 +5,7 @@ use std::collections::HashMap;
 fn wubi_spec() -> EncoderSpec {
     EncoderSpec {
         max_word_length: 10,
+        construct_code_file: String::new(),
         exclude_patterns: Vec::new(),
         rules: vec![
             EncoderRule {
@@ -169,6 +170,7 @@ fn rejects_single_char_and_missing_rules() {
 fn exact_rule_wins_over_range_regardless_of_order() {
     let spec = EncoderSpec {
         max_word_length: 10,
+        construct_code_file: String::new(),
         exclude_patterns: Vec::new(),
         rules: vec![
             EncoderRule {
@@ -325,6 +327,7 @@ fn word_longer_than_all_rules_reports_no_matching_rule() {
     let m = codes();
     let spec = EncoderSpec {
         max_word_length: 10,
+        construct_code_file: String::new(),
         exclude_patterns: Vec::new(),
         rules: vec![EncoderRule {
             length_equal: 2,
