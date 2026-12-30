@@ -828,7 +828,9 @@ impl Coordinator {
             // 命令线程无法走 KeyAction 返回，改由 push 通道补发。
             if let KeyAction::UpdateComposition { text, caret_pos } = act {
                 self.push_server
-                    .push_to_active(&wind_ipc::codec::encode_update_composition(&text, caret_pos));
+                    .push_to_active(&wind_ipc::codec::encode_update_composition(
+                        &text, caret_pos,
+                    ));
             }
         }
         // 面板后续 ↑↓/Enter/Esc 依赖 C++ 的 `_hotkeyModeSession`；
