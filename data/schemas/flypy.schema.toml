@@ -218,6 +218,7 @@ default_pos = 1
 
 [encoder]
 max_word_length = 10
+construct_code_file = "flypy/gc.xh.yaml"
 
 [[encoder.rules]]
 length_equal = 2
