@@ -28,6 +28,7 @@ pub fn specs() -> Vec<FuncSpec> {
         "sync.now"        : Ime     (0, 0) effect => fn_sync_now,   "立即同步数据（需已启用数据同步）", "sync.now()";
         "ime.pair"        : Ime     (2, 2) effect => fn_ime_pair,   "上屏配对文本并激活配对状态, 光标落两段之间, 可用跳出键 (Tab/Enter) 越过右段", "ime.pair(\"《\", \"》\")"
             named(fn_ime_pair_named, "jump" = "跳出时光标右移的格数; 省略=按右段字符数");
+        "ime.add_word"    : Ime     (0, 0) effect => fn_ime_add_word, "进入快捷加词面板 (不依赖 keys.add_word 组合键)", "ime.add_word()";
         "setting.open"    : Setting (1, 2) effect => fn_setting_open,"打开设置窗口的指定页面 (schema/input/keys/ui/dict/advanced/about/import; 空串=默认页); args 可选, 原样直通给设置程序", "setting.open(\"dict\", \"--schema=wubi86 --type=shadow\")";
         "setting.web"     : Setting (1, 2) effect => fn_setting_web, "打开设置页 (page 同 setting.open; --web 已废弃, 降级为原生设置页)", "setting.web(\"\")";
     }
@@ -229,6 +230,13 @@ fn fn_ime_pair_named(
     };
     ime.pair(left, right, jump_steps)
         .map_err(|e| runtime_err("ime.pair", e))?;
+    Ok(String::new())
+}
+
+fn fn_ime_add_word(ctx: &dyn EvalContext, _args: &[String]) -> Result<String> {
+    let ime = ime(ctx, "ime.add_word")?;
+    ime.open_add_word()
+        .map_err(|e| runtime_err("ime.add_word", e))?;
     Ok(String::new())
 }
 

@@ -47,6 +47,10 @@ impl ImeController for RecIme {
         self.0.lock().unwrap().push("sync".into());
         Ok(())
     }
+    fn open_add_word(&self) -> anyhow::Result<()> {
+        self.0.lock().unwrap().push("open_add_word".into());
+        Ok(())
+    }
 }
 
 fn ctx_with(rec: Arc<RecIme>) -> MemoryContext {
@@ -304,4 +308,13 @@ fn invalid_jump_errors_before_dispatch() {
         assert!(err.to_string().contains("jump"), "{err}");
     }
     assert!(rec.0.lock().unwrap().is_empty(), "报错时不该已经派发出去");
+}
+
+/// `ime.add_word` 经 ImeController 直达加词面板，无需模拟按键绑定。
+#[test]
+fn ime_add_word_calls_controller() {
+    let rec = Arc::new(RecIme::default());
+    let ctx = ctx_with(rec.clone());
+    assert_eq!(fn_ime_add_word(&ctx, &[]).unwrap(), "");
+    assert_eq!(rec.0.lock().unwrap()[0], "open_add_word");
 }

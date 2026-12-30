@@ -815,6 +815,29 @@ impl Coordinator {
         }
     }
 
+    /// `ime.add_word` 直通入口：与 `keys.add_word` 热键共用 `enter_add_word_mode`，
+    /// 但命令在独立线程执行、没有 KeyAction 返回路径，故需自己补推热键会话位。
+    pub(crate) fn cmd_enter_add_word_mode(&self) {
+        {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if !state.chinese_mode {
+                return;
+            }
+            let act = self.enter_add_word_mode(&mut state);
+            // macOS (`add_word_via_composition=true`) 返回占位 composition，
+            // 命令线程无法走 KeyAction 返回，改由 push 通道补发。
+            if let KeyAction::UpdateComposition { text, caret_pos } = act {
+                self.push_server
+                    .push_to_active(&wind_ipc::codec::encode_update_composition(&text, caret_pos));
+            }
+        }
+        // 面板后续 ↑↓/Enter/Esc 依赖 C++ 的 `_hotkeyModeSession`；
+        // 不置 forced 位时比较法看到前后都是 false，会漏推导致丢键。
+        self.hotkey_session_force_push
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.push_hotkey_session_if_changed();
+    }
+
     /// 进入加词模式：取最近字符、默认词长 2、强制竖排、占位 composition。
     pub(crate) fn enter_add_word_mode(&self, state: &mut State) -> KeyAction {
         // 清理任何未上屏的输入/候选/独占模式残留

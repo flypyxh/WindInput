@@ -402,6 +402,12 @@ impl ImeController for CoordIme {
         }
         Ok(())
     }
+    fn open_add_word(&self) -> anyhow::Result<()> {
+        if let Some(c) = self.0.upgrade() {
+            c.cmd_enter_add_word_mode();
+        }
+        Ok(())
+    }
     fn recode(&self, code: &str, auto: usize) -> anyhow::Result<()> {
         if let Some(c) = self.0.upgrade() {
             c.cmd_recode_async(code, auto);

@@ -45,7 +45,7 @@ $CC("[常规]", wind.cli("schema dict apply flypy enable=qmc disable=qmz,upz", o
 $CC("[初学]", wind.cli("schema dict apply flypy enable=qmc,qmz,upz", ok="「初学词库」开启"))	ojj
 $CC("+<二简次选>", wind.cli("schema dict enable flypy ej", ok="「二简次选」开启"))	oej
 $CC("[关闭]", wind.cli("schema dict disable flypy ej", ok="「二简次选」关闭"))	oej
-$CC("[加词]", key.tap("Ctrl+="))	ojc
+$CC("[加词]", ime.add_word())	ojc
 $CC("[设置菜单]", setting.open("schema"))	ocd
 $CC("[按键项]", setting.open("keys"))	oaj
 $CC("[外观项]", setting.open("ui"))	owg

@@ -205,6 +205,12 @@ pub trait ImeController: Send + Sync {
         let _ = (left, right, jump_steps);
         anyhow::bail!("pair: 宿主未支持")
     }
+
+    /// 进入快捷加词面板（`ime.add_word`）：不经 `keys.add_word` 热键绑定，
+    /// 直接走与组合键相同的面板入口。默认未支持（测试/精简宿主）。
+    fn open_add_word(&self) -> anyhow::Result<()> {
+        anyhow::bail!("open_add_word: 宿主未支持")
+    }
 }
 
 /// 配置读写：`config.get` / `config.set` / `config.toggle`，key 为 YAML 路径。

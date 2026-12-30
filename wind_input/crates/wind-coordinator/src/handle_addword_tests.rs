@@ -1119,3 +1119,27 @@ fn dict_add_rejects_multiline_clipboard() {
     assert!(err.contains("换行"), "应因换行被拒: {err}");
     assert!(!err.contains("第一行"), "错误消息不得含剪贴板内容: {err}");
 }
+
+/// `ime.add_word` 直通入口应与热键走同一状态机，且补推热键会话位，
+/// 否则面板显示后 ↑↓/Enter/Esc 不会转发给协调器。
+#[test]
+fn cmd_enter_add_word_mode_matches_hotkey_entry() {
+    let c = coord("cmd_enter");
+    push_commits(&c, &["你", "好"]);
+    c.cmd_enter_add_word_mode();
+    let st = c.state.lock().unwrap();
+    assert!(st.add_word_active);
+    assert_eq!(st.add_word_len, 2);
+    assert_eq!(c.add_word_current_word(&st), "你好");
+    assert!(c.hotkey_session_now());
+}
+
+/// 英文模式下直通不进加词面板，与热键路径一致。
+#[test]
+fn cmd_enter_add_word_mode_ignores_english_mode() {
+    let c = coord("cmd_enter_en");
+    push_commits(&c, &["你", "好"]);
+    c.state.lock().unwrap().chinese_mode = false;
+    c.cmd_enter_add_word_mode();
+    assert!(!c.state.lock().unwrap().add_word_active);
+}
