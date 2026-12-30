@@ -36,6 +36,12 @@
 #     $EXPR 1+2*3         $RESULT 7
 #     $EXACT 结果原始精度（未按小数位截断），只给 {pct()} 这类函数二次换算用，
 #     一般模板用不上，直接写 $RESULT 即可。
+#     计算结果出金额写法
+#     [[formats]]
+#     id = 'calc.amount'
+#     kind = 'calc'
+#     text = '$AMT'          # 或 {amt(unit='圆')}
+#     position = 3
 #
 # 函数写法（变量表达不了时用；一条模板内不能与 $变量 混用）
 #   text = "{amt(unit='圆', zheng='false')}"   → 壹佰贰拾叁圆
@@ -104,5 +110,3 @@ id = 'calc.equation'
 kind = 'calc'
 text = '$EXPR=$RESULT'
 position = 2
-
-
