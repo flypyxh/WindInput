@@ -1556,3 +1556,122 @@ fn encode_words_batch_is_faster_than_one_by_one() {
          若接近 1x，多半是批量实现退化成了内部逐词调用 encode_word"
     );
 }
+
+/// 构词码优先取码：主段默认音生效、尾部备选音忽略、hints 停用、三入口同口径、表外字回退词库。
+#[test]
+fn construct_code_priority_and_fallback() {
+    let dir = std::env::temp_dir().join(format!("wind_construct_code_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let schemas = dir.join("schemas");
+    let sub = schemas.join("gc");
+    std::fs::create_dir_all(&sub).unwrap();
+
+    let schema = r#"[schema]
+id = "gc_test"
+name = "构词码测试"
+
+[engine]
+type = "codetable"
+
+[engine.codetable]
+max_code_length = 4
+
+[[dictionaries]]
+id = "gc_dict"
+path = "gc/test.dict.yaml"
+
+[encoder]
+max_word_length = 10
+construct_code_file = "gc/gc.xh.yaml"
+
+[[encoder.rules]]
+length_equal = 2
+formula = "AaAbBaBb"
+
+[[encoder.rules]]
+length_equal = 3
+formula = "AaBaCaCb"
+"#;
+    std::fs::write(schemas.join("gc_test.schema.toml"), schema).unwrap();
+    // 首行注释 + 主段默认音 + 尾部备选音（同字只留首次出现）
+    std::fs::write(
+        sub.join("gc.xh.yaml"),
+        "# 小鹤构词码格式:字符<TAB>构词码\n重\tvs\n长\tih\n塞\tsd\n力\tli\n兄\txs\n鼻\tbi\n重\tis\n长\tvh\n塞\tse\n",
+    )
+    .unwrap();
+    std::fs::write(
+        sub.join("test.dict.yaml"),
+        "---\nname: test\ncolumns:\n  - code\n  - text\n  - weight\n...\nka\t啱\t1\nli\t力\t1\n",
+    )
+    .unwrap();
+
+    let mut cfg = Config::default();
+    cfg.schema.available = vec!["gc_test".to_string()];
+    cfg.schema.active = "gc_test".to_string();
+    let mgr = EngineManager::new(&cfg, Some(&dir));
+
+    assert_eq!(mgr.encode_word("gc_test", "重力").unwrap(), "vsli");
+    assert_eq!(mgr.encode_word("gc_test", "鼻塞").unwrap(), "bisd");
+    assert_eq!(mgr.encode_word("gc_test", "兄长").unwrap(), "xsih");
+    // 停用 hints 消歧：即使带 is 提示，仍取构词码默认 vs
+    assert_eq!(
+        mgr.encode_word_with_hints("gc_test", "重力", &[('重', "is".into())])
+            .unwrap(),
+        "vsli"
+    );
+    // 三入口同口径
+    assert_eq!(
+        mgr.encode_words("gc_test", &["重力", "兄长", "鼻塞"]),
+        vec!["vsli", "xsih", "bisd"]
+    );
+    // 表外字惰性回退词库单字全码表
+    assert_eq!(mgr.encode_word("gc_test", "啱力").unwrap(), "kali");
+
+    drop(mgr);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 未配置 construct_code_file 时，造词行为与启用前完全一致（纯词库单字全码表）。
+#[test]
+fn construct_code_empty_config_keeps_dict_behavior() {
+    let dir = std::env::temp_dir().join(format!("wind_construct_code_off_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let schemas = dir.join("schemas");
+    let sub = schemas.join("gc");
+    std::fs::create_dir_all(&sub).unwrap();
+    let schema = r#"[schema]
+id = "gc_off"
+name = "构词码关闭测试"
+
+[engine]
+type = "codetable"
+
+[engine.codetable]
+max_code_length = 4
+
+[[dictionaries]]
+id = "gc_dict"
+path = "gc/test.dict.yaml"
+
+[encoder]
+max_word_length = 10
+
+[[encoder.rules]]
+length_equal = 2
+formula = "AaAbBaBb"
+"#;
+    std::fs::write(schemas.join("gc_off.schema.toml"), schema).unwrap();
+    std::fs::write(sub.join("gc.xh.yaml"), "重\tvs\n力\tli\n").unwrap();
+    std::fs::write(
+        sub.join("test.dict.yaml"),
+        "---\nname: test\ncolumns:\n  - code\n  - text\n  - weight\n...\nis\t重\t1\nli\t力\t1\n",
+    )
+    .unwrap();
+    let mut cfg = Config::default();
+    cfg.schema.available = vec!["gc_off".to_string()];
+    cfg.schema.active = "gc_off".to_string();
+    let mgr = EngineManager::new(&cfg, Some(&dir));
+    assert_eq!(mgr.encode_word("gc_off", "重力").unwrap(), "isli");
+    drop(mgr);
+    let _ = std::fs::remove_dir_all(&dir);
+}
