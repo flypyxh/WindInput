@@ -2264,15 +2264,23 @@ impl EngineManager {
                         }
                     }
                 }
-                info!("Loaded construct code table: {} ({} chars)", path_key, map.len());
+                info!(
+                    "Loaded construct code table: {} ({} chars)",
+                    path_key,
+                    map.len()
+                );
             }
-            Err(e) => warn!("构词码表 {} 读取失败（{}），本次回退词库全码表", path_key, e),
+            Err(e) => warn!(
+                "构词码表 {} 读取失败（{}），本次回退词库全码表",
+                path_key, e
+            ),
         }
         let m = Arc::new(map);
         *self
             .construct_codes
             .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some((schema_id.to_string(), rel.to_string(), m.clone()));
+            .unwrap_or_else(|e| e.into_inner()) =
+            Some((schema_id.to_string(), rel.to_string(), m.clone()));
         m
     }
 
@@ -2452,7 +2460,7 @@ impl EngineManager {
         )
         .and_then(|s| s.encoder)
         .unwrap_or_default();
-        let gc = self.construct_code_map(schema_id, spec);
+        let gc = self.construct_code_map(schema_id, &spec);
         let need_fallback = words
             .iter()
             .flat_map(|w| w.chars())
