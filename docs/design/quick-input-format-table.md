@@ -48,7 +48,7 @@ position = 1              # 组内顺序（升序）；缺省按文件出现序
 | `date` | `2025.12.25`（三段） | `parse_date_parts` |
 | `month_day` | `12.25`（两段，年补当年） | `parse_date_parts`（`year == 0` 分支） |
 | `year_month` | `2025.12` | `generate_year_month_candidates` 的前半 |
-| `number` | `123.45`、或算式求值结果 | `number_subject` |
+| `number` | `123.45`（纯数字） | `number_subject` |
 | `calc` | `1+2*3` | `evaluate_expression` |
 
 `date` 与 `month_day` 是**同一个解析器的两种输入形态**，分成两个 kind 只为让内置条目各自不同：
@@ -60,13 +60,16 @@ position = 1              # 组内顺序（升序）；缺省按文件出现序
 差别只在数据源：短语层绑当前时间，快捷输入绑用户打进去的数字。用户学一次。
 
 数字类变量是现有函数的一一映射（`$AMT` `$CNL` `$CNU` `$DIG` `$THOU` `$N`），
-计算类两个（`$EXPR` `$RESULT`）。完整表见文档站的「自定义格式」页。
+计算类三个（`$EXPR` `$RESULT` `$AMT`）；算式默认不出金额，要金额需在
+`system.quick.toml` 里额外写一条 `kind = 'calc'` 的 `$AMT` 格式。
+完整表见文档站的「自定义格式」页。
 
 农历变量（`$LMD` `$LM` `$LD` `$LY` `$LYN` `$LZ` `$LF`）**只给 `date` 与 `month_day`**
 （两者都有确定的年月日），`year_month` 不给，见 §10。
 
 **渲染为空串的条目自动丢弃**——这是「条件」的唯一表达方式，配置里不写 if。
-`$AMT` 对负数或三位小数本就返回空串（`decimal_to_amount` 的既有语义），那条候选自然不出现。
+`$AMT` 对负数或三位小数本就返回空串（`decimal_to_amount` 的既有语义），那条候选自然不出现
+（数字类与计算类同口径）。
 
 ## 4. 双路径：变量替换 与 表达式求值
 

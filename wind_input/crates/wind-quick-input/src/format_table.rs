@@ -22,7 +22,7 @@ pub enum FormatKind {
     MonthDay,
     /// 年月 `2025.12`
     YearMonth,
-    /// 数字 / 金额（纯数字，或算式求值结果）
+    /// 数字 / 金额（纯数字）
     Number,
     /// 算式求值
     Calc,
@@ -90,7 +90,7 @@ impl FormatKind {
             }
             Self::YearMonth => common_year || matches!(name, "M" | "MM" | "MC"),
             Self::Number => matches!(name, "N" | "THOU" | "CNL" | "CNU" | "DIG" | "AMT"),
-            Self::Calc => matches!(name, "EXPR" | "RESULT" | "EXACT"),
+            Self::Calc => matches!(name, "EXPR" | "RESULT" | "EXACT" | "AMT"),
         }
     }
 
@@ -147,6 +147,7 @@ impl FormatKind {
                     "EXACT",
                     "结果原始精度（未按小数位截断），供 {pct()} 等函数二次换算，如 1/3 → 0.3333333333333333",
                 ),
+                ("AMT", "结果的大写金额，7 → 柒元整（负数/超两位小数为空）"),
             ],
         }
     }

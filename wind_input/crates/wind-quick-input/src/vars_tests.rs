@@ -41,6 +41,16 @@ fn vars_match_whitelist() {
 }
 
 #[test]
+fn calc_amount_follows_number_rules() {
+    assert_eq!(calc_var("AMT", "1+6", "7", "7").unwrap(), "柒元整");
+    assert_eq!(calc_var("AMT", "1+2", "3.45", "3.45").unwrap(), "叁元肆角伍分");
+    // 负数/非数字/超两位小数：空串而非 None，让渲染层丢弃该条
+    assert_eq!(calc_var("AMT", "1-5", "-4", "-4").unwrap(), "");
+    assert_eq!(calc_var("AMT", "1/0", "inf", "inf").unwrap(), "");
+    assert_eq!(calc_var("AMT", "1/3", "0.333", "0.333333").unwrap(), "");
+}
+
+#[test]
 fn year_forms_differ_below_1000() {
     // $Y 原样、$YYYY 补零，不能合并成一个变量
     assert_eq!(date_var("Y", 999, 1, 1).unwrap(), "999");

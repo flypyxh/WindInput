@@ -10,7 +10,8 @@
 
 use crate::{
     FormatKind, decimal_to_amount, decimal_to_chinese_text, digits_to_chinese_chars,
-    format_thousands, number_to_amount, small_int_to_chinese, split_decimal, year_to_chinese,
+    format_thousands, is_decimal_number, number_to_amount, small_int_to_chinese, split_decimal,
+    year_to_chinese,
 };
 
 /// 一次输入解析出的量。
@@ -169,6 +170,16 @@ pub(crate) fn calc_var(name: &str, expr: &str, result: &str, exact: &str) -> Opt
         "EXPR" => expr.to_string(),
         "RESULT" => result.to_string(),
         "EXACT" => exact.to_string(),
+        // 算式结果转大写金额：与 number_var("AMT") 共用同一套规范写法。
+        // 先过 is_decimal_number 闸门，避免负数/NaN 进入字节换算；
+        // 不合金额写法的返回空串（不是 None），由渲染层丢弃该条。
+        "AMT" => {
+            if is_decimal_number(result) {
+                number_var("AMT", result).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        }
         _ => return None,
     })
 }

@@ -2625,13 +2625,13 @@ fn test_quick_input_calc() {
     let last = press_vk(&coord, 0x33, false);
     assert_eq!(action_text(&last).unwrap(), ";1+2*3", "组合区应为 ;1+2*3");
 
-    // 首选是结果（用算式形态的是少数），等式次之，随后是结果的金额读法
+    // 首选是结果（用算式形态的是少数），等式次之；算式不再默认补金额读法
     let texts = coord.debug_page_texts();
     assert_eq!(texts[0], "7", "计算首选应为结果，实际: {:?}", texts);
     assert_eq!(texts[1], "1+2*3=7", "等式形态应为次选，实际: {:?}", texts);
     assert!(
-        texts.contains(&"柒元整".to_string()),
-        "计算结果应同时给出金额读法，实际: {:?}",
+        !texts.contains(&"柒元整".to_string()),
+        "算式金额须由 system.quick.toml 的 calc 格式显式开启，实际: {:?}",
         texts
     );
 

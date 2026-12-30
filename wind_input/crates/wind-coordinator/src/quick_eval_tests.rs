@@ -94,6 +94,25 @@ fn builtin_text_funcs_compose_with_quick_funcs() {
     assert_eq!(eval_expr("{s2t(amt())}", &n).unwrap(), "壹佰贰拾叁元整");
 }
 
+/// 算式金额：与数字金额同源，但只在格式表显式写出 `$AMT` / `{amt()}` 时才出现。
+#[test]
+fn calc_amount_via_expression() {
+    let c = QuickValues::Calc {
+        expr: "1+6".into(),
+        result: "7".into(),
+        exact: "7".into(),
+    };
+    assert_eq!(c.get("AMT").unwrap(), "柒元整");
+    assert_eq!(eval_expr("{amt()}", &c).unwrap(), "柒元整");
+    assert_eq!(eval_expr("{amt(unit='圆', zheng='false')}", &c).unwrap(), "柒圆");
+    let neg = QuickValues::Calc {
+        expr: "1-5".into(),
+        result: "-4".into(),
+        exact: "-4".into(),
+    };
+    assert_eq!(eval_expr("{amt()}", &neg).unwrap(), "");
+}
+
 /// 错误一律吞成 None（候选不出现），不 panic、不上屏半成品。
 #[test]
 fn errors_yield_none() {

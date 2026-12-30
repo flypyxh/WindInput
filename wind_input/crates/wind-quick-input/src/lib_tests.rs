@@ -337,12 +337,10 @@ fn test_number_rejected_after_second_dot() {
 }
 
 #[test]
-fn test_number_from_calc_result() {
-    // 算完顺手要金额：表达式先求值再转
-    let c = generate_number_candidates("123*4", 6);
-    assert_eq!(c[0], "肆佰玖拾贰元整", "实际: {:?}", c);
-    assert!(c.contains(&"四百九十二".to_string()));
-    // 负结果无金额读法
+fn test_number_rejects_calc() {
+    // 算式归 calc 来源，不再借 number 来源求值转金额
+    assert!(generate_number_candidates("123*4", 6).is_empty());
+    assert!(generate_number_candidates("1+2", 6).is_empty());
     assert!(generate_number_candidates("1-5", 6).is_empty());
 }
 
@@ -380,12 +378,34 @@ fn test_zero_char_only_in_per_digit_reading() {
 // ── 合并入口 ──
 
 #[test]
-fn test_merge_calc_first_then_number() {
-    // 3*3：计算结果 9 首选，等式次之，随后是结果的金额读法
+fn test_merge_calc_only() {
+    // 3*3：只有 calc 候选，金额不默认出现
     let c = generate_quick_input_candidates("3*3", 6);
-    assert_eq!(c[0], "9");
-    assert_eq!(c[1], "3*3=9");
-    assert!(c.contains(&"玖元整".to_string()), "实际: {:?}", c);
+    assert_eq!(c, vec!["9".to_string(), "3*3=9".to_string()]);
+}
+
+#[test]
+fn test_calc_amount_only_when_configured() {
+    // 显式在格式表里加一条 calc 的 $AMT 条目，金额才出现
+    let table = FormatTable::parse(
+        r#"
+[[formats]]
+id = 'calc.result'
+kind = 'calc'
+text = '$RESULT'
+position = 1
+[[formats]]
+id = 'calc.amount'
+kind = 'calc'
+text = '$AMT'
+position = 2
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        texts(render_calc("3*3", 6, &table, &FormatAdjustMap::new(), None)),
+        vec!["9".to_string(), "玖元整".to_string()]
+    );
 }
 
 #[test]

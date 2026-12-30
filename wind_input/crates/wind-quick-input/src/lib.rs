@@ -137,8 +137,9 @@ pub const MEMBER_HISTORY: &str = "quick_input.history";
 
 /// 旧值 `quick_input` 的展开序，同时是内置「快捷」融合的默认来源序。
 ///
-/// calc 在最前：它与 date 输入形态互斥，与 number 刻意共存（`123*4` 先求值再转金额），
-/// 计算结果作首选是明确诉求。number 与 date 不会同时出候选（见 [`has_second_dot`]），
+/// calc 在最前：它与 date 输入形态互斥，与 number 也互斥（算式归 calc，纯数字归 number，
+/// 不再由 number 给算式补金额；想让算式出金额需在 `system.quick.toml` 里显式加一条
+/// `kind = 'calc'` 的 `$AMT` 格式）。number 与 date 不会同时出候选（见 [`has_second_dot`]），
 /// 两者相对次序不可观测。
 pub const LEGACY_EXPANSION: &[&str] = &[MEMBER_CALC, MEMBER_NUMBER, MEMBER_DATE, MEMBER_REPEAT];
 
@@ -896,22 +897,14 @@ fn format_thousands(int_part: &str, dec_part: &str) -> String {
     }
 }
 
-/// 数字来源的取值：纯数字直接用；算式先求值再转，使「算完顺手要金额」一步到位
-/// （`123*4` 也能出「肆佰玖拾贰元整」）。负数结果无金额读法，返回 None。
-fn number_subject(buffer: &str, decimal_places: i32) -> Option<String> {
+/// 数字来源的取值：只认纯数字（整数或小数，允许尾点，不许多点/点开头）。
+///
+/// 算式归 [`QuickSource::Calc`]，不再借道这里求值转金额——金额候选因此完全由
+/// `system.quick.toml` 的格式条目决定：纯数字靠 `number` 类条目，算式要金额则显式
+/// 增加一条 `kind = 'calc'` 的 `$AMT` 格式。
+fn number_subject(buffer: &str) -> Option<String> {
     let s = trim_pending_tail(buffer);
-    if is_decimal_number(s) && !has_second_dot(buffer) {
-        return Some(s.to_string());
-    }
-    if !has_binary_operator(s) || !is_expr_charset(s) {
-        return None;
-    }
-    let val = evaluate_expression(s).filter(|v| v.is_finite())?;
-    if val < 0.0 {
-        return None;
-    }
-    let text = format_calc_result_prec(val, decimal_places);
-    is_decimal_number(&text).then_some(text)
+    (is_decimal_number(s) && !has_second_dot(buffer)).then(|| s.to_string())
 }
 
 /// 数字来源：金额、中文数字、千分位。
@@ -933,12 +926,12 @@ pub fn generate_number_candidates(s: &str, decimal_places: i32) -> Vec<String> {
 /// 「>2 位小数无角分写法」这类条件不再写在这里：`$AMT` 此时渲染为空串，由 [`render`] 丢弃。
 fn render_number(
     s: &str,
-    decimal_places: i32,
+    _decimal_places: i32,
     table: &FormatTable,
     adjust: &FormatAdjustMap,
     eval: Option<ExprEval>,
 ) -> Vec<Rendered> {
-    let Some(subject) = number_subject(s, decimal_places) else {
+    let Some(subject) = number_subject(s) else {
         return Vec::new();
     };
     render(table, adjust, &QuickValues::Number { subject }, eval)

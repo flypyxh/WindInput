@@ -787,7 +787,7 @@ fn var_hint_counts_are_pinned() {
     assert_eq!(n(FormatKind::MonthDay), 17, "与 date 同一套");
     assert_eq!(n(FormatKind::YearMonth), 7, "无 $D 系列、无农历");
     assert_eq!(n(FormatKind::Number), 6);
-    assert_eq!(n(FormatKind::Calc), 3);
+    assert_eq!(n(FormatKind::Calc), 4);
 }
 
 /// 农历变量给 date/month_day 而不给 year_month：这条分工在提示清单里也要成立，
