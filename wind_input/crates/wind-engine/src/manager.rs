@@ -590,6 +590,10 @@ pub struct EngineManager {
     /// 词组编码(见 `encode_word`)。与 `reverse_index`(按码长升序)分开:这份按权重挑全码。
     /// 只缓存一份:造词恒对活跃方案(混输则其主码表)进行,切方案即弃。
     single_char_codes: Mutex<Option<SingleCharCodeCache>>,
+    /// 构词码表缓存：`(方案 id, 配置相对路径, 汉字 → 2 位构词码)`。
+    /// 与 `single_char_codes` 分开常驻：主流汉字只读这张小表（约 8200 字），
+    /// 不触发词库单字全码表构建；仅在遇到表外字时惰性回退 `single_char_codes`。
+    construct_codes: Mutex<Option<ConstructCodeCache>>,
     /// 单字全码表的最后使用（[`Self::use_clock`] 读数），供闲置清扫（[`Self::evict_idle_caches`]）。
     single_char_used: std::sync::atomic::AtomicU64,
     /// 全局拼音配置（fuzzy/...）。Mutex 以支持热重载。
@@ -706,6 +710,8 @@ pub const REVERSE_INDEX_RESIDENT_MAX: usize = 3 * 1024 * 1024;
 
 /// 单字全码表缓存项：`(方案 id, 汉字 → 全码)`。见 `EngineManager::single_char_codes`。
 type SingleCharCodeCache = (String, Arc<HashMap<char, String>>);
+/// 构词码表缓存项：`(方案 id, 配置相对路径, 汉字 → 构词码)`。见 `EngineManager::construct_codes`。
+type ConstructCodeCache = (String, String, Arc<HashMap<char, String>>);
 
 // schema ⊕ schema_overrides 的深合并在 wind_config::schema::merge_toml：方案包导出折叠
 // override 时必须与引擎加载视图同源，合并实现只允许存在一份。
@@ -972,6 +978,7 @@ impl EngineManager {
             user_text: Default::default(),
             user_text_built: std::sync::OnceLock::new(),
             single_char_codes: Mutex::new(None),
+            construct_codes: Mutex::new(None),
             single_char_used: std::sync::atomic::AtomicU64::new(0),
             pinyin: Mutex::new(config.pinyin_effective(overlay)),
             overlay: Mutex::new(overlay),
@@ -2206,6 +2213,84 @@ impl EngineManager {
             .swap(false, std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// 取方案的构词码表（相对 `schemas/` 的 `encoder.construct_code_file`）。
+    /// 空配置 / 文件缺失 / 读不出时返回空表，行为与未启用完全一致。
+    /// 格式 `字符<TAB>构词码`，`#` 开头为注释；同字只保留首次出现（主段默认音生效，
+    /// 尾部备选音自然忽略）。缓存键含配置相对路径，换方案即失效。
+    fn construct_code_map(
+        &self,
+        schema_id: &str,
+        spec: &wind_config::schema::EncoderSpec,
+    ) -> Arc<HashMap<char, String>> {
+        let rel = spec.construct_code_file.trim();
+        if rel.is_empty() {
+            return Arc::new(HashMap::new());
+        }
+        {
+            let guard = self
+                .construct_codes
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some((id, cached_rel, m)) = guard.as_ref()
+                && id == schema_id
+                && cached_rel == rel
+            {
+                return m.clone();
+            }
+        }
+        let path = match Config::resolve_schema_resource(self.data_dir.as_deref(), rel) {
+            Some(p) => p,
+            None => {
+                debug!("构词码表不存在：{}（schema={}）", rel, schema_id);
+                return Arc::new(HashMap::new());
+            }
+        };
+        let path_key = path.to_string_lossy().into_owned();
+        let mut map = HashMap::new();
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                for line in text.lines() {
+                    let line = line.trim();
+                    if line.is_empty() || line.starts_with('#') {
+                        continue;
+                    }
+                    if let Some((ch, code)) = line.split_once('\t') {
+                        let mut cs = ch.chars();
+                        if let (Some(c), None) = (cs.next(), cs.next()) {
+                            let code = code.trim();
+                            if !code.is_empty() {
+                                map.entry(c).or_insert_with(|| code.to_string());
+                            }
+                        }
+                    }
+                }
+                info!("Loaded construct code table: {} ({} chars)", path_key, map.len());
+            }
+            Err(e) => warn!("构词码表 {} 读取失败（{}），本次回退词库全码表", path_key, e),
+        }
+        let m = Arc::new(map);
+        *self
+            .construct_codes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some((schema_id.to_string(), rel.to_string(), m.clone()));
+        m
+    }
+
+    /// 造词统一取码：构词码表优先，表外字惰性回退词库单字全码表（复用 `.wscc` 缓存）。
+    /// 先按整词判断是否需要回退，避免逐字取锁；三处造词入口共用本方法保证同口径。
+    fn with_word_code_of<R>(
+        &self,
+        schema_id: &str,
+        word: &str,
+        spec: &wind_config::schema::EncoderSpec,
+        f: impl FnOnce(&dyn Fn(char) -> Option<String>) -> R,
+    ) -> R {
+        let gc = self.construct_code_map(schema_id, spec);
+        let need_fallback = word.chars().any(|c| !gc.contains_key(&c));
+        let fb = need_fallback.then(|| self.single_char_full_codes(schema_id));
+        f(&|c| code_of_with_fallback(&gc, fb.as_deref(), c))
+    }
+
     /// 取 `schema_id` 的单字全码表，缺则构建并缓存（只留一份，见字段注释）。
     fn single_char_full_codes(&self, schema_id: &str) -> Arc<HashMap<char, String>> {
         self.single_char_used
@@ -2329,48 +2414,27 @@ impl EngineManager {
         self.encode_word_with_hints(schema_id, word, &[])
     }
 
-    /// 同 [`Self::encode_word`]，但优先按用户实际打的码取位（自动造词用）。
+    /// 同 [`Self::encode_word`]，供自动造词等带 `hints` 的调用方使用。
     ///
-    /// `hints` 是「字 → 用户上屏它时选中的那条码」。单字全码表对多读音/多拆法的字只能按权重
-    /// 挑一条，与用户打的码可能对不上，造出的词就召不回。有提示的字经 [`encoder::pick_hinted_code`] 在该字的全部码（反查
-    /// 索引）里挑以提示开头、不超码长上限、且够公式取位的一条；挑不出（提示不是本方案的码，
-    /// 或反查索引没就绪）回退全码表。无提示的字行为与 [`Self::encode_word`] 完全一致。
+    /// 配置 `encoder.construct_code_file` 时停用反查索引的提示消歧：单字码统一取构词码表
+    /// 默认音（同字首次出现生效），表外字回退词库单字全码表；未配置时同样走构词码表为空
+    /// 的分支，即纯词库单字全码表。`hints` 参数保留以兼容既有调用方签名。
     pub fn encode_word_with_hints(
         &self,
         schema_id: &str,
         word: &str,
-        hints: &[(char, String)],
+        _hints: &[(char, String)],
     ) -> Result<String, encoder::EncodeError> {
         let schema = Self::read_schema(
             schema_id,
             self.data_dir.as_deref(),
             self.override_dir.as_deref(),
         );
-        let cap = schema
-            .as_ref()
-            .map_or(0, |s| s.engine.codetable.max_code_length);
         let spec = schema.and_then(|s| s.encoder).unwrap_or_default();
-        let codes = self.single_char_full_codes(schema_id);
-        // 反查索引只在真有提示时才取（不阻塞：没就绪就当没有提示）。
-        let index = if hints.is_empty() {
-            None
-        } else {
-            self.reverse_index_if_ready(schema_id)
-        };
-        encoder::encode_text(word, &spec, |c, need| {
-            let full = codes.get(&c);
-            if let Some(idx) = index.as_deref()
-                && let Some((_, hint)) = hints.iter().find(|(h, _)| *h == c)
-            {
-                let key = c.to_string();
-                let all = idx.codes_of(&key).into_iter().flat_map(|l| l.iter());
-                if let Some(code) =
-                    encoder::pick_hinted_code(hint, full.map(String::as_str), all, cap, need)
-                {
-                    return Some(code);
-                }
-            }
-            full.cloned()
+        // 构词码方案停用反查索引的提示消歧：单字码统一取构词码表默认音，
+        // 表外字惰性回退词库单字全码表；hints 参数保留以免改动各调用方签名。
+        self.with_word_code_of(schema_id, word, &spec, |code_of| {
+            encoder::encode_text(word, &spec, |c, _need| code_of(c))
         })
     }
 
@@ -2388,19 +2452,26 @@ impl EngineManager {
         )
         .and_then(|s| s.encoder)
         .unwrap_or_default();
-        let codes = self.single_char_full_codes(schema_id);
+        let gc = self.construct_code_map(schema_id, spec);
+        let need_fallback = words
+            .iter()
+            .flat_map(|w| w.chars())
+            .any(|c| !gc.contains_key(&c));
+        let fb = need_fallback.then(|| self.single_char_full_codes(schema_id));
         let mut failed = 0usize;
         let out: Vec<String> = words
             .iter()
-            .map(
-                |w| match encoder::encode_text(w, &spec, |c, _| codes.get(&c).cloned()) {
+            .map(|w| {
+                match encoder::encode_text(w, &spec, |c, _| {
+                    code_of_with_fallback(&gc, fb.as_deref(), c)
+                }) {
                     Ok(code) => code,
                     Err(_) => {
                         failed += 1;
                         String::new()
                     }
-                },
-            )
+                }
+            })
             .collect();
         // 逐条打日志在万级批量下反而淹没有用信息，只汇总一行。
         if failed > 0 {
@@ -9329,4 +9400,15 @@ fn toml_scalar_eq(a: &toml::Value, b: &toml::Value) -> bool {
         | (toml::Value::Float(f), toml::Value::Integer(i)) => *i as f64 == *f,
         _ => a == b,
     }
+}
+
+/// 构词码优先、词库单字全码表兜底的单字取码。
+fn code_of_with_fallback(
+    gc: &HashMap<char, String>,
+    fallback: Option<&HashMap<char, String>>,
+    c: char,
+) -> Option<String> {
+    gc.get(&c)
+        .or_else(|| fallback.and_then(|m| m.get(&c)))
+        .cloned()
 }

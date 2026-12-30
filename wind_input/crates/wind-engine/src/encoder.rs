@@ -172,8 +172,9 @@ where
 
 /// 按方案编码规则计算词组编码。
 ///
-/// `code_of` 提供单字全码（见 `EngineManager::single_char_full_codes` 的全码判据：
-/// 码长上限闸 → 最长码长 → 权重降序 → 首次出现）。任一字取不到码即整词作废，
+/// `code_of` 提供单字码（配置 `encoder.construct_code_file` 时由
+/// `EngineManager::with_word_code_of` 给出：构词码表优先、同字首次出现生效，
+/// 表外字回退 `EngineManager::single_char_full_codes` 的词库全码表）。任一字取不到码即整词作废，
 /// 不做「跳过该字」的降级——那会把「你X好」算成「你好」的码，静默产出错词。
 pub fn calc_word_code<F>(word: &str, spec: &EncoderSpec, code_of: F) -> Result<String, EncodeError>
 where

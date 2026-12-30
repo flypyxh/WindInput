@@ -521,6 +521,11 @@ pub struct WeightSpec {
 pub struct EncoderSpec {
     #[serde(default)]
     pub max_word_length: usize,
+    /// 构词码表路径（相对 `schemas/`），如 `flypy/gc.xh.yaml`。
+    /// 非空时造词优先按此表取单字 2 位码（同字首次出现生效），缺字回退词库单字全码表。
+    /// 格式 `字符<TAB>构词码`，`#` 开头为注释行。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub construct_code_file: String,
     #[serde(default)]
     pub exclude_patterns: Vec<String>,
     #[serde(default)]
