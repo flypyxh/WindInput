@@ -301,6 +301,7 @@ add_word = "ctrl+equal"
 open_add_word_dialog = "ctrl+alt+equal"
 toggle_s2t = "ctrl+alt+j"
 toggle_t2s = "none"  # hide
+# 在 Windows「输入语言热键」里另配的热键会保留，两个都能用；清空表示只用 Windows 里配的。
 activate_ime = "ctrl+;"
 take_screenshot = "ctrl+alt+f11"
 softkeyboard = "ctrl+alt+k"
