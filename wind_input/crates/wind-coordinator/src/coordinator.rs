@@ -4856,6 +4856,8 @@ impl Coordinator {
     /// `quiet = true` 只压热重载成功的「设置已更新」（`config.set(…, toast="off")` 用）；
     /// 失败 / 语法错误的提示不受它影响，照常弹。
     pub fn reload_user_config_quiet(&self, quiet: bool) -> bool {
+        // [cfg-reload-diag] 定位 flypy-cfg-reload 线程 SIGSEGV：标注重载各阶段进出。
+        tracing::warn!("[cfg-reload-diag] reload_user_config_quiet enter quiet={quiet}");
         match Config::load(Config::data_dir().as_deref()) {
             Ok(mut cfg) => {
                 if let Some(overlay) = self.config_overlay.get() {
@@ -4874,12 +4876,15 @@ impl Coordinator {
                 let was_keep_all = old.config.schema.keep_all_loaded;
                 drop(old);
 
+                tracing::warn!("[cfg-reload-diag] reload_user_config_quiet loaded schema_dirty={schema_dirty}");
                 let keys = schema_key_union(&self.engine_mgr);
                 let bundle = std::sync::Arc::new(ConfigBundle::build(cfg, &keys));
                 let new_cfg = bundle.config.clone();
                 // 同 `refresh_config_in_memory`：字符类 registry 不受 schema_dirty 门控。
+                tracing::warn!("[cfg-reload-diag] before rebuild_charsets");
                 self.engine_mgr.rebuild_charsets(&new_cfg);
                 self.rebuild_comment_lib(&new_cfg);
+                tracing::warn!("[cfg-reload-diag] after rebuild_charsets + rebuild_comment_lib");
                 *self.rt.write().unwrap_or_else(|e| e.into_inner()) = bundle;
                 info!("User config hot-reloaded (schema_dirty={})", schema_dirty);
                 // 同 refresh_config_in_memory：清状态气泡去重缓存。
@@ -4912,7 +4917,9 @@ impl Coordinator {
 
                 if schema_dirty {
                     // 热重建方案集：清输入缓冲、刷新工具栏/状态，免重启切换方案。
+                    tracing::warn!("[cfg-reload-diag] before engine_mgr.reload_from_config");
                     self.engine_mgr.reload_from_config(&new_cfg);
+                    tracing::warn!("[cfg-reload-diag] after engine_mgr.reload_from_config");
                     // 主码表可能变更：拆字库/字根字体由下面 `apply_data_needs` 统一切换，它必须排在
                     // `reload_from_config` 之后。注释库不需要在这里复核：它只跟 `[[ui.comment_dicts]]`
                     // 走，已在上面同步过（`schemas` 是查询期判据）。
@@ -4932,21 +4939,27 @@ impl Coordinator {
                         let _ = std::thread::Builder::new()
                             .name("reload-prewarm".into())
                             .spawn(move || {
+                                tracing::warn!("[cfg-reload-diag] reload-prewarm thread enter");
                                 if let Some(c) = weak.upgrade() {
                                     // 重建只建回了当前方案：按常驻策略把常驻集合（全部方案，
                                     // 或临拼目标 / 英文）补回来，否则「切换零等待」要到重启才恢复。
                                     // 宿主声明按需加载（移动端）时与启动同样不建。
                                     if c.eager_prewarm.load(std::sync::atomic::Ordering::Relaxed) {
+                                        tracing::warn!("[cfg-reload-diag] before prewarm_schemas_on_start");
                                         c.prewarm_schemas_on_start();
                                     }
+                                    tracing::warn!("[cfg-reload-diag] before prewarm_indexes");
                                     c.prewarm_indexes();
                                 }
+                                tracing::warn!("[cfg-reload-diag] reload-prewarm thread exit");
                             });
                     }
                 }
                 // 按需数据随配置收放（拆字表、用户层编码索引、简繁表），两个分支都要：
                 // 注释模板 / 悬停段 / 编码来源档都不会把 schema 标脏。
+                tracing::warn!("[cfg-reload-diag] before apply_data_needs");
                 self.apply_data_needs();
+                tracing::warn!("[cfg-reload-diag] after apply_data_needs");
                 // 方案常驻策略变了：就地摘除 / 后台预热（这个键不标脏，见 engine_reload_needed）。
                 self.apply_residency_change(was_keep_all);
                 // 同步主题选择：设置页改 config.ui.theme.* 后内存态须跟随，reload_config 才会下发新主题。
@@ -5040,6 +5053,7 @@ impl Coordinator {
                         ToastKind::Success,
                     );
                 }
+                tracing::warn!("[cfg-reload-diag] reload_user_config_quiet exit ok");
                 false
             }
             Err(e) => {
