@@ -630,18 +630,12 @@ impl MobileCore {
             menu_cmd,
             MenuCmd::SchemaSelect(_) | MenuCmd::SchemaEnglish | MenuCmd::ReloadConfig
         );
-        // [cfg-reload-diag] 定位 flypy-cfg-reload 线程 SIGSEGV：标注重载各阶段进出。
-        // 仅在 warn 级别输出，宿主未装 tracing subscriber 时无副作用。
-        tracing::warn!("[cfg-reload-diag] MobileCore::run_command enter cmd={cmd:?} switches={switches}");
         self.coord
             .inject_ui_event(UiEvent::MenuAction(MenuKind::Command(menu_cmd)));
-        tracing::warn!("[cfg-reload-diag] MobileCore::run_command inject_ui_event done");
         // 换到拼音类方案（或重载重建了引擎）后同样预热；不是拼音类时函数自己直接返回
         if switches {
             self.coord.prewarm_single_initials();
-            tracing::warn!("[cfg-reload-diag] MobileCore::run_command prewarm_single_initials done");
         }
-        tracing::warn!("[cfg-reload-diag] MobileCore::run_command exit");
     }
 
     /// 构造时选定的输入档位。只供测试断言「门面用的是移动 Profile」。
