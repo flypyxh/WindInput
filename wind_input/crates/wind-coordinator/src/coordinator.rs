@@ -4961,7 +4961,9 @@ impl Coordinator {
                 self.apply_data_needs();
                 tracing::warn!("[cfg-reload-diag] after apply_data_needs");
                 // 方案常驻策略变了：就地摘除 / 后台预热（这个键不标脏，见 engine_reload_needed）。
+                tracing::warn!("[cfg-reload-diag] before apply_residency_change");
                 self.apply_residency_change(was_keep_all);
+                tracing::warn!("[cfg-reload-diag] after apply_residency_change");
                 // 同步主题选择：设置页改 config.ui.theme.* 后内存态须跟随，reload_config 才会下发新主题。
                 {
                     let name = new_cfg.ui.theme.name.trim();
@@ -4978,6 +4980,7 @@ impl Coordinator {
                 // 简繁两个方向互斥，写入侧的归一在这里落盘（见 `normalize_conversion_exclusivity`）：
                 // 命令行、导入配置包等都能造出两个都开的组合，只在读时压掉的话非法组合会一直留在
                 // 配置里，设置页看到两个都亮、实际只有一个在工作。
+                tracing::warn!("[cfg-reload-diag] before conversion_directions");
                 let (s2t_on, t2s_on) = new_cfg.input.conversion_directions();
                 self.normalize_conversion_exclusivity(&new_cfg);
                 let filter_changed = {
@@ -5001,22 +5004,27 @@ impl Coordinator {
                         self.notify_ui_update(&s);
                     }
                 }
+                tracing::warn!("[cfg-reload-diag] before apply_ui_config");
                 self.apply_ui_config(); // 外观项（候选排列/编码显示/候选窗显隐）即时生效
                 // 「定位方式」刚从跟随切到固定：候选窗正显示着就地固定在当前位置，而不是跳到陈旧的
                 // custom_x/custom_y（没拖过时是 0,0）。窗口没显示则不上报，首显时由 UI 落默认锚点。
                 if !cand_was_fixed && new_cfg.ui.candidate.is_fixed_position() {
                     let _ = self.ui_tx.send(UiCommand::ReportCandidatePos);
                 }
+                tracing::warn!("[cfg-reload-diag] before reload_config");
                 self.reload_config(); // 刷新主题/工具栏（候选窗下次输入按新配置）
+                tracing::warn!("[cfg-reload-diag] before notify_toolbar");
                 self.notify_toolbar(); // 工具栏显隐(visible/全屏)按新配置即时刷新
                 // `ui.toolbar.fullscreen_watch` 从关改到开时把复查线程起回来。关掉那个
                 // 方向由线程自己在下一拍读到配置后退出，不必在这里管。
                 self.ensure_fullscreen_watch();
+                tracing::warn!("[cfg-reload-diag] before sync_global_hotkeys");
                 self.sync_global_hotkeys(); // keys.global_hotkeys 增删/改键即时生效
                 self.sync_direct_switch_hotkey(); // keys.activate_ime 改键/清空即时生效
                 // capslock 绑定的增删即时生效：配上才装全局钩子，删掉立刻卸载。
                 self.sync_capslock_hook();
                 // 推送英文自动配对配置到 TSF 客户端（client_token=0 = 广播到所有活跃客户端）
+                tracing::warn!("[cfg-reload-diag] before push_english_pair_config");
                 self.push_english_pair_config(0);
                 self.push_pair_via_comp_config(0); // 配对插入提交方式（组合语义 vs 直写，compat 可覆盖）
                 self.push_jump_out_keys_config(0); // 配对跳出键同步（英文模式跳出 + 中文转发放行）
@@ -5035,12 +5043,14 @@ impl Coordinator {
                 // （`RegisterHotKey` 抢占与吃键闸门都建在它上面），上面的 `push_*_config` 都不捎带它。
                 // 只定向推给当前活跃客户端、不广播：`hostRenderAvail` 位按 token 的 pid 算，广播会污染
                 // 别的客户端。没有活跃 token 时下一次 focus_gained 自会带上新表。
+                tracing::warn!("[cfg-reload-diag] before push_server.active_token");
                 let active_token = self.push_server.active_token();
                 if active_token != 0 {
                     self.push_activation_status(active_token);
                 }
                 // 语法错误时取代「设置已更新」而不是两条都弹。此时 `self.rt()` 已是新 bundle，读到的
                 // 就是本次加载的降级记录。
+                tracing::warn!("[cfg-reload-diag] before notify_config_syntax_error / show_toast");
                 if !self.notify_config_syntax_error()
                     && !quiet
                     && !self
