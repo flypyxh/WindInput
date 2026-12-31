@@ -1441,6 +1441,7 @@ impl Coordinator {
     /// 降级不动 `theme_name`、不持久化：下次 reload / 切明暗会重新尝试。两级都失败才保留当前不下发
     /// （多半整个 themes 目录都没了，硬发零值会把运行中好用的主题也清掉）。
     pub(crate) fn push_theme(&self, name: &str, is_dark: bool) {
+        tracing::warn!("[cfg-reload-diag] push_theme enter name={} dark={}", name, is_dark);
         let dirs = self.theme_search_dirs();
         if dirs.is_empty() {
             return;
@@ -1449,6 +1450,7 @@ impl Coordinator {
             |n| wind_theme::load_resolved_dirs(&dirs, n, is_dark),
             name,
         );
+        tracing::warn!("[cfg-reload-diag] push_theme after load_resolved_dirs");
         let Some((used, theme)) = loaded else {
             warn!("主题目录不可用（安装数据缺失？），保留当前外观未下发");
             return;
@@ -1462,7 +1464,9 @@ impl Coordinator {
         // 语言栏主字色的主题那一份：push_theme 是换主题 / 切明暗 / 重载的共同出口，内部无变化不重发。
         #[cfg(all(feature = "desktop-ui", windows))]
         self.set_langbar_theme_text(theme.langbar_text);
+        tracing::warn!("[cfg-reload-diag] push_theme before ui_tx.send");
         let _ = self.ui_tx.send(UiCommand::SetTheme(Box::new(theme)));
+        tracing::warn!("[cfg-reload-diag] push_theme after ui_tx.send");
     }
 
     /// 列出可用主题：(id, 显示名)。随安装包分发的主题（data / data_custom）优先

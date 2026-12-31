@@ -52,13 +52,16 @@ impl Coordinator {
 
     /// 重载配置（best-effort：重新下发当前主题）。
     pub(crate) fn reload_config(&self) {
+        tracing::warn!("[cfg-reload-diag] reload_config enter");
         let name = self
             .theme_name
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let dark = self.resolve_theme_dark();
+        tracing::warn!("[cfg-reload-diag] reload_config after resolve_theme_dark dark={}", dark);
         self.push_theme(&name, dark);
+        tracing::warn!("[cfg-reload-diag] reload_config after push_theme");
         // 语言栏图标的呈现参数（[ui.langbar]）也是运行时镜像，不回灌就要重启才生效。
         // 内部自带「无变化则不重发」。
         #[cfg(all(feature = "desktop-ui", windows))]
@@ -67,6 +70,7 @@ impl Coordinator {
         if let Some(c) = self.stat_collector.as_ref() {
             c.set_speed_factor(self.rt().config.stats.speed_factor);
         }
+        tracing::warn!("[cfg-reload-diag] reload_config exit");
         // 不弹「已重载」气泡：热重载统一由 reload_user_config 的 toast 通知。
     }
 
