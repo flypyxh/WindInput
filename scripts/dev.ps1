@@ -2192,7 +2192,7 @@ function New-UpdateManifest ([string]$profile, [string]$setupPath) {
 
     $manifest = [ordered]@{
         version         = $Version
-        tag             = "v$Version"
+        tag             = "v$($Version.TrimStart('v'))"
         channel         = $channel
         exeUrl          = "$CdnBase/$($item.Name)"
         sha256          = $sha
