@@ -10,6 +10,8 @@ wind_dict:
       columns: [text, code, weight, count]
     shadow:
       columns: [word, code, action, position, cand_id]
+    dual:
+      columns: [prefix, suffix, code, pos, replace]
 # 加词 字码中间用Tab制表符隔开
 --- !words
 完本	wb
@@ -23,3 +25,7 @@ wind_dict:
 --- !shadow
 完本	wb	del
 完本	wb	pin
+
+
+
+--- !dual
