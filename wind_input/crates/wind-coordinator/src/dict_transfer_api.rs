@@ -58,7 +58,7 @@ pub fn default_dict_sections(engine_type: &str) -> Vec<DictSection> {
     use DictSection::*;
     match engine_type {
         "mixed" => vec![Shadow],
-        _ => vec![UserWords, TempWords, Freq, Shadow],
+        _ => vec![UserWords, TempWords, Freq, Shadow, Dual],
     }
 }
 
@@ -357,6 +357,23 @@ pub fn import<H: WebDataHost + ?Sized>(
         Ok(DictImportOutcome {
             format: fmt,
             sections,
+        })
+    } else if wind_store::wdict::is_dual_table(content) {
+        // 独立暗词表（与系统 dual.dict.yaml 同头 `columns: [prefix, suffix, code, pos, replace]`）：
+        // 用户直接改系统暗词表再导入的场景，按 dual 段覆盖合并。
+        let (rows, skipped) =
+            wind_store::wdict::parse_dual_table(content).map_err(|e| anyhow::anyhow!(e))?;
+        let current = wind_store::user_dual::read_lines(store.user_text_dir(), &data_schema)?;
+        let merged = wind_store::user_dual::apply_import(&current, &rows, replace);
+        wind_store::user_dual::write_lines(store.user_text_dir(), &data_schema, &merged)?;
+        Ok(DictImportOutcome {
+            format: fmt,
+            sections: vec![DictSectionOutcome {
+                key: DictSection::Dual.key(),
+                imported: rows.len(),
+                skipped,
+                ..Default::default()
+            }],
         })
     } else {
         // Rime/TSV：仅用户词库。

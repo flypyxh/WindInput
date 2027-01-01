@@ -285,6 +285,7 @@ fn export_dict_sections_uses_text_first_columns() {
             position: 0,
             cand_id: None,
         }]),
+        dual: None,
     };
     let s = export_dict_sections(&d, "2026-12-15", "flypy", "codetable");
     assert!(s.contains("columns: [text, code, weight, count]"));

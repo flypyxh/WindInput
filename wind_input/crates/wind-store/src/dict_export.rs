@@ -19,6 +19,8 @@ pub enum DictSection {
     Freq,
     /// 候选调整（shadow）
     Shadow,
+    /// 用户暗词条（双检规则）
+    Dual,
 }
 
 impl DictSection {
@@ -29,6 +31,7 @@ impl DictSection {
             DictSection::TempWords => "tempWords",
             DictSection::Freq => "freq",
             DictSection::Shadow => "shadow",
+            DictSection::Dual => "dual",
         }
     }
 
@@ -39,6 +42,7 @@ impl DictSection {
             DictSection::TempWords => "temp_words",
             DictSection::Freq => "freq",
             DictSection::Shadow => "shadow",
+            DictSection::Dual => "dual",
         }
     }
 
@@ -49,6 +53,7 @@ impl DictSection {
             "tempWords" | "temp_words" => Some(DictSection::TempWords),
             "freq" => Some(DictSection::Freq),
             "shadow" => Some(DictSection::Shadow),
+            "dual" | "dualWords" => Some(DictSection::Dual),
             _ => None,
         }
     }
@@ -143,6 +148,9 @@ impl Store {
                     );
                 }
                 DictSection::Shadow => d.shadow = Some(self.export_shadow_actions(schema)?),
+                DictSection::Dual => {
+                    d.dual = Some(crate::user_dual::read_lines(self.user_text_dir(), schema)?)
+                }
             }
         }
         Ok(wdict::export_dict_sections(
@@ -245,6 +253,19 @@ impl Store {
                         key: sec.key(),
                         words: None,
                         imported: n,
+                        skipped,
+                    });
+                }
+                DictSection::Dual => {
+                    let (rows, skipped) =
+                        wdict::parse_dual_wdict(text).map_err(|e| anyhow::anyhow!(e))?;
+                    let current = crate::user_dual::read_lines(self.user_text_dir(), schema)?;
+                    let merged = crate::user_dual::apply_import(&current, &rows, replace);
+                    crate::user_dual::write_lines(self.user_text_dir(), schema, &merged)?;
+                    rep.sections.push(SectionImport {
+                        key: sec.key(),
+                        words: None,
+                        imported: rows.len(),
                         skipped,
                     });
                 }

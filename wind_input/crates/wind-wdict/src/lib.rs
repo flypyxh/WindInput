@@ -446,6 +446,9 @@ pub fn parse_freq_wdict(text: &str) -> Result<(Vec<FreqIo>, usize), String> {
 
 const SHADOW_COLUMNS: &[&str] = &["word", "code", "action", "position", "cand_id"];
 
+/// 暗词条（双检规则）段列序，与系统暗词表 `dual.dict.yaml` 一致。
+pub const DUAL_COLUMNS: &[&str] = &["prefix", "suffix", "code", "pos", "replace"];
+
 /// wdict shadow 段的一行（动作式）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ShadowActionIo {
@@ -622,6 +625,8 @@ pub struct DictWdict {
     pub temp_words: Option<Vec<WordIo>>,
     pub freq: Option<Vec<FreqIo>>,
     pub shadow: Option<Vec<ShadowActionIo>>,
+    /// 用户暗词条：每条为一行原始 `#` / `&` 规则（不按 `\t` 拆列）。
+    pub dual: Option<Vec<String>>,
 }
 
 fn push_word_row(s: &mut String, r: &WordIo) {
@@ -691,6 +696,10 @@ pub fn export_dict_sections(
         s.push_str("    shadow:\n");
         s.push_str(&format!("      columns: [{}]\n", SHADOW_COLUMNS.join(", ")));
     }
+    if d.dual.is_some() {
+        s.push_str("    dual:\n");
+        s.push_str(&format!("      columns: [{}]\n", DUAL_COLUMNS.join(", ")));
+    }
     if let Some(rows) = &d.words {
         s.push_str("\n--- !words\n");
         for r in rows {
@@ -721,7 +730,83 @@ pub fn export_dict_sections(
             push_shadow_row(&mut s, r);
         }
     }
+    if let Some(rows) = &d.dual {
+        s.push_str("\n--- !dual\n");
+        for r in rows {
+            s.push_str(r.trim_end_matches(['\n', '\r']));
+            s.push('\n');
+        }
+    }
     s
+}
+
+/// 解析暗词正文行：`#` 或 `&` 分隔，末三段为编码 / 位 / 替换；
+/// 行首 `#` 在 `# no comment` 之前按注释跳过。合法行原样返回，供
+/// `wind_store::user_dual::apply_import` 按 `(prefix, code, pos)` 覆盖合并。
+fn parse_dual_body(body: &str) -> (Vec<String>, usize) {
+    let mut rows = Vec::new();
+    let mut skipped = 0usize;
+    let mut comments_on = true;
+    for raw in body.lines() {
+        let line = raw.trim_end_matches('\r');
+        if line.trim() == "# no comment" {
+            comments_on = false;
+            continue;
+        }
+        if line.trim().is_empty() || (comments_on && line.trim_start().starts_with('#')) {
+            continue;
+        }
+        let sep = if line.contains('&') { '&' } else { '#' };
+        if line.split(sep).count() < 5 {
+            skipped += 1;
+            continue;
+        }
+        rows.push(line.to_string());
+    }
+    (rows, skipped)
+}
+
+/// 解析多段 wdict 里的 `dual` 段（用户暗词条）。
+pub fn parse_dual_wdict(text: &str) -> Result<(Vec<String>, usize), String> {
+    let normalized = normalize_input(text);
+    let text = normalized.as_ref();
+    let header = text.split("\n---").next().unwrap_or("");
+    if !header.contains("wind_dict:") {
+        return Err("不是 WindDict 文件（缺 wind_dict 头）".into());
+    }
+    let version_ok = header.lines().any(|l| {
+        let t = l.trim();
+        t.starts_with("version:") && t.trim_start_matches("version:").trim() == "1"
+    });
+    if !version_ok {
+        return Err("不支持的 WindDict 版本（需 version: 1）".into());
+    }
+    let Some(after_tag) = find_section_body(text, "dual") else {
+        return Ok((Vec::new(), 0));
+    };
+    Ok(parse_dual_body(after_tag))
+}
+
+/// 是否独立暗词表文件（与系统 `dual.dict.yaml` 同头，非 WindDict 多段）。
+pub fn is_dual_table(text: &str) -> bool {
+    let header: Vec<&str> = text
+        .lines()
+        .take_while(|l| l.trim() != "...")
+        .collect();
+    let header = header.join("\n");
+    header.contains("columns: [prefix, suffix, code, pos, replace]")
+        && !header.contains("wind_dict:")
+}
+
+/// 解析独立暗词表文件（Rime 风格头 + `#`/`&` 正文，用户直接导系统暗词表改出来的文件）。
+pub fn parse_dual_table(text: &str) -> Result<(Vec<String>, usize), String> {
+    let normalized = normalize_input(text);
+    let t = normalized.as_ref();
+    let body = match t.find("\n...") {
+        Some(i) => &t[i + 4..],
+        None => t,
+    };
+    Ok(parse_dual_body(body))
 }
 
 /// 读取头部标量字段（`  key: value`，第一个 `\n---` 之前）。用于取 schema_id / engine_type。

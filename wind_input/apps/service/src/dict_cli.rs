@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::cli_util::{resolve_path, rpc_online};
 
 /// 合法的段类型 key（与 wind-store `DictSection::key()` 驼峰一致）。
-const SECTION_KEYS: &[&str] = &["userWords", "tempWords", "freq", "shadow"];
+const SECTION_KEYS: &[&str] = &["userWords", "tempWords", "freq", "shadow", "dual"];
 
 /// 子命令入口。`args` 为 `dict` 之后的参数。返回进程退出码。
 pub fn run(args: &[String]) -> i32 {
@@ -153,6 +153,7 @@ fn print_import_report(v: &Value) {
             "tempWords" => "临时词库",
             "freq" => "词频",
             "shadow" => "候选调整",
+            "dual" => "用户暗词条",
             other => other,
         }
     }

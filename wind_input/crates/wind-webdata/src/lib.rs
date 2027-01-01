@@ -189,6 +189,51 @@ fn dict_report_json(out: &dict_transfer_api::DictImportOutcome) -> Value {
     json!({ "sections": sections })
 }
 
+/// 一条用户暗词行的展示字段。暗词正文用 `#` 或 `&` 分隔，末三段恒为编码 / 位 / 替换。
+fn dual_row_json(index: usize, line: &str) -> Value {
+    let sep = if line.contains('&') { '&' } else { '#' };
+    let parts: Vec<&str> = line.split(sep).collect();
+    let n = parts.len();
+    let tail = |back: usize| -> &str { parts.get(n.saturating_sub(back)).copied().unwrap_or("").trim() };
+    json!({
+        "index": index,
+        "line": line,
+        "prefix": parts.first().copied().unwrap_or(""),
+        "suffix": parts.get(n.saturating_sub(4)).copied().unwrap_or(""),
+        "code": tail(3),
+        "pos": tail(2).parse::<usize>().unwrap_or(1),
+        "replace": tail(1) == "1",
+    })
+}
+
+/// 由 RPC 参数构造一条合法暗词行：优先 `line` 原文，其次五字段拼 `#` 行。
+fn dual_line_from_params(p: &Value) -> anyhow::Result<String> {
+    if let Some(line) = p.get("line").and_then(Value::as_str) {
+        let line = line.trim();
+        let sep = if line.contains('&') { '&' } else { '#' };
+        if line.split(sep).count() < 5 {
+            anyhow::bail!("暗词条格式不对：需为 前缀#后缀#编码#排序#替换（至少 5 段）");
+        }
+        return Ok(line.to_string());
+    }
+    let prefix = str_param(p, "prefix")?;
+    let suffix = str_param(p, "suffix")?;
+    let code = str_param(p, "code")?;
+    let pos = usize_param(p, "pos", 1).max(1);
+    let replace = p.get("replace").and_then(Value::as_bool).unwrap_or(false);
+    if prefix.is_empty() || suffix.is_empty() || code.is_empty() {
+        anyhow::bail!("前缀、后缀、编码均不能为空");
+    }
+    for f in [prefix, suffix, code] {
+        if f.contains('#') || f.contains('&') || f.contains('\n') || f.contains('\r') {
+            anyhow::bail!("暗词条字段不能包含 # 或 & 分隔符");
+        }
+    }
+    Ok(wind_store::user_dual::render_line(
+        prefix, suffix, code, pos, replace,
+    ))
+}
+
 fn i32_param(p: &Value, key: &str) -> i32 {
     p.get(key).and_then(|v| v.as_i64()).unwrap_or(0) as i32
 }
@@ -207,6 +252,7 @@ fn scans_whole_table(method: &str, params: &Value) -> bool {
 /// 方法名与分派表的对应由测试 `rpc_name_tables_match_the_dispatch_table` 锁住。
 const FULL_SCAN_METHODS: &[&str] = &[
     "dict.listPaged",
+    "dual.listPaged",
     "dict.export",
     "dict.stats",
     "temp.list",
@@ -684,6 +730,13 @@ fn web_data_dispatch<H: WebDataRpc + ?Sized>(
         "shadow.delete" => h.web_shadow_delete(params),
         "shadow.removeRule" => h.web_shadow_remove_rule(params),
         "shadow.addRule" => h.web_shadow_add_rule(params),
+
+        // ── dual.*（用户暗词条 / 双检规则）────────
+        "dual.listPaged" => h.web_dual_list_paged(params),
+        "dual.add" => h.web_dual_add(params),
+        "dual.update" => h.web_dual_update(params),
+        "dual.delete" => h.web_dual_delete(params),
+        "dual.clear" => h.web_dual_clear(params),
 
         // ── phrase.*（用户短语，全局）──────────
         "phrase.list" => h.web_phrase_list(),
@@ -1271,6 +1324,7 @@ pub trait WebDataRpc: WebDataHost {
         let path = match str_param(params, "kind")? {
             "words" => store.user_text_path(&schema()?),
             "shadow" => store.shadow_path(&schema()?),
+            "dual" => wind_store::user_dual::path(store.user_text_dir(), &schema()?),
             "phrases" => store.phrases_path(),
             "quick_format" => store.quick_format_path(),
             "common_chars" => store.common_chars_path(),
@@ -1442,6 +1496,8 @@ pub trait WebDataRpc: WebDataHost {
             fill_boundary,
             dict_sections_param(params),
         )?;
+        // 导入可能包含用户暗词条，清双检表缓存让新规则立即生效。
+        self.engine_mgr().invalidate_schema(schema_id);
         Ok(dict_report_json(&out))
     }
 
@@ -1513,6 +1569,11 @@ pub trait WebDataRpc: WebDataHost {
                             .map_err(|e| anyhow::anyhow!(e))?;
                         arr.push(json!({ "key": "shadow", "count": rows.len(), "skipped": sk }));
                     }
+                    DictSection::Dual => {
+                        let (rows, sk) = wind_store::wdict::parse_dual_wdict(content)
+                            .map_err(|e| anyhow::anyhow!(e))?;
+                        arr.push(json!({ "key": "dual", "count": rows.len(), "skipped": sk }));
+                    }
                 }
             }
             // 来源方案/引擎（文件头部）+ 与目标方案的兼容性（引擎类型一致或来源未知）。
@@ -1530,6 +1591,14 @@ pub trait WebDataRpc: WebDataHost {
                 "format": "winddict", "sections": arr,
                 "sourceSchema": source_schema, "sourceEngine": source_engine,
                 "targetEngine": target, "compatible": compatible,
+            }))
+        } else if wind_store::wdict::is_dual_table(content) {
+            let (rows, skipped) =
+                wind_store::wdict::parse_dual_table(content).map_err(|e| anyhow::anyhow!(e))?;
+            Ok(json!({
+                "format": "dual",
+                "sections": [ { "key": "dual", "count": rows.len(), "skipped": skipped } ],
+                "compatible": true,
             }))
         } else {
             let (fmt2, rows, skipped) = wind_store::import_formats::parse_words_auto(
@@ -2785,6 +2854,137 @@ pub trait WebDataRpc: WebDataHost {
             store.pin_shadow(&schema, code, word, cand_id, position)?;
         }
         Ok(json!({ "ok": true }))
+    }
+
+    /// 用户暗词条列表（分页 + 可选关键词）。
+    fn web_dual_list_paged(&self, params: &Value) -> anyhow::Result<Value> {
+        let schema_id = str_param(params, "schemaId")?;
+        let data_schema = self.engine_mgr().data_schema_id(&schema_id);
+        let store = self
+            .user_store()
+            .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
+        let lines = wind_store::user_dual::read_lines(store.user_text_dir(), &data_schema)?;
+        let query = params
+            .get("prefix")
+            .and_then(Value::as_str)
+            .or_else(|| params.get("query").and_then(Value::as_str))
+            .or_else(|| params.get("q").and_then(Value::as_str))
+            .unwrap_or("");
+        let q = query.trim().to_lowercase();
+        let mut rows: Vec<Value> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| q.is_empty() || l.to_lowercase().contains(&q))
+            .map(|(i, l)| dual_row_json(i, l))
+            .collect();
+        let total = rows.len();
+        if let Some((by, desc)) =
+            parse_sort(params, &["prefix", "suffix", "code", "pos", "replace"])
+        {
+            rows.sort_by(|a, b| {
+                let ord = match by {
+                    "pos" => {
+                        let n = |v: &Value| v.get("pos").and_then(|x| x.as_i64()).unwrap_or(0);
+                        n(a).cmp(&n(b))
+                    }
+                    "replace" => {
+                        let n = |v: &Value| v.get("replace").and_then(Value::as_bool).unwrap_or(false);
+                        n(a).cmp(&n(b))
+                    }
+                    k => {
+                        let g = |v: &Value| {
+                            v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+                        };
+                        g(a).cmp(&g(b))
+                    }
+                };
+                if desc { ord.reverse() } else { ord }
+            });
+        }
+        let offset = if params.get("offset").is_some() {
+            usize_param(params, "offset", 0)
+        } else {
+            (usize_param(params, "page", 1).max(1) - 1)
+                .saturating_mul(usize_param(params, "size", 50).max(1))
+        };
+        let limit = if params.get("limit").is_some() {
+            usize_param(params, "limit", 50)
+        } else {
+            usize_param(params, "size", 50).max(1)
+        };
+        let items: Vec<Value> = rows.into_iter().skip(offset).take(limit).collect();
+        Ok(json!({ "items": items, "total": total }))
+    }
+
+    /// 暗词条写操作的公共落盘 + 引擎双检缓存失效，确保新规则立即生效。
+    fn web_dual_write(
+        &self,
+        params: &Value,
+        edit: impl FnOnce(&[String]) -> anyhow::Result<Vec<String>>,
+    ) -> anyhow::Result<Value> {
+        let schema_id = str_param(params, "schemaId")?;
+        let data_schema = self.engine_mgr().data_schema_id(&schema_id);
+        let store = self
+            .user_store()
+            .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
+        let current = wind_store::user_dual::read_lines(store.user_text_dir(), &data_schema)?;
+        let next = edit(&current)?;
+        wind_store::user_dual::write_lines(store.user_text_dir(), &data_schema, &next)?;
+        self.engine_mgr().invalidate_schema(&schema_id);
+        Ok(json!({ "ok": true, "count": next.len() }))
+    }
+
+    /// 添加/更新暗词条。带 `line` 时用原始规则行，否则由五个字段拼 `#` 行。
+    /// 同 `(prefix, code, pos)` 时覆盖既有行（用户 pos=几就换系统 pos=几）。
+    fn web_dual_add(&self, params: &Value) -> anyhow::Result<Value> {
+        let line = dual_line_from_params(params)?;
+        self.web_dual_write(params, |current| {
+            Ok(wind_store::user_dual::apply_import(current, &[line], false))
+        })
+    }
+
+    fn web_dual_update(&self, params: &Value) -> anyhow::Result<Value> {
+        let line = dual_line_from_params(params)?;
+        let index = usize_param(params, "index", usize::MAX);
+        let old_line = params.get("oldLine").and_then(Value::as_str).unwrap_or("");
+        self.web_dual_write(params, |current| {
+            let mut next = current.to_vec();
+            let pos = if index < next.len() {
+                Some(index)
+            } else if !old_line.is_empty() {
+                next.iter().position(|l| l == old_line)
+            } else {
+                Some(wind_store::user_dual::key_of(&line)
+                    .and_then(|k| next.iter().position(|l| wind_store::user_dual::key_of(l) == Some(k)))
+                    .unwrap_or(usize::MAX))
+            };
+            let Some(pos) = pos else {
+                anyhow::bail!("未找到要修改的暗词条");
+            };
+            next[pos] = line;
+            Ok(wind_store::user_dual::apply_import(&[], &next, false))
+        })
+    }
+
+    fn web_dual_delete(&self, params: &Value) -> anyhow::Result<Value> {
+        let index = usize_param(params, "index", usize::MAX);
+        let line = params.get("line").and_then(Value::as_str).unwrap_or("");
+        let key = if line.is_empty() { None } else { wind_store::user_dual::key_of(line) };
+        self.web_dual_write(params, |current| {
+            let mut next = current.to_vec();
+            if index < next.len() {
+                next.remove(index);
+            } else if let Some(k) = key {
+                next.retain(|l| wind_store::user_dual::key_of(l) != Some(k));
+            } else {
+                anyhow::bail!("缺少暗词条定位参数（index 或 line）");
+            }
+            Ok(next)
+        })
+    }
+
+    fn web_dual_clear(&self, params: &Value) -> anyhow::Result<Value> {
+        self.web_dual_write(params, |_| Ok(Vec::new()))
     }
 
     fn web_temp_list(&self, params: &Value) -> anyhow::Result<Value> {

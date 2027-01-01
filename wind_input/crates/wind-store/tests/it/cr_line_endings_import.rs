@@ -78,6 +78,7 @@ fn dict_sample() -> String {
             position: 1,
             cand_id: None,
         }]),
+        dual: None,
     };
     export_dict_sections(&d, "2026-09-17", "pinyin", "pinyin")
 }

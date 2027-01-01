@@ -16,7 +16,7 @@ pub use dict_view::{
     DictEntriesPage, DictEntryRow, DictHeader, DictTableInfo, ENTRIES_PAGE_MAX, EntryMatch,
     EntryQuery, EntrySort,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tracing::{debug, error, info, warn};
@@ -6275,14 +6275,13 @@ impl EngineManager {
         }
         let schemas_dir = self.data_dir.as_ref()?.join("schemas");
         let mut specs: Vec<_> = def.dual_lookups.iter().collect();
-        specs.sort_by_key(|spec| spec.priority);
-        // 同键多候选（pos=1/2/…）必须整组保留：Vec 交给 DualTable 聚合，不能用
-        // HashMap::insert 覆盖，否则 `发#髮#of#1#1` 会被后面的 `发#發#of#2#1` 顶掉。
-        let mut rules = Vec::new();
-        let mut assoc = Vec::new();
-        let mut assoc_single = Vec::new();
-        let mut assoc_replace = Vec::new();
-        let mut history_depth = 0usize;
+        // 高优先先入：同 (前缀, 编码, 候选位) 冲突时高优先胜、败者完全隐藏。
+        specs.sort_by(|a, b| b.priority.cmp(&a.priority));
+        struct Source {
+            parsed: crate::dual_lookup::ParsedTable,
+            history_depth: usize,
+        }
+        let mut sources: Vec<Source> = Vec::new();
         for spec in specs {
             let path = Self::resolve_dict_file(&spec.path, &schemas_dir);
             let default_pos = if spec.default_pos == 0 {
@@ -6290,12 +6289,59 @@ impl EngineManager {
             } else {
                 spec.default_pos
             };
-            let parsed = crate::dual_lookup::parse_table_file_ex(&path, default_pos);
-            rules.extend(parsed.rules);
-            assoc.extend(parsed.assoc);
-            assoc_single.extend(parsed.assoc_single);
-            assoc_replace.extend(parsed.assoc_replace);
-            history_depth = history_depth.max(spec.history_depth);
+            sources.push(Source {
+                parsed: crate::dual_lookup::parse_table_file_ex(&path, default_pos),
+                history_depth: spec.history_depth,
+            });
+        }
+        // 用户暗词表最高优先：<user_text_dir>/<数据方案>/dual.table.yaml。
+        // 同 (prefix, code, pos) 时替换系统暗词条；用户 pos=几就替换系统的 pos=几。
+        if let Some(dir) = self.user_text_dir() {
+            let user_path = dir.join(self.data_schema_id(schema_id)).join("dual.table.yaml");
+            if user_path.is_file() {
+                if let Ok(content) = std::fs::read_to_string(&user_path) {
+                    sources.insert(
+                        0,
+                        Source {
+                            parsed: crate::dual_lookup::parse_table_ex(&content, 1),
+                            history_depth: 5,
+                        },
+                    );
+                }
+            }
+        }
+        // 三元组去重：同键只留先到的高优先规则；不同 pos 的候选并列保留。
+        let mut seen_rule: HashSet<(String, String, usize)> = HashSet::new();
+        let mut seen_assoc: HashSet<(String, String)> = HashSet::new();
+        let mut seen_single: HashSet<(String, String)> = HashSet::new();
+        let mut seen_replace: HashSet<(String, String)> = HashSet::new();
+        let mut rules = Vec::new();
+        let mut assoc = Vec::new();
+        let mut assoc_single = Vec::new();
+        let mut assoc_replace = Vec::new();
+        let mut history_depth = 0usize;
+        for source in sources {
+            history_depth = history_depth.max(source.history_depth);
+            for ((prefix, code), rule) in source.parsed.rules {
+                if seen_rule.insert((prefix.clone(), code.clone(), rule.pos)) {
+                    rules.push(((prefix, code), rule));
+                }
+            }
+            for e in source.parsed.assoc {
+                if seen_assoc.insert(e.clone()) {
+                    assoc.push(e);
+                }
+            }
+            for e in source.parsed.assoc_single {
+                if seen_single.insert(e.clone()) {
+                    assoc_single.push(e);
+                }
+            }
+            for e in source.parsed.assoc_replace {
+                if seen_replace.insert(e.clone()) {
+                    assoc_replace.push(e);
+                }
+            }
         }
         if rules.is_empty() && assoc.is_empty() {
             return None;
