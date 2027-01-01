@@ -6276,7 +6276,7 @@ impl EngineManager {
         let schemas_dir = self.data_dir.as_ref()?.join("schemas");
         let mut specs: Vec<_> = def.dual_lookups.iter().collect();
         // 高优先先入：同 (前缀, 编码, 候选位) 冲突时高优先胜、败者完全隐藏。
-        specs.sort_by(|a, b| b.priority.cmp(&a.priority));
+        specs.sort_by_key(|a| std::cmp::Reverse(a.priority));
         struct Source {
             parsed: crate::dual_lookup::ParsedTable,
             history_depth: usize,
@@ -6300,16 +6300,16 @@ impl EngineManager {
             let user_path = dir
                 .join(self.data_schema_id(schema_id))
                 .join("dual.table.yaml");
-            if user_path.is_file() {
-                if let Ok(content) = std::fs::read_to_string(&user_path) {
-                    sources.insert(
-                        0,
-                        Source {
-                            parsed: crate::dual_lookup::parse_table_ex(&content, 1),
-                            history_depth: 5,
-                        },
-                    );
-                }
+            if user_path.is_file()
+                && let Ok(content) = std::fs::read_to_string(&user_path)
+            {
+                sources.insert(
+                    0,
+                    Source {
+                        parsed: crate::dual_lookup::parse_table_ex(&content, 1),
+                        history_depth: 5,
+                    },
+                );
             }
         }
         // 三元组去重：同键只留先到的高优先规则；不同 pos 的候选并列保留。

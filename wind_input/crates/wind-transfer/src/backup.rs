@@ -739,6 +739,7 @@ fn clear_dir_files(dir: &Path, skipped: &mut Vec<String>, cleared: &mut Vec<Stri
 
 /// 恢复默认设置：先完整备份并校验 → 清除本机 `[webdav_sync]`（防止重置结果被自动同步
 /// 扩散到其他设备）→ 按 `sections` 清空用户数据/用户文件。前两步失败就不动数据。
+#[allow(clippy::too_many_arguments)]
 pub fn reset_to_default(
     store: &Store,
     targets: &RestoreTargets,
@@ -884,7 +885,7 @@ pub fn reset_to_default(
     // 用户分库文件与开关（归 dict 域）。
     if want("dict") {
         let text_dir = store.user_text_dir();
-        for ds in std::fs::read_dir(&text_dir)
+        for ds in std::fs::read_dir(text_dir)
             .into_iter()
             .flatten()
             .flatten()
@@ -892,11 +893,11 @@ pub fn reset_to_default(
             .filter_map(|e| e.file_name().to_str().map(str::to_string))
             .filter(|n| !n.starts_with('.'))
         {
-            let switches = wind_store::user_dicts::meta_path(&text_dir, &ds);
+            let switches = wind_store::user_dicts::meta_path(text_dir, &ds);
             if switches.is_file() {
                 let _ = std::fs::remove_file(&switches);
             }
-            for l in wind_store::user_dicts::scan(&text_dir, &ds) {
+            for l in wind_store::user_dicts::scan(text_dir, &ds) {
                 if store.is_editing(&l.path) {
                     skipped.push(l.path.to_string_lossy().into_owned());
                 } else if std::fs::remove_file(&l.path).is_ok() {
