@@ -2973,7 +2973,7 @@ pub trait WebDataRpc: WebDataHost {
     /// 用户暗词条列表（分页 + 可选关键词）。
     fn web_dual_list_paged(&self, params: &Value) -> anyhow::Result<Value> {
         let schema_id = str_param(params, "schemaId")?;
-        let data_schema = self.engine_mgr().data_schema_id(&schema_id);
+        let data_schema = self.engine_mgr().data_schema_id(schema_id);
         let store = self
             .user_store()
             .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
@@ -3037,14 +3037,14 @@ pub trait WebDataRpc: WebDataHost {
         edit: impl FnOnce(&[String]) -> anyhow::Result<Vec<String>>,
     ) -> anyhow::Result<Value> {
         let schema_id = str_param(params, "schemaId")?;
-        let data_schema = self.engine_mgr().data_schema_id(&schema_id);
+        let data_schema = self.engine_mgr().data_schema_id(schema_id);
         let store = self
             .user_store()
             .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
         let current = wind_store::user_dual::read_lines(store.user_text_dir(), &data_schema)?;
         let next = edit(&current)?;
         wind_store::user_dual::write_lines(store.user_text_dir(), &data_schema, &next)?;
-        self.engine_mgr().invalidate_schema(&schema_id);
+        self.engine_mgr().invalidate_schema(schema_id);
         Ok(json!({ "ok": true, "count": next.len() }))
     }
 
