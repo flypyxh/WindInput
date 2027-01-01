@@ -789,10 +789,7 @@ pub fn parse_dual_wdict(text: &str) -> Result<(Vec<String>, usize), String> {
 
 /// 是否独立暗词表文件（与系统 `dual.dict.yaml` 同头，非 WindDict 多段）。
 pub fn is_dual_table(text: &str) -> bool {
-    let header: Vec<&str> = text
-        .lines()
-        .take_while(|l| l.trim() != "...")
-        .collect();
+    let header: Vec<&str> = text.lines().take_while(|l| l.trim() != "...").collect();
     let header = header.join("\n");
     header.contains("columns: [prefix, suffix, code, pos, replace]")
         && !header.contains("wind_dict:")

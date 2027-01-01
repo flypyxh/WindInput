@@ -46,10 +46,7 @@ pub fn key_of(line: &str) -> Option<(String, String, usize)> {
     if code.is_empty() {
         return None;
     }
-    let pos = parts[parts.len() - 2]
-        .trim()
-        .parse::<usize>()
-        .unwrap_or(1);
+    let pos = parts[parts.len() - 2].trim().parse::<usize>().unwrap_or(1);
     Some((parts[0].to_string(), code.to_string(), pos))
 }
 

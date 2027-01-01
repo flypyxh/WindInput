@@ -194,7 +194,13 @@ fn dual_row_json(index: usize, line: &str) -> Value {
     let sep = if line.contains('&') { '&' } else { '#' };
     let parts: Vec<&str> = line.split(sep).collect();
     let n = parts.len();
-    let tail = |back: usize| -> &str { parts.get(n.saturating_sub(back)).copied().unwrap_or("").trim() };
+    let tail = |back: usize| -> &str {
+        parts
+            .get(n.saturating_sub(back))
+            .copied()
+            .unwrap_or("")
+            .trim()
+    };
     json!({
         "index": index,
         "line": line,
@@ -2996,13 +3002,13 @@ pub trait WebDataRpc: WebDataHost {
                         n(a).cmp(&n(b))
                     }
                     "replace" => {
-                        let n = |v: &Value| v.get("replace").and_then(Value::as_bool).unwrap_or(false);
+                        let n =
+                            |v: &Value| v.get("replace").and_then(Value::as_bool).unwrap_or(false);
                         n(a).cmp(&n(b))
                     }
                     k => {
-                        let g = |v: &Value| {
-                            v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
-                        };
+                        let g =
+                            |v: &Value| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
                         g(a).cmp(&g(b))
                     }
                 };
@@ -3062,9 +3068,14 @@ pub trait WebDataRpc: WebDataHost {
             } else if !old_line.is_empty() {
                 next.iter().position(|l| l == old_line)
             } else {
-                Some(wind_store::user_dual::key_of(&line)
-                    .and_then(|k| next.iter().position(|l| wind_store::user_dual::key_of(l).as_ref() == Some(&k)))
-                    .unwrap_or(usize::MAX))
+                Some(
+                    wind_store::user_dual::key_of(&line)
+                        .and_then(|k| {
+                            next.iter()
+                                .position(|l| wind_store::user_dual::key_of(l).as_ref() == Some(&k))
+                        })
+                        .unwrap_or(usize::MAX),
+                )
             };
             let Some(pos) = pos else {
                 anyhow::bail!("未找到要修改的暗词条");
@@ -3077,7 +3088,11 @@ pub trait WebDataRpc: WebDataHost {
     fn web_dual_delete(&self, params: &Value) -> anyhow::Result<Value> {
         let index = usize_param(params, "index", usize::MAX);
         let line = params.get("line").and_then(Value::as_str).unwrap_or("");
-        let key = if line.is_empty() { None } else { wind_store::user_dual::key_of(line) };
+        let key = if line.is_empty() {
+            None
+        } else {
+            wind_store::user_dual::key_of(line)
+        };
         self.web_dual_write(params, |current| {
             let mut next = current.to_vec();
             if index < next.len() {

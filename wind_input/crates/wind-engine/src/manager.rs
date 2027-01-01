@@ -6297,7 +6297,9 @@ impl EngineManager {
         // 用户暗词表最高优先：<user_text_dir>/<数据方案>/dual.table.yaml。
         // 同 (prefix, code, pos) 时替换系统暗词条；用户 pos=几就替换系统的 pos=几。
         if let Some(dir) = self.user_text_dir() {
-            let user_path = dir.join(self.data_schema_id(schema_id)).join("dual.table.yaml");
+            let user_path = dir
+                .join(self.data_schema_id(schema_id))
+                .join("dual.table.yaml");
             if user_path.is_file() {
                 if let Ok(content) = std::fs::read_to_string(&user_path) {
                     sources.insert(
