@@ -2955,7 +2955,7 @@ pub trait WebDataRpc: WebDataHost {
                 next.iter().position(|l| l == old_line)
             } else {
                 Some(wind_store::user_dual::key_of(&line)
-                    .and_then(|k| next.iter().position(|l| wind_store::user_dual::key_of(l) == Some(k)))
+                    .and_then(|k| next.iter().position(|l| wind_store::user_dual::key_of(l).as_ref() == Some(&k)))
                     .unwrap_or(usize::MAX))
             };
             let Some(pos) = pos else {
@@ -2975,7 +2975,7 @@ pub trait WebDataRpc: WebDataHost {
             if index < next.len() {
                 next.remove(index);
             } else if let Some(k) = key {
-                next.retain(|l| wind_store::user_dual::key_of(l) != Some(k));
+                next.retain(|l| wind_store::user_dual::key_of(l).as_ref() != Some(&k));
             } else {
                 anyhow::bail!("缺少暗词条定位参数（index 或 line）");
             }
