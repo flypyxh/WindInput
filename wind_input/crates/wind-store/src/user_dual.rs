@@ -71,7 +71,7 @@ pub fn read_lines(user_text_dir: &Path, schema: &str) -> anyhow::Result<Vec<Stri
     let Ok(raw) = std::fs::read_to_string(&p) else {
         return Ok(Vec::new());
     };
-    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     let mut body = raw;
     for line in raw.split_inclusive('\n') {
         if line.trim_end_matches(['\n', '\r']) == "..." {
