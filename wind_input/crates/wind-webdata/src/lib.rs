@@ -594,6 +594,7 @@ fn web_data_dispatch<H: WebDataRpc + ?Sized>(
         "backup.inspect" => h.web_backup_inspect(params),
         // 批量写：成功后立即回收页缓存，见 `BULK_WRITE_METHODS`。
         "backup.restore" => h.web_backup_restore(params),
+        "backup.reset" => h.web_backup_reset(params),
 
         // ── dict.*（用户词库）────────────────────
         "comment.sources" => h.web_comment_sources(),
@@ -2207,6 +2208,14 @@ pub trait WebDataRpc: WebDataHost {
             .get("includeState")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        let include_sync = params
+            .get("includeSync")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let sync_passphrase = params
+            .get("syncPassphrase")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
         let store = self
             .user_store()
             .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
@@ -2235,6 +2244,8 @@ pub trait WebDataRpc: WebDataHost {
             &BackupOptions {
                 include_stats,
                 include_state,
+                include_sync,
+                sync_passphrase,
             },
         )?;
         let manifest = wind_transfer::bundle::read_manifest(&r.path)?;
@@ -2267,6 +2278,11 @@ pub trait WebDataRpc: WebDataHost {
                     .collect()
             })
         });
+        let include_sync = params
+            .get("includeSync")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let sync_passphrase = params.get("syncPassphrase").and_then(|v| v.as_str());
         let store = self
             .user_store()
             .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
@@ -2297,6 +2313,8 @@ pub trait WebDataRpc: WebDataHost {
             &targets,
             strategy,
             sections.as_deref(),
+            include_sync,
+            sync_passphrase,
         ) {
             Ok(r) => r,
             Err(e) => {
@@ -2380,6 +2398,96 @@ pub trait WebDataRpc: WebDataHost {
             "restored": r.restored,
             "conflicts": r.conflicts,
             "schemasTouched": r.schemas_touched,
+            "syncRestored": r.sync_restored,
+            "syncWarning": r.sync_warning,
+        }))
+    }
+
+    /// 重置为默认设置：core 一次做完「完整备份并校验 → 清除本机 [webdav_sync] → 按范围清数据」。
+    fn web_backup_reset(&self, params: &Value) -> anyhow::Result<Value> {
+        use wind_transfer::backup::{BackupOptions, RestoreTargets, reset_to_default};
+        let out = str_param(params, "path")?;
+        let sections: Option<Vec<String>> = params.get("sections").and_then(|v| {
+            v.as_array().map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+        });
+        let include_sync = params
+            .get("includeSync")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let sync_passphrase = params
+            .get("syncPassphrase")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let store = self
+            .user_store()
+            .ok_or_else(|| anyhow::anyhow!("无持久化存储"))?;
+        let user_dir = wind_config::Config::user_config_dir();
+        let cfg_file = user_dir.as_ref().map(|d| d.join("config.toml"));
+        let compat_file = user_dir.as_ref().map(|d| d.join("compat.toml"));
+        let schemas_dir = user_dir.as_ref().map(|d| d.join("schemas"));
+        let schema_overrides_dir = user_dir.as_ref().map(|d| d.join("schema_overrides"));
+        let themes_dir = user_dir.as_ref().map(|d| d.join("themes"));
+        let state_file = wind_config::Config::state_dir().map(|d| d.join("state.toml"));
+        let targets = RestoreTargets {
+            user_config_file: cfg_file.as_deref(),
+            compat_file: compat_file.as_deref(),
+            user_schemas_dir: schemas_dir.as_deref(),
+            user_schema_overrides_dir: schema_overrides_dir.as_deref(),
+            user_themes_dir: themes_dir.as_deref(),
+            state_file: state_file.as_deref(),
+        };
+        let collector = self.stat_collector();
+        if let Some(c) = collector {
+            c.suspend();
+        }
+        let r = match reset_to_default(
+            store,
+            &targets,
+            std::path::Path::new(out),
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            &chrono::Local::now().to_rfc3339(),
+            &BackupOptions {
+                include_stats: true,
+                include_state: true,
+                include_sync,
+                sync_passphrase,
+            },
+            sections.as_deref(),
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                if let Some(c) = collector {
+                    c.unsuspend();
+                }
+                return Err(e);
+            }
+        };
+        // 重置动过配置/方案/字符表/词库，统一刷新运行时镜像。
+        let _ = self.reload_user_config();
+        self.refresh_schema_derived_config();
+        self.reload_charsets();
+        self.restore_missing_system_phrases("重置默认设置");
+        self.rebuild_phrases();
+        let changed: Vec<String> = store
+            .list_data_schemas()
+            .unwrap_or_default()
+            .iter()
+            .map(|ds| format!("{}{ds}", wind_store::user_words::USER_DICTS_CHANGED))
+            .collect();
+        self.apply_user_text_changes(&changed);
+        if let Some(c) = collector {
+            c.unsuspend();
+        }
+        Ok(json!({
+            "path": r.path.to_string_lossy(),
+            "skipped": r.skipped,
+            "syncCleared": r.sync_cleared,
+            "cleared": r.cleared,
         }))
     }
 

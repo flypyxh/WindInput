@@ -18,6 +18,11 @@ wind-theme = { path = "../wind-theme" }
 # 不开会一律写成 1980-01-01）。默认 feature 会把 aes / bzip2 / xz / lzma / zstd / deflate64
 # 全拉进来（zstd-sys、bzip2-sys 还是 C 库），约 0.4 MiB 代码无人调用。
 zip = { version = "2", default-features = false, features = ["deflate", "time"] }
+# 整机备份里可选加密的 WebDAV 同步配置段（与 wind-sync::link 同一套 Argon2id + XChaCha20-Poly1305）。
+argon2 = { workspace = true }
+chacha20poly1305 = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

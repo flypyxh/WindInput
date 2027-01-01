@@ -2,12 +2,17 @@
 //! 用户方案/方案覆盖层/主题目录、可选 state，
 //! 组合 bundle/merge/store 导出原语打成 kind=backup 的自描述 zip。
 use crate::bundle::{BundleKind, BundleWriter, Manifest};
+use crate::sync_config;
 use std::path::{Path, PathBuf};
 use wind_store::store::Store;
 
 pub struct BackupOptions {
     pub include_stats: bool,
     pub include_state: bool,
+    /// 是否单独带上 `[webdav_sync]` 同步配置段（默认不带，避免明文凭据进备份包）。
+    pub include_sync: bool,
+    /// 同步配置段口令；非空时加密该段。
+    pub sync_passphrase: Option<String>,
 }
 
 pub struct BackupSources<'a> {
@@ -80,13 +85,38 @@ pub fn create_backup(
     if let Some(cfg) = src.user_config_file
         && cfg.is_file()
     {
+        let raw = std::fs::read_to_string(cfg)?;
+        let (rest, sync) = sync_config::split_webdav_sync(&raw);
         add(
             &mut w,
             "config/config.toml".into(),
-            &std::fs::read(cfg)?,
+            rest.as_bytes(),
             "config",
             serde_json::Value::Null,
         )?;
+        // `[webdav_sync]` 单独成段：不勾选就不写；勾选时可选口令加密。
+        // 旧备份没有 sync 条目，其 config.toml 仍带该段，还原端照常兼容。
+        if opts.include_sync
+            && let Some(sync_text) = sync
+            && !sync_text.trim().is_empty()
+        {
+            let pass = sync_config::passphrase_of(opts.sync_passphrase.as_deref());
+            let (name, data, encrypted) = match pass {
+                Some(p) => (
+                    sync_config::SYNC_ENTRY_ENC,
+                    sync_config::encrypt(&sync_text, p).into_bytes(),
+                    true,
+                ),
+                None => (sync_config::SYNC_ENTRY_PLAIN, sync_text.into_bytes(), false),
+            };
+            add(
+                &mut w,
+                name.into(),
+                &data,
+                "sync",
+                serde_json::json!({ "encrypted": encrypted }),
+            )?;
+        }
     }
     if let Some(compat) = src.compat_file
         && compat.is_file()
@@ -328,6 +358,10 @@ pub struct RestoreResult {
     pub restored: Vec<String>,
     pub conflicts: Vec<String>,
     pub schemas_touched: Vec<String>,
+    /// 是否从备份里还原了独立的 `[webdav_sync]` 同步配置段。
+    pub sync_restored: bool,
+    /// 同步配置还原的补充提示（如旧备份不含独立同步段）。
+    pub sync_warning: Option<String>,
 }
 
 /// 条目 type → section 名（sections 过滤用）。
@@ -390,12 +424,15 @@ fn write_file(
 }
 
 /// 还原整机备份。sections=None 还原全部；数据域 Replace 先清对应表，文件域 Merge 跳过已存在。
+/// `include_sync` 独立控制 `[webdav_sync]` 段（不受 sections 约束）。
 pub fn restore_backup(
     package: &Path,
     store: &Store,
     targets: &RestoreTargets,
     strategy: crate::merge::Strategy,
     sections: Option<&[String]>,
+    include_sync: bool,
+    sync_passphrase: Option<&str>,
 ) -> anyhow::Result<RestoreResult> {
     let manifest = crate::bundle::read_manifest(package)?;
     if manifest.kind != BundleKind::Backup {
@@ -411,10 +448,38 @@ pub fn restore_backup(
     let mut restored = Vec::new();
     let mut conflicts = Vec::new();
     let mut schemas_touched: std::collections::BTreeSet<String> = Default::default();
+    let mut sync_restored = false;
+    let mut sync_warning = None;
     // Replace 的数据域清库只做一次（phrases/stats 全局；四表按 schema 首次遇到时清）。
     let mut cleared: std::collections::HashSet<String> = Default::default();
 
     for e in &manifest.contents {
+        if e.r#type == "sync" {
+            if !include_sync {
+                continue;
+            }
+            let bytes = crate::bundle::extract_entry(package, &e.path)?;
+            let text = || String::from_utf8_lossy(&bytes).into_owned();
+            let encrypted = e.meta.get("encrypted").and_then(|v| v.as_bool()) == Some(true);
+            let sync_text = if encrypted {
+                let pass = sync_config::passphrase_of(sync_passphrase)
+                    .ok_or_else(|| anyhow::anyhow!("请输入备份时设置的同步配置口令"))?;
+                sync_config::decrypt(&text(), pass)?
+            } else {
+                text()
+            };
+            if let Some(target) = targets.user_config_file {
+                let current = std::fs::read_to_string(target).unwrap_or_default();
+                let merged = sync_config::merge_webdav_sync(&current, &sync_text);
+                if write_file(target, merged.as_bytes(), strategy)? {
+                    restored.push(e.path.clone());
+                    sync_restored = true;
+                } else {
+                    conflicts.push(e.path.clone());
+                }
+            }
+            continue;
+        }
         if !wanted(&e.r#type) {
             continue;
         }
@@ -451,7 +516,15 @@ pub fn restore_backup(
         match e.r#type.as_str() {
             "config" => {
                 if let Some(target) = targets.user_config_file {
-                    if write_file(target, &bytes, strategy)? {
+                    // 备份里的 config.toml 已剥掉 `[webdav_sync]`：还原配置时保留本机同步段，
+                    // 避免不勾「同步配置」却把 WebDAV 凭据清掉；勾选时由 sync 条目覆盖。
+                    let current = std::fs::read_to_string(target).unwrap_or_default();
+                    let (_, local_sync) = sync_config::split_webdav_sync(&current);
+                    let mut content = String::from_utf8_lossy(&bytes).into_owned();
+                    if let Some(local_sync) = local_sync {
+                        content = sync_config::merge_webdav_sync(&content, &local_sync);
+                    }
+                    if write_file(target, content.as_bytes(), strategy)? {
                         restored.push(e.path.clone());
                     } else {
                         conflicts.push(e.path.clone());
@@ -626,10 +699,218 @@ pub fn restore_backup(
             _ => {} // 未知/空 schema 条目：静默忽略（向前兼容）
         }
     }
+    if include_sync && !sync_restored {
+        sync_warning = Some("该备份包未包含独立同步配置段".into());
+    }
     Ok(RestoreResult {
         restored,
         conflicts,
         schemas_touched: schemas_touched.into_iter().collect(),
+        sync_restored,
+        sync_warning,
+    })
+}
+
+/// 重置结果：`path` 为重置前完整备份的位置，`skipped` 为未能清除的项。
+pub struct ResetResult {
+    pub path: PathBuf,
+    pub skipped: Vec<String>,
+    pub sync_cleared: bool,
+    pub cleared: Vec<String>,
+}
+
+/// 删除目录下所有普通文件（不动子目录，如 `.backup/`）。
+fn clear_dir_files(dir: &Path, skipped: &mut Vec<String>, cleared: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file()
+            && let Some(name) = p.to_str()
+        {
+            match std::fs::remove_file(&p) {
+                Ok(()) => cleared.push(name.to_string()),
+                Err(_) => skipped.push(name.to_string()),
+            }
+        }
+    }
+}
+
+/// 恢复默认设置：先完整备份并校验 → 清除本机 `[webdav_sync]`（防止重置结果被自动同步
+/// 扩散到其他设备）→ 按 `sections` 清空用户数据/用户文件。前两步失败就不动数据。
+pub fn reset_to_default(
+    store: &Store,
+    targets: &RestoreTargets,
+    out_path: &Path,
+    app_version: &str,
+    platform: &str,
+    created_at: &str,
+    opts: &BackupOptions,
+    sections: Option<&[String]>,
+) -> anyhow::Result<ResetResult> {
+    let src = BackupSources {
+        user_config_file: targets.user_config_file,
+        compat_file: targets.compat_file,
+        user_schemas_dir: targets.user_schemas_dir,
+        user_schema_overrides_dir: targets.user_schema_overrides_dir,
+        user_themes_dir: targets.user_themes_dir,
+        state_file: targets.state_file,
+    };
+    // 1. 完整备份并校验：备份失败直接返回，后面一律不动。
+    let backup = create_backup(
+        store,
+        &src,
+        out_path,
+        app_version,
+        platform,
+        created_at,
+        opts,
+    )?;
+    crate::bundle::read_manifest(&backup.path)?.validate()?;
+
+    // 2. 清本机同步配置（在清数据之前，避免自动同步把删除推到云端）。
+    let mut sync_cleared = false;
+    if let Some(cfg) = targets.user_config_file
+        && cfg.is_file()
+    {
+        let raw = std::fs::read_to_string(cfg)?;
+        let (rest, sync) = sync_config::split_webdav_sync(&raw);
+        if sync.is_some() {
+            write_file(cfg, rest.as_bytes(), crate::merge::Strategy::Replace)?;
+            sync_cleared = true;
+        }
+    }
+
+    let want = |sec: &str| sections.is_none_or(|ss| ss.iter().any(|s| s == sec));
+    let mut skipped = Vec::new();
+    let mut cleared = Vec::new();
+
+    // 3. 文件域。
+    if want("config") {
+        for p in [targets.user_config_file, targets.compat_file]
+            .into_iter()
+            .flatten()
+        {
+            if p.is_file() && std::fs::remove_file(p).is_ok() {
+                cleared.push(p.to_string_lossy().into_owned());
+            }
+        }
+    }
+    if want("state")
+        && let Some(p) = targets.state_file
+        && p.is_file()
+        && std::fs::remove_file(p).is_ok()
+    {
+        cleared.push(p.to_string_lossy().into_owned());
+    }
+    if want("schemas") {
+        for d in [targets.user_schemas_dir, targets.user_schema_overrides_dir]
+            .into_iter()
+            .flatten()
+        {
+            clear_dir_files(d, &mut skipped, &mut cleared);
+        }
+    }
+    if want("themes")
+        && let Some(d) = targets.user_themes_dir
+    {
+        clear_dir_files(d, &mut skipped, &mut cleared);
+    }
+
+    // 4. 数据域：逐方案表。
+    let schemas = store.list_data_schemas()?;
+    for sc in &schemas {
+        if want("dict") {
+            if store.user_words_held(sc) {
+                skipped.push(format!("userdata/user_words/{sc}.wdict"));
+            } else {
+                store.clear_user_words(sc)?;
+                cleared.push(format!("userdata/user_words/{sc}.wdict"));
+            }
+        }
+        if want("temp") {
+            store.clear_temp_words(sc)?;
+        }
+        if want("freq") {
+            store.clear_freq(sc)?;
+            store.clear_assoc_history(sc)?;
+        }
+        if want("shadow") {
+            let path = store.shadow_path(sc);
+            if store.is_editing(&path) {
+                skipped.push(format!("userdata/shadow/{sc}.jsonl"));
+            } else {
+                store.clear_shadow(sc)?;
+                cleared.push(format!("userdata/shadow/{sc}.jsonl"));
+            }
+        }
+    }
+    // 全局表。
+    if want("phrase") {
+        if store.is_editing(&store.phrases_path()) {
+            skipped.push("userdata/phrases.wdict".into());
+        } else {
+            store.reset_user_phrases()?;
+            cleared.push("userdata/phrases.wdict".into());
+        }
+    }
+    if want("common_chars") {
+        if store.is_editing(&store.common_chars_path()) {
+            skipped.push("userdata/common_chars.jsonl".into());
+        } else {
+            store.clear_common_char_overrides()?;
+            cleared.push("userdata/common_chars.jsonl".into());
+        }
+    }
+    if want("quick_format") {
+        // 恢复默认：只清调序/停用，保留用户自定义条目（clear_quick_format_kind 仅用于替换还原）。
+        for kind in ["date", "month_day", "year_month", "number", "calc"] {
+            store.reset_quick_format_kind(kind)?;
+        }
+    }
+    if want("charset") {
+        store.clear_charset_docs()?;
+    }
+    if want("completion") {
+        for kind in wind_store::completion::CompletionKind::ALL {
+            store.clear_completions(kind)?;
+        }
+    }
+    if want("stats") {
+        store.clear_stats()?;
+        store.put_stats_meta(&Default::default())?;
+    }
+    // 用户分库文件与开关（归 dict 域）。
+    if want("dict") {
+        let text_dir = store.user_text_dir();
+        for ds in std::fs::read_dir(&text_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| e.file_name().to_str().map(str::to_string))
+            .filter(|n| !n.starts_with('.'))
+        {
+            let switches = wind_store::user_dicts::meta_path(&text_dir, &ds);
+            if switches.is_file() {
+                let _ = std::fs::remove_file(&switches);
+            }
+            for l in wind_store::user_dicts::scan(&text_dir, &ds) {
+                if store.is_editing(&l.path) {
+                    skipped.push(l.path.to_string_lossy().into_owned());
+                } else if std::fs::remove_file(&l.path).is_ok() {
+                    cleared.push(l.path.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+
+    Ok(ResetResult {
+        path: backup.path,
+        skipped,
+        sync_cleared,
+        cleared,
     })
 }
 

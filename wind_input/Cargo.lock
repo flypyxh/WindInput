@@ -2701,6 +2701,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02d1a66277ed75f640d608235660df48c8e3c19f3b4edb6a263315626cc3c01d"
 dependencies = [
  "base64",
+ "flate2",
  "log",
  "once_cell",
  "rustls",
@@ -3382,6 +3383,10 @@ name = "wind-transfer"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "argon2",
+ "base64",
+ "chacha20poly1305",
+ "getrandom 0.2.17",
  "png 0.18.1",
  "serde",
  "serde_json",
@@ -3511,6 +3516,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "wind-webdav-sync"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml 0.8.23",
+ "ureq",
+ "url",
+ "wind-config",
+]
+
+[[package]]
 name = "wind_extension_host"
 version = "0.1.0"
 dependencies = [
@@ -3554,6 +3575,7 @@ dependencies = [
  "wind-theme",
  "wind-ui",
  "wind-webdata",
+ "wind-webdav-sync",
  "windows",
  "winresource",
 ]

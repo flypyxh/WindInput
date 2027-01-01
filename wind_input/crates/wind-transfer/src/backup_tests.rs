@@ -55,6 +55,8 @@ fn backup_roundtrip_carries_completion_learning_data() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -70,6 +72,8 @@ fn backup_roundtrip_carries_completion_learning_data() {
         &dst,
         &empty_targets(),
         crate::merge::Strategy::Replace,
+        None,
+        false,
         None,
     )
     .unwrap();
@@ -112,6 +116,8 @@ fn completion_is_selectable_as_its_own_restore_section() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -124,6 +130,8 @@ fn completion_is_selectable_as_its_own_restore_section() {
         &empty_targets(),
         crate::merge::Strategy::Replace,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     assert!(
@@ -290,6 +298,8 @@ fn create_backup_covers_all_sections() {
         &BackupOptions {
             include_stats: true,
             include_state: true,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -366,6 +376,8 @@ fn restore_roundtrip_full() {
         &BackupOptions {
             include_stats: true,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -384,7 +396,16 @@ fn restore_roundtrip_full() {
         user_themes_dir: None,
         state_file: None,
     };
-    let r = restore_backup(&out, &s2, &targets, crate::merge::Strategy::Merge, None).unwrap();
+    let r = restore_backup(
+        &out,
+        &s2,
+        &targets,
+        crate::merge::Strategy::Merge,
+        None,
+        false,
+        None,
+    )
+    .unwrap();
     assert!(r.conflicts.is_empty());
     assert!(r.schemas_touched.contains(&"wb".to_string()));
     assert_eq!(std::fs::read(&cfg2).unwrap(), b"[ui]\n");
@@ -432,6 +453,8 @@ fn restore_sections_filter_and_merge_conflict() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -456,6 +479,8 @@ fn restore_sections_filter_and_merge_conflict() {
         &targets,
         crate::merge::Strategy::Merge,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     assert_eq!(r.conflicts, vec!["config/config.toml"]);
@@ -471,6 +496,8 @@ fn restore_sections_filter_and_merge_conflict() {
         &targets,
         crate::merge::Strategy::Replace,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     assert!(r2.conflicts.is_empty());
@@ -496,6 +523,8 @@ fn assoc_history_roundtrips_under_freq_section() {
     let opts = BackupOptions {
         include_stats: false,
         include_state: false,
+        include_sync: false,
+        sync_passphrase: None,
     };
     create_backup(&s, &src, &out, "1.0.0", "windows", "t", &opts).unwrap();
 
@@ -517,6 +546,8 @@ fn assoc_history_roundtrips_under_freq_section() {
         &targets,
         crate::merge::Strategy::Replace,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     let got = s2.assoc_history("wb", "荷", 0).unwrap();
@@ -541,6 +572,8 @@ fn freq_replace_clears_assoc_history_even_without_entry() {
     let opts = BackupOptions {
         include_stats: false,
         include_state: false,
+        include_sync: false,
+        sync_passphrase: None,
     };
     create_backup(&s, &src, &out, "1.0.0", "windows", "t", &opts).unwrap();
 
@@ -562,6 +595,8 @@ fn freq_replace_clears_assoc_history_even_without_entry() {
         &targets,
         crate::merge::Strategy::Replace,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     assert_eq!(s2.get_freq("wb", "a", "工").unwrap().unwrap().count, 1);
@@ -592,6 +627,8 @@ fn restore_replace_clears_data_domain() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -614,6 +651,8 @@ fn restore_replace_clears_data_domain() {
         &targets,
         crate::merge::Strategy::Replace,
         Some(&sections),
+        false,
+        None,
     )
     .unwrap();
     let all = s2.search_user_words_prefix("wb", "", 0).unwrap();
@@ -644,6 +683,8 @@ fn create_backup_options_exclude() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -683,6 +724,8 @@ fn quick_format_is_backed_up_and_restored() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -698,6 +741,8 @@ fn quick_format_is_backed_up_and_restored() {
         &empty_targets(),
         crate::merge::Strategy::Replace,
         Some(&["quick_format".to_string()]),
+        false,
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -735,6 +780,8 @@ fn charsets_are_backed_up_and_restored() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -762,6 +809,8 @@ fn charsets_are_backed_up_and_restored() {
         &store2,
         &targets,
         crate::merge::Strategy::Replace,
+        None,
+        false,
         None,
     )
     .unwrap();
@@ -805,6 +854,8 @@ fn user_dict_libs_roundtrip_as_files() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -839,6 +890,8 @@ fn user_dict_libs_roundtrip_as_files() {
         &empty_targets(),
         crate::merge::Strategy::Merge,
         Some(&only_temp),
+        false,
+        None,
     )
     .unwrap();
     assert!(!root2.join("pinyin/dicts/成语.dict.yaml").exists());
@@ -848,6 +901,8 @@ fn user_dict_libs_roundtrip_as_files() {
         &s2,
         &empty_targets(),
         crate::merge::Strategy::Merge,
+        None,
+        false,
         None,
     )
     .unwrap();
@@ -872,6 +927,8 @@ fn user_dict_libs_roundtrip_as_files() {
         &empty_targets(),
         crate::merge::Strategy::Merge,
         None,
+        false,
+        None,
     )
     .unwrap();
     assert!(
@@ -887,6 +944,8 @@ fn user_dict_libs_roundtrip_as_files() {
         &s2,
         &empty_targets(),
         crate::merge::Strategy::Replace,
+        None,
+        false,
         None,
     )
     .unwrap();
@@ -929,6 +988,8 @@ fn restore_skips_files_under_external_edit() {
         &BackupOptions {
             include_stats: false,
             include_state: false,
+            include_sync: false,
+            sync_passphrase: None,
         },
     )
     .unwrap();
@@ -965,6 +1026,8 @@ fn restore_skips_files_under_external_edit() {
         &s2,
         &empty_targets(),
         crate::merge::Strategy::Replace,
+        None,
+        false,
         None,
     )
     .unwrap();
