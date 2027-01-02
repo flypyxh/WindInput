@@ -180,7 +180,7 @@ jobs:
         run: npm install -g wrangler@4
 
       # 产物名以打包脚本为唯一口径:pack-installer.sh 与 dev.ps1 均产出
-      # WindInput-Setup-<版本>.exe。dev.ps1 的 exeUrl 直接用产物名拼 CDN 地址,
+      # FlyPY-Setup-v<版本>.exe。dev.ps1 的 exeUrl 直接用产物名拼 CDN 地址,
       # 故 R2 上的对象名必须与之逐字一致,否则在线升级会下到 404。
       - name: 从 Release 下载安装包与发布说明
         if: steps.gate.outputs.publish == 'true'
@@ -192,26 +192,26 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p dl
           gh release download "$TAG" --repo "${{ github.repository }}" \
-            --pattern "WindInput-Setup-${VERSION}.exe" --dir ./dl
+            --pattern "FlyPY-Setup-v${VERSION}.exe" --dir ./dl
           gh release download "$TAG" --repo "${{ github.repository }}" \
-            --pattern "WindInput-Setup-${VERSION}.exe.sha256" --dir ./dl
+            --pattern "FlyPY-Setup-v${VERSION}.exe.sha256" --dir ./dl
           # ARM64 安装包同样「有则同步」:安装包与 sidecar 缺一不可,缺一个整组不推(宁可没有也不推半套)。
           if gh release download "$TAG" --repo "${{ github.repository }}" \
-               --pattern "WindInput-Setup-${VERSION}-arm64.exe" --dir ./dl 2>/dev/null \
+               --pattern "FlyPY-Setup-v${VERSION}-arm64.exe" --dir ./dl 2>/dev/null \
              && gh release download "$TAG" --repo "${{ github.repository }}" \
-               --pattern "WindInput-Setup-${VERSION}-arm64.exe.sha256" --dir ./dl 2>/dev/null; then
+               --pattern "FlyPY-Setup-v${VERSION}-arm64.exe.sha256" --dir ./dl 2>/dev/null; then
             echo "arm64=true" >> "$GITHUB_OUTPUT"
           else
-            rm -f ./dl/WindInput-Setup-*-arm64.exe*
+            rm -f ./dl/FlyPY-Setup-v*-arm64.exe*
             echo "::warning::该 Release 没有完整的 Windows ARM64 安装包(exe + sha256),latest.json 不带 exes.arm64。"
             echo "arm64=false" >> "$GITHUB_OUTPUT"
           fi
           # macOS 包按「有则同步」处理:workflow_dispatch 补同步老 Release 时它并不存在,
           # 那种情况下缺 mac 产物是正常的,不该让整条 Windows 同步跟着失败。
           if gh release download "$TAG" --repo "${{ github.repository }}" \
-               --pattern "WindInput-${VERSION}-macOS.pkg" --dir ./dl 2>/dev/null; then
+               --pattern "FlyPY-${VERSION}-macOS.pkg" --dir ./dl 2>/dev/null; then
             gh release download "$TAG" --repo "${{ github.repository }}" \
-              --pattern "WindInput-${VERSION}-macOS.pkg.sha256" --dir ./dl
+              --pattern "FlyPY-${VERSION}-macOS.pkg.sha256" --dir ./dl
             echo "mac=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::该 Release 没有 macOS 安装包,跳过 mac 同步。"
@@ -219,14 +219,14 @@ jobs:
           fi
           # Linux 包同样「有则同步」:两个架构一起要(缺一个说明发布不完整,宁可不同步也不推半套)。
           if gh release download "$TAG" --repo "${{ github.repository }}" \
-               --pattern "WindInput-${VERSION}-linux-*.deb*" --dir ./dl 2>/dev/null \
-             && [ -f "./dl/WindInput-${VERSION}-linux-amd64.deb" ] \
-             && [ -f "./dl/WindInput-${VERSION}-linux-arm64.deb" ]; then
+               --pattern "FlyPY-${VERSION}-linux-*.deb*" --dir ./dl 2>/dev/null \
+             && [ -f "./dl/FlyPY-${VERSION}-linux-amd64.deb" ] \
+             && [ -f "./dl/FlyPY-${VERSION}-linux-arm64.deb" ]; then
             LINUX_OK=1
             echo "linux=true" >> "$GITHUB_OUTPUT"
           else
             LINUX_OK=0
-            rm -f ./dl/WindInput-*-linux-*.deb*
+            rm -f ./dl/FlyPY-*-linux-*.deb*
             echo "::warning::该 Release 没有完整的 Linux 安装包(amd64 + arm64),跳过 Linux 同步。"
             echo "linux=false" >> "$GITHUB_OUTPUT"
           fi
@@ -234,18 +234,18 @@ jobs:
           # deb 照发(与 release.yml 里 rpm 缺了只告警同口径)。两个架构一起要,缺一个就整组不推。
           if [ "$LINUX_OK" = "1" ] \
              && gh release download "$TAG" --repo "${{ github.repository }}" \
-                  --pattern "WindInput-${VERSION}-linux-*.rpm*" --dir ./dl 2>/dev/null \
-             && [ -f "./dl/WindInput-${VERSION}-linux-x86_64.rpm" ] \
-             && [ -f "./dl/WindInput-${VERSION}-linux-aarch64.rpm" ]; then
+                  --pattern "FlyPY-${VERSION}-linux-*.rpm*" --dir ./dl 2>/dev/null \
+             && [ -f "./dl/FlyPY-${VERSION}-linux-x86_64.rpm" ] \
+             && [ -f "./dl/FlyPY-${VERSION}-linux-aarch64.rpm" ]; then
             echo "rpm=true" >> "$GITHUB_OUTPUT"
           else
-            rm -f ./dl/WindInput-*-linux-*.rpm*
+            rm -f ./dl/FlyPY-*-linux-*.rpm*
             echo "::notice::该 Release 没有完整的 rpm(x86_64 + aarch64),latest-linux.json 不带 rpms。"
             echo "rpm=false" >> "$GITHUB_OUTPUT"
           fi
           # 升级元数据里的 releaseNotesUrl 指向它(命名口径见 dev.ps1 New-UpdateManifest)
           gh release view "$TAG" --repo "${{ github.repository }}" --json body -q .body \
-            > "./dl/WindInput-${VERSION}-Release.md"
+            > "./dl/FlyPY-${VERSION}-Release.md"
           # 统一从 Release 取发布时间:手动 workflow_dispatch 补触发时
           # github.event.release.* 全为空,直接引用会写出 publishedAt 为空串的元数据。
           PUBLISHED_AT=$(gh release view "$TAG" --repo "${{ github.repository }}" \
@@ -389,18 +389,18 @@ jobs:
       - name: 上传安装包到 R2
         if: steps.gate.outputs.publish == 'true'
         run: |
-          wrangler r2 object put --remote "$R2_BUCKET/WindInput-Setup-${VERSION}.exe" \
-            --file "./dl/WindInput-Setup-${VERSION}.exe" \
+          wrangler r2 object put --remote "$R2_BUCKET/FlyPY-Setup-v${VERSION}.exe" \
+            --file "./dl/FlyPY-Setup-v${VERSION}.exe" \
             --content-type "application/octet-stream"
-          wrangler r2 object put --remote "$R2_BUCKET/WindInput-Setup-${VERSION}.exe.sha256" \
-            --file "./dl/WindInput-Setup-${VERSION}.exe.sha256" \
+          wrangler r2 object put --remote "$R2_BUCKET/FlyPY-Setup-v${VERSION}.exe.sha256" \
+            --file "./dl/FlyPY-Setup-v${VERSION}.exe.sha256" \
             --content-type "text/plain; charset=utf-8"
 
       # ARM64 安装包:同样先传包后传 json(下面 latest.json 步骤才会引用它)。
       - name: ARM64 - 上传安装包
         if: steps.gate.outputs.publish == 'true' && steps.dl.outputs.arm64 == 'true'
         run: |
-          F="WindInput-Setup-${VERSION}-arm64.exe"
+          F="FlyPY-Setup-v${VERSION}-arm64.exe"
           wrangler r2 object put --remote "$R2_BUCKET/$F" --file "./dl/$F" \
             --content-type "application/octet-stream"
           wrangler r2 object put --remote "$R2_BUCKET/$F.sha256" --file "./dl/$F.sha256" \
@@ -409,8 +409,8 @@ jobs:
       - name: 上传发布说明到 R2
         if: steps.gate.outputs.publish == 'true'
         run: |
-          wrangler r2 object put --remote "$R2_BUCKET/WindInput-${VERSION}-Release.md" \
-            --file "./dl/WindInput-${VERSION}-Release.md" \
+          wrangler r2 object put --remote "$R2_BUCKET/FlyPY-${VERSION}-Release.md" \
+            --file "./dl/FlyPY-${VERSION}-Release.md" \
             --content-type "text/markdown; charset=utf-8"
 
       # 字段契约见 wind-setting/docs/online-update-plan.md §3.2,与 dev.ps1 的
@@ -422,8 +422,8 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: |
           OUT="${MANIFEST_PREFIX}latest.json"
-          EXE="./dl/WindInput-Setup-${VERSION}.exe"
-          SHA=$(awk '{print $1}' "./dl/WindInput-Setup-${VERSION}.exe.sha256")
+          EXE="./dl/FlyPY-Setup-v${VERSION}.exe"
+          SHA=$(awk '{print $1}' "./dl/FlyPY-Setup-v${VERSION}.exe.sha256")
           SIZE=$(stat -c %s "$EXE")
           # sidecar 与实际产物不符说明 Release 资产被动过,宁可发布失败也不能发出错误校验值
           ACTUAL=$(sha256sum "$EXE" | awk '{print $1}')
@@ -434,10 +434,10 @@ jobs:
           jq -n \
             --arg version "$VERSION" \
             --arg tag "$TAG" \
-            --arg exeUrl "${R2_BASE_URL}/WindInput-Setup-${VERSION}.exe" \
+            --arg exeUrl "${R2_BASE_URL}/FlyPY-Setup-v${VERSION}.exe" \
             --arg sha256 "$SHA" \
             --argjson size "$SIZE" \
-            --arg releaseNotesUrl "${R2_BASE_URL}/WindInput-${VERSION}-Release.md" \
+            --arg releaseNotesUrl "${R2_BASE_URL}/FlyPY-${VERSION}-Release.md" \
             --arg publishedAt "$PUBLISHED_AT" \
             '{version: $version, tag: $tag, channel: "stable", exeUrl: $exeUrl,
               sha256: $sha256, size: $size, releaseNotesUrl: $releaseNotesUrl,
@@ -446,8 +446,8 @@ jobs:
           # 版本 / 渠道与 base 一致,不满足就非 0 退出 → 本步失败、latest.json 不会被改写。
           if [ "${{ steps.dl.outputs.arm64 }}" = "true" ]; then
             python3 scripts/merge_update_manifest.py --base "$OUT" \
-              --arm64-exe "./dl/WindInput-Setup-${VERSION}-arm64.exe" \
-              --arm64-url "${R2_BASE_URL}/WindInput-Setup-${VERSION}-arm64.exe" \
+              --arm64-exe "./dl/FlyPY-Setup-v${VERSION}-arm64.exe" \
+              --arm64-url "${R2_BASE_URL}/FlyPY-Setup-v${VERSION}-arm64.exe" \
               -o "$OUT"
           fi
           # shellcheck source=/dev/null
@@ -462,7 +462,7 @@ jobs:
         if: steps.gate.outputs.publish == 'true' && steps.prev.outputs.mac == 'true'
         run: |
           OUT="${MANIFEST_PREFIX}latest-mac.json"
-          PKG="./dl/WindInput-${VERSION}-macOS.pkg"
+          PKG="./dl/FlyPY-${VERSION}-macOS.pkg"
           SHA=$(awk '{print $1}' "$PKG.sha256")
           ACTUAL=$(sha256sum "$PKG" | awk '{print $1}')
           if [ "$SHA" != "$ACTUAL" ]; then
@@ -471,17 +471,17 @@ jobs:
           fi
           SIZE=$(stat -c %s "$PKG")
           # 顺序同 Windows:先传包,后传 json。json 是开关,反过来会让客户端看到新版本却下到 404。
-          wrangler r2 object put --remote "$R2_BUCKET/WindInput-${VERSION}-macOS.pkg" \
+          wrangler r2 object put --remote "$R2_BUCKET/FlyPY-${VERSION}-macOS.pkg" \
             --file "$PKG" --content-type "application/octet-stream"
-          wrangler r2 object put --remote "$R2_BUCKET/WindInput-${VERSION}-macOS.pkg.sha256" \
+          wrangler r2 object put --remote "$R2_BUCKET/FlyPY-${VERSION}-macOS.pkg.sha256" \
             --file "$PKG.sha256" --content-type "text/plain; charset=utf-8"
           jq -n \
             --arg version "$VERSION" \
             --arg tag "$TAG" \
-            --arg pkgUrl "${R2_BASE_URL}/WindInput-${VERSION}-macOS.pkg" \
+            --arg pkgUrl "${R2_BASE_URL}/FlyPY-${VERSION}-macOS.pkg" \
             --arg sha256 "$SHA" \
             --argjson size "$SIZE" \
-            --arg releaseNotesUrl "${R2_BASE_URL}/WindInput-${VERSION}-Release.md" \
+            --arg releaseNotesUrl "${R2_BASE_URL}/FlyPY-${VERSION}-Release.md" \
             --arg publishedAt "$PUBLISHED_AT" \
             '{version: $version, tag: $tag, channel: "stable", pkgUrl: $pkgUrl,
               sha256: $sha256, size: $size, releaseNotesUrl: $releaseNotesUrl,
@@ -500,7 +500,7 @@ jobs:
           OUT="${MANIFEST_PREFIX}latest-linux.json"
           DEBS='{}'
           for ARCH in amd64 arm64; do
-            F="WindInput-${VERSION}-linux-${ARCH}.deb"
+            F="FlyPY-${VERSION}-linux-${ARCH}.deb"
             SHA=$(awk '{print $1}' "./dl/$F.sha256")
             ACTUAL=$(sha256sum "./dl/$F" | awk '{print $1}')
             if [ "$SHA" != "$ACTUAL" ]; then
@@ -520,7 +520,7 @@ jobs:
           RPMS='{}'
           if [ "${{ steps.dl.outputs.rpm }}" = "true" ]; then
             for ARCH in x86_64 aarch64; do
-              F="WindInput-${VERSION}-linux-${ARCH}.rpm"
+              F="FlyPY-${VERSION}-linux-${ARCH}.rpm"
               SHA=$(awk '{print $1}' "./dl/$F.sha256")
               ACTUAL=$(sha256sum "./dl/$F" | awk '{print $1}')
               if [ "$SHA" != "$ACTUAL" ]; then
@@ -541,7 +541,7 @@ jobs:
             --arg tag "$TAG" \
             --argjson debs "$DEBS" \
             --argjson rpms "$RPMS" \
-            --arg releaseNotesUrl "${R2_BASE_URL}/WindInput-${VERSION}-Release.md" \
+            --arg releaseNotesUrl "${R2_BASE_URL}/FlyPY-${VERSION}-Release.md" \
             --arg publishedAt "$PUBLISHED_AT" \
             '{version: $version, tag: $tag, channel: "stable", debs: $debs}
               + (if ($rpms | length) > 0 then {rpms: $rpms} else {} end)
@@ -554,7 +554,7 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: |
           set -e
-          EXPECTED_EXE_SIZE=$(stat -c %s "./dl/WindInput-Setup-${VERSION}.exe")
+          EXPECTED_EXE_SIZE=$(stat -c %s "./dl/FlyPY-Setup-v${VERSION}.exe")
           check() {
             local url="$1" expected_size="$2" attempt=0 headers actual
             echo "Verifying: $url"
@@ -578,30 +578,30 @@ jobs:
             echo "ERROR: $url 六次尝试后仍不可达或大小不符" >&2
             return 1
           }
-          check "${R2_BASE_URL}/WindInput-Setup-${VERSION}.exe" "$EXPECTED_EXE_SIZE"
-          check "${R2_BASE_URL}/WindInput-Setup-${VERSION}.exe.sha256" ""
-          check "${R2_BASE_URL}/WindInput-${VERSION}-Release.md" ""
+          check "${R2_BASE_URL}/FlyPY-Setup-v${VERSION}.exe" "$EXPECTED_EXE_SIZE"
+          check "${R2_BASE_URL}/FlyPY-Setup-v${VERSION}.exe.sha256" ""
+          check "${R2_BASE_URL}/FlyPY-${VERSION}-Release.md" ""
           check "${R2_BASE_URL}/latest.json" ""
           if [ "${{ steps.dl.outputs.arm64 }}" = "true" ]; then
-            F="WindInput-Setup-${VERSION}-arm64.exe"
+            F="FlyPY-Setup-v${VERSION}-arm64.exe"
             check "${R2_BASE_URL}/$F" "$(stat -c %s "./dl/$F")"
             check "${R2_BASE_URL}/$F.sha256" ""
           fi
           if [ "${{ steps.prev.outputs.mac }}" = "true" ]; then
-            EXPECTED_PKG_SIZE=$(stat -c %s "./dl/WindInput-${VERSION}-macOS.pkg")
-            check "${R2_BASE_URL}/WindInput-${VERSION}-macOS.pkg" "$EXPECTED_PKG_SIZE"
-            check "${R2_BASE_URL}/WindInput-${VERSION}-macOS.pkg.sha256" ""
+            EXPECTED_PKG_SIZE=$(stat -c %s "./dl/FlyPY-${VERSION}-macOS.pkg")
+            check "${R2_BASE_URL}/FlyPY-${VERSION}-macOS.pkg" "$EXPECTED_PKG_SIZE"
+            check "${R2_BASE_URL}/FlyPY-${VERSION}-macOS.pkg.sha256" ""
             check "${R2_BASE_URL}/latest-mac.json" ""
           fi
           if [ "${{ steps.prev.outputs.linux }}" = "true" ]; then
             for ARCH in amd64 arm64; do
-              F="WindInput-${VERSION}-linux-${ARCH}.deb"
+              F="FlyPY-${VERSION}-linux-${ARCH}.deb"
               check "${R2_BASE_URL}/$F" "$(stat -c %s "./dl/$F")"
               check "${R2_BASE_URL}/$F.sha256" ""
             done
             if [ "${{ steps.dl.outputs.rpm }}" = "true" ]; then
               for ARCH in x86_64 aarch64; do
-                F="WindInput-${VERSION}-linux-${ARCH}.rpm"
+                F="FlyPY-${VERSION}-linux-${ARCH}.rpm"
                 check "${R2_BASE_URL}/$F" "$(stat -c %s "./dl/$F")"
                 check "${R2_BASE_URL}/$F.sha256" ""
               done
@@ -816,10 +816,10 @@ jobs:
           curl -fsSL -o "$F" "https://github.com/russellbanks/Komac/releases/download/v${KOMAC_VERSION}/$F"
           echo "${KOMAC_SHA256}  $F" | sha256sum -c -
           tar -xzf "$F" komac
-          URLS=("https://dl.windinput.com/WindInput-Setup-${VERSION}.exe")
+          URLS=("https://dl.windinput.com/FlyPY-Setup-v${VERSION}.exe")
           if gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name' \
-               | grep -Fxq "WindInput-Setup-${VERSION}-arm64.exe"; then
-            URLS+=("https://dl.windinput.com/WindInput-Setup-${VERSION}-arm64.exe")
+               | grep -Fxq "FlyPY-Setup-v${VERSION}-arm64.exe"; then
+            URLS+=("https://dl.windinput.com/FlyPY-Setup-v${VERSION}-arm64.exe")
             WANT_ARM64=1
           else
             echo "::notice::该 Release 没有 ARM64 安装包,winget 清单只含 x64。"
