@@ -3,9 +3,9 @@ name: Release Windows ARM64
 # Windows ARM64 安装包的独立入口——「各平台各自独立构建」：ARM64 不再和 Windows x64 / Linux 挤在
 # 同一个运行里，可单独触发、单独重试、单独补包。
 #   gh workflow run release-windows-arm64.yml                        # 不填 tag:只产出可测 artifact,不发 Release
-#   gh workflow run release-windows-arm64.yml -f tag=v0.123.0        # 构建该 tag 的源码,并把 arm64 包挂到该 tag 的 Release
-#                                                                    # (Release 不存在则建草稿,不直接发布)
-#   gh workflow run release-windows-arm64.yml -f version=1.26.12.137 # 指定正式版本号(不经 tag)
+#   gh workflow run release-windows-arm64.yml -f tag=v11.27.1.137        # 构建该 tag 的源码,并把 arm64 包挂到该 tag 的 Release
+#                                                                        # (Release 不存在则建草稿,不直接发布)
+#   gh workflow run release-windows-arm64.yml -f version=11.27.1.137     # 指定正式版本号(不经 tag,带不带 v 均可)
 #
 # tag 推送(v*)也会自动触发本工作流:release.yml 不再构建 ARM64,草稿 Release 由 release.yml 的
 # publish 建出(Windows x64),本工作流构建完再把 arm64 产物挂上去(gh release upload --clobber);
@@ -17,12 +17,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "把 arm64 包挂到该 tag 的 Release(如 v0.123.0,tag 须已存在);留空只产出 artifact"
+        description: "把 arm64 包挂到该 tag 的 Release(如 v11.27.1.137,tag 须已存在);留空只产出 artifact"
         required: false
         type: string
         default: ""
       version:
-        description: "直接指定构建版本号(如 1.26.12.137);留空则走 tag / dev 占位逻辑"
+        description: "直接指定构建版本号(如 11.27.1.137,不带 v);留空则走 tag / dev 占位逻辑"
         required: false
         type: string
         default: ""
@@ -51,7 +51,7 @@ jobs:
             [ -f "$f" ] || { echo "::error::${TAG_EFF:-当前提交} 的源码里没有 $f——该 tag 早于 ARM64 构建接入，不能用本工作流补包。"; exit 1; }
           done
           if [ -n "$IN_VERSION" ]; then
-            V="$IN_VERSION"                                             # 手动指定正式版本号(不经 tag,不建 Release)
+            V="${IN_VERSION#v}"                                         # 手动指定正式版本号(不经 tag,不建 Release), 与 tag 同口径剥 v
           elif [ -n "$TAG_EFF" ]; then
             V="${TAG_EFF#v}"
           else
@@ -124,7 +124,9 @@ jobs:
         run: python -m unittest discover -s scripts/tests -p "test_*.py"
 
       # -Arch arm64 8 = 全构建(产物落 build_arm64\,内含 PE 架构校验:转发器 ARM64X、三份实现、其余 ARM64)
-      #                + 打包 → dist\WindInput-Setup-<版本>-arm64.exe(+ .sha256 + latest-arm64.json 片段)
+      #                + 打包 → dist\FlyPY-Setup-v<版本>-arm64.exe(+ .sha256 + latest-arm64.json 片段)
+      # 版本口径: dev.ps1 从 data\schemas\flypy.schema.toml 读带 v 的版本拼文件名,
+      #           而本工作流的 BUILD_VERSION 不带 v, 故产物文件名多一个 v 前缀。
       - name: 构建并打包 ARM64 安装程序
         shell: pwsh
         working-directory: WindInput
@@ -200,7 +202,8 @@ jobs:
       - name: 核对 arm64 产物齐全
         run: |
           ls -lh dist
-          for f in "FlyPY-Setup-${VERSION}-arm64.exe" "FlyPY-Portable-${VERSION}-arm64.zip"; do
+          # dev.ps1 的产物名带 v 前缀 (schema version = v<VERSION>), 与 release.yml 的 x64 核对同口径。
+          for f in "FlyPY-Setup-v${VERSION}-arm64.exe" "FlyPY-Portable-v${VERSION}-arm64.zip"; do
             [ -f "dist/$f" ] && [ -f "dist/$f.sha256" ] || { echo "缺产物或校验文件: $f" >&2; exit 1; }
           done
       # Release 不存在就建草稿(不发布):草稿由人工审过再点 Publish;release.yml 的 publish 对同一
