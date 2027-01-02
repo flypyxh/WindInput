@@ -202,7 +202,7 @@ jobs:
           # 少了任何一个都说明 build-windows 悄悄产出了空目录 —— 与其发一个缺包的
           # Release,不如在这里失败。
           # ARM64 / Linux / macOS 的包不在本 run 的产物里(各自由独立工作流的 attach 挂到草稿),不在此核对。
-          for f in "FlyPY-Setup-${BUILD_VERSION}.exe" "FlyPY-Portable-${BUILD_VERSION}.zip"; do
+          for f in "FlyPY-Setup-v${BUILD_VERSION}.exe" "FlyPY-Portable-v${BUILD_VERSION}.zip"; do
             [ -f "dist/$f" ] && [ -f "dist/$f.sha256" ] || { echo "缺产物或校验文件: $f" >&2; exit 1; }
           done
 
