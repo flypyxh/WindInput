@@ -455,12 +455,12 @@ function Build-Portable ([string]$profile = "release", [string]$outdir = $null) 
         cargo build @CargoTargetArgs --release
         if ($LASTEXITCODE -ne 0) { ErrMsg "wind_portable 构建失败!"; return $false }
     } finally { Pop-Location }
-    $exe = Join-Path (Get-CargoTargetDir $PortableDir) "${TargetSub}release\wind_portable.exe"
+    $exe = Join-Path (Get-CargoTargetDir $PortableDir) "${TargetSub}release\flypy_portable.exe"
     if (-not (Test-Path $exe)) { ErrMsg "未找到产物: $exe"; return $false }
-    if ($Arch -eq "arm64" -and -not (Test-PeArch $exe "ARM64")) { ErrMsg "wind_portable.exe 不是 ARM64 PE"; return $false }
-    Copy-Item $exe "$outdir\wind_portable.exe" -Force
-    $sz = [math]::Round((Get-Item "$outdir\wind_portable.exe").Length / 1MB, 1)
-    Gray "已构建: wind_portable.exe (${sz}MB)"
+    if ($Arch -eq "arm64" -and -not (Test-PeArch $exe "ARM64")) { ErrMsg "flypy_portable.exe 不是 ARM64 PE"; return $false }
+    Copy-Item $exe "$outdir\flypy_portable.exe" -Force
+    $sz = [math]::Round((Get-Item "$outdir\flypy_portable.exe").Length / 1MB, 1)
+    Gray "已构建: flypy_portable.exe (${sz}MB)"
     return $true
 }
 
@@ -1179,7 +1179,7 @@ function Do-Full ([string]$profile = "release") {
     if (-not (Build-Core     $profile $outdir)) { return $false }   # wind_input[_dev].exe
     if (-not (Build-TsfAll   $profile $outdir)) { return $false }   # wind_tsf[_x86][_dev].dll
     if (-not (Build-Setting  $profile $outdir)) { return $false }   # wind_setting[_dev].exe (可选)
-    if (-not (Build-Portable $profile $outdir)) { return $false }   # wind_portable.exe (可选)
+    if (-not (Build-Portable $profile $outdir)) { return $false }   # flypy_portable.exe (可选)
     }
     if (-not (Do-GenData     $outdir))          { return $false }   # data/
     if (-not (Verify-DistData $outdir))         { return $false }   # 硬门禁
@@ -1446,7 +1446,7 @@ function Set-AutoStart ([string]$dir, [string]$suffix) {
 
 # 终止占用目标 exe 的进程 (按镜像名), 等其退出让出文件锁; 仅对 .exe 生效。
 # 背景: Stop-WindService 只杀核心服务 wind_input; 独立打开的设置程序 wind_setting[_dev].exe /
-#       便携版 wind_portable.exe 不随之退出, 覆盖前需先按名杀掉 (对齐 ../wind-setting Do-Copy 的处理)。
+#       便携版 flypy_portable.exe 不随之退出, 覆盖前需先按名杀掉 (对齐 ../wind-setting Do-Copy 的处理)。
 # DLL 由宿主进程加载, 没有独立进程可杀 → 跳过, 仍靠 Copy-Replace 的改名让路兜底。
 function Stop-ProcessForFile ([string]$fileName) {
     if ($fileName -notmatch '\.exe$') { return }
@@ -1587,7 +1587,7 @@ function Deploy-Full ([string]$profile = "release") {
             Copy-Replace $targetDir $dll.Name $dll.FullName
         }
         if (Test-Path "$outdir\wind_setting$suffix.exe") { Copy-Replace $targetDir "wind_setting$suffix.exe" "$outdir\wind_setting$suffix.exe" }
-        if (Test-Path "$outdir\wind_portable.exe")       { Copy-Replace $targetDir "wind_portable.exe"       "$outdir\wind_portable.exe" }
+        if (Test-Path "$outdir\flypy_portable.exe")       { Copy-Replace $targetDir "flypy_portable.exe"       "$outdir\flypy_portable.exe" }
         if (Test-Path "$outdir\data") {
             if (-not (Copy-DataAtomic "$outdir\data" $targetDir)) { return $false }
         }
@@ -1622,7 +1622,7 @@ function Get-ModuleFiles ([string]$mod, [string]$suffix) {
         "core"    { @{ Required = @("wind_input$suffix.exe"); Optional = @("wind_cli.bat", "wind_input_ext$suffix.exe", "wind_input_sync$suffix.exe") } }
         "setting" { @{ Required = @("wind_setting$suffix.exe"); Optional = @() } }
         # 便携启动器是单一二进制, 不带变体后缀 (运行时按同级有无 _dev exe 自辨变体)
-        "portable" { @{ Required = @("wind_portable.exe"); Optional = @() } }
+        "portable" { @{ Required = @("flypy_portable.exe"); Optional = @() } }
         default   { $null }
     }
 }
@@ -1681,7 +1681,7 @@ function Deploy-Module ([string]$profile, [string]$mod) {
 
 # ---------- 便携部署 (绿色版: 纯复制到本地目录, 免注册免污染) ----------
 # 与系统安装的区别: 不 regsvr32、不写 HKCU Run、不装字体、不改用户输入法列表 —— 这些全部
-# 由 wind_portable.exe 运行期自行完成 (registration.rs 见到便携标记才走便携注册路径), 退出时
+# 由 flypy_portable.exe 运行期自行完成 (registration.rs 见到便携标记才走便携注册路径), 退出时
 # 再自行撤销。故便携部署 = 复制文件 + 写标记 + 拉起 launcher, 全程无需管理员。
 function Portable-TargetFor ([string]$profile) {
     if ($profile -eq "dev") { return $WIND_DIR_PORTABLE_DEV }
@@ -1713,7 +1713,7 @@ function Test-PortableRoot ([string]$root, [string]$profile = "release") {
 # 只停【本便携目录下】的进程。便携版与系统安装版镜像名完全相同 (都是 wind_input.exe),
 # 按名杀会连正在使用的系统安装版一起干掉, 故必须按 Path 前缀过滤。
 function Stop-PortableProcesses ([string]$root, [string]$suffix) {
-    $names = @("wind_portable", "wind_input$suffix", "wind_setting$suffix")
+    $names = @("flypy_portable", "wind_portable", "wind_input$suffix", "wind_setting$suffix")
     $rootPrefix = $root.TrimEnd('\') + "\"
     $killed = 0
     foreach ($n in $names) {
@@ -1745,13 +1745,13 @@ function Write-PortableMarker ([string]$root) {
 # 启动便携 launcher。WorkingDirectory 必须设为便携根 —— layout.rs 的候选根探测会用到
 # current_dir, 从别处拉起可能探到错误的根。
 function Start-Portable ([string]$root) {
-    $exe = Join-Path $root "wind_portable.exe"
+    $exe = Join-Path $root "flypy_portable.exe"
     if (-not (Test-Path $exe)) {
-        Warn "  - 无 wind_portable.exe, 跳过启动 (可手动运行目录下的 wind_input*.exe)"
+        Warn "  - 无 flypy_portable.exe, 跳过启动 (可手动运行目录下的 wind_input*.exe)"
         return
     }
     Start-Process -FilePath $exe -WorkingDirectory $root
-    Gray "  - 已启动 wind_portable.exe"
+    Gray "  - 已启动 flypy_portable.exe"
 }
 
 # 便携部署全部 (pb1 / pbd1): build[_dev]\ 全量 → 便携目录。
@@ -1777,7 +1777,7 @@ function Deploy-Portable ([string]$profile = "release") {
         Copy-Replace $root $dll.Name $dll.FullName
     }
     if (Test-Path "$outdir\wind_setting$suffix.exe") { Copy-Replace $root "wind_setting$suffix.exe" "$outdir\wind_setting$suffix.exe" }
-    if (Test-Path "$outdir\wind_portable.exe")       { Copy-Replace $root "wind_portable.exe"       "$outdir\wind_portable.exe" }
+    if (Test-Path "$outdir\flypy_portable.exe")       { Copy-Replace $root "flypy_portable.exe"       "$outdir\flypy_portable.exe" }
     # 便携版同样走原子替换 (理由见 Copy-DataAtomic)。此处不上 InstallerRunning 闸门:
     # 便携部署不要求管理员, 写不了 HKLM; 便携实例的服务由 launcher 托管、DLL 另走
     # portable_mode 标记路径, 抢跑面小于系统安装。
@@ -2035,7 +2035,7 @@ function New-InstallerConfig ([string]$profile, [string]$outdir, [string]$cfgPat
         $company = "小鹤音形 项目"; $fileDesc = "小鹤音形安装程序"
         $product = "小鹤音形"; $copyright = "Copyright (C) 小鹤音形 项目"
         $settingExe = "wind_setting_dev.exe"
-        $procs = '["wind_setting_dev", "wind_portable", "wind_input_dev", "wind_input_ext_dev", "wind_input_sync_dev"]'
+        $procs = '["wind_setting_dev", "flypy_portable", "wind_portable", "wind_input_dev", "wind_input_ext_dev", "wind_input_sync_dev"]'
         $acl   = '["wind_tsf_dev.dll", "wind_tsf_x86_dev.dll"]'
         $companions = '["wind_tsf_arm64_dev.dll", "wind_tsf_x64_dev.dll"]'
         $clsid = "{99C2DEB0-5C57-45A2-9C63-FB54B34FD90A}"; $prof = "{99C2DEB1-5C57-45A2-9C63-FB54B34FD90A}"
@@ -2048,7 +2048,7 @@ function New-InstallerConfig ([string]$profile, [string]$outdir, [string]$cfgPat
         $company = "flypy.cc"; $fileDesc = "小鹤音形安装程序"
         $product = "小鹤音形"; $copyright = "Copyright (C) flypy.cc"
         $settingExe = "wind_setting.exe"
-        $procs = '["wind_setting", "wind_portable", "wind_input", "wind_input_ext", "wind_input_sync"]'
+        $procs = '["wind_setting", "flypy_portable", "wind_portable", "wind_input", "wind_input_ext", "wind_input_sync"]'
         $acl   = '["wind_tsf.dll", "wind_tsf_x86.dll"]'
         $companions = '["wind_tsf_arm64.dll", "wind_tsf_x64.dll"]'
         $clsid = "{60CAEB8E-970E-4A32-B4A8-670A1EFD2BD6}"; $prof = "{2542CA71-7C82-4DC4-A34A-6C2EC6415AD8}"
@@ -2066,8 +2066,8 @@ function New-InstallerConfig ([string]$profile, [string]$outdir, [string]$cfgPat
         Warn "未找到 $outdir\$settingExe, 本次打包不含设置程序 (setting_exe 置空)"
         $settingExe = ""
     }
-    # 便携启动器两个变体共用 wind_portable.exe；缺产物时置空，完成页就不提供「打开启动器」
-    $launcherExe = "wind_portable.exe"
+    # 便携启动器两个变体共用 flypy_portable.exe；缺产物时置空，完成页就不提供「打开启动器」
+    $launcherExe = "flypy_portable.exe"
     if (-not (Test-Path (Join-Path $outdir $launcherExe))) { $launcherExe = "" }
     $srcFwd  = $outdir.Replace('\', '/')
     # ARM64 的包先落 dist\arm64\ (与 x64 包同名, 不能直接落 dist\ 互相覆盖), 打完再改名搬出来。
@@ -2255,10 +2255,10 @@ function Do-PortableZip ([string]$profile = "release", [bool]$skipBuild = $false
 
     # 便携标记不进包：wind_portable / 服务启动时会自建（ensure_portable_layout）。
     # 发布包里预置这个文件是运行期状态，用户要求由程序自己生成（2026-12-10 反馈）。
-    # 注意：解压后请用 wind_portable.exe 启动；直接双击 wind_input.exe 且不经过启动器时，
+    # 注意：解压后请用 flypy_portable.exe 启动；直接双击 wind_input.exe 且不经过启动器时，
     # 程序会按安装版行为把用户数据写进 %APPDATA%。
 
-    $hasLauncher = Test-Path "$stage\$name\wind_portable.exe"
+    $hasLauncher = Test-Path "$stage\$name\flypy_portable.exe"
 
     # 压缩前签暂存区里的 PE。zip 本身签不了 (Authenticode 只认 PE), 便携版的可信度
     # 全靠包内每个 exe/dll 各自带签名。
@@ -2279,7 +2279,7 @@ function Do-PortableZip ([string]$profile = "release", [bool]$skipBuild = $false
     Say "`n便携版打包完成: $zip (${sz}MB)"
     if (-not $script:SignRequested) { Warn "本次【未签名】(要签名: dev.ps1 sign $(if($profile -eq 'dev'){'d9'}else{'9'}))" }
     if ($hasLauncher) {
-        Gray "使用: 解压后运行 wind_portable.exe (注册组件并拉起服务)"
+        Gray "使用: 解压后运行 flypy_portable.exe (注册组件并拉起服务)"
     } else {
         Gray "使用: 包内无便携启动器 —— 需管理员 regsvr32 注册 wind_tsf.dll"
         Gray "      (x86 版用 %SystemRoot%\SysWOW64\regsvr32.exe), 再手动运行 wind_input.exe"

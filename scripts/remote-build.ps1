@@ -417,7 +417,7 @@ $ArtifactMap = @{
     'm1'  = @('wind_tsf.dll', 'wind_tsf_x86.dll');       'dm1' = @('wind_tsf_dev.dll', 'wind_tsf_x86_dev.dll')
     'm2'  = @('wind_input.exe', 'wind_cli.bat', 'wind_input_ext.exe', 'wind_input_sync.exe'); 'dm2' = @('wind_input_dev.exe', 'wind_cli.bat', 'wind_input_ext_dev.exe', 'wind_input_sync_dev.exe')
     'm3'  = @('wind_setting.exe');                       'dm3' = @('wind_setting_dev.exe')
-    'm4'  = @('wind_portable.exe');                      'dm4' = @('wind_portable.exe')
+    'm4'  = @('flypy_portable.exe');                      'dm4' = @('flypy_portable.exe')
 }
 
 # 命令 → 只回传 build[_dev]\ 下的这个子目录。gen-data 只产出 data\, 若照全构建那样整目录回传,

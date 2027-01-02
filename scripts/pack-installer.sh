@@ -7,7 +7,7 @@
 # 输出名 FlyPY-Setup-<版本>.exe,与 dev.ps1 本地打包口径一致。
 #
 # 前置:BUILD_DIR 内已含 wind_input.exe / wind_tsf.dll / wind_tsf_x86.dll / data/。
-#      Release workflow 还要求 wind_setting.exe / wind_portable.exe。
+#      Release workflow 还要求 wind_setting.exe / flypy_portable.exe。
 #      (由 dev.sh release + build_tsf + assemble_data 产出)。
 #
 # 用法:
@@ -17,7 +17,7 @@
 #
 # 环境变量(等价覆盖,命令行参数优先):
 #   WIND_VERSION / WIND_COMPRESSION / WIND_BUILD_DIR / WIND_INSTALLER_DIR
-#   WIND_REQUIRE_COMPANIONS=1 时强制要求 wind_setting.exe / wind_portable.exe
+#   WIND_REQUIRE_COMPANIONS=1 时强制要求 wind_setting.exe / flypy_portable.exe
 # ============================================================================
 set -euo pipefail
 
@@ -69,7 +69,7 @@ echo "================================================"
 
 # ---- 校验构建产物 ----
 required=(wind_input.exe wind_tsf.dll wind_tsf_x86.dll)
-companions=(wind_setting.exe wind_portable.exe)
+companions=(wind_setting.exe flypy_portable.exe)
 if [[ "$REQUIRE_COMPANIONS" == "1" || "$REQUIRE_COMPANIONS" == "true" ]]; then
   required+=("${companions[@]}")
 fi

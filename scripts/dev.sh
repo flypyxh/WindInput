@@ -315,10 +315,10 @@ build_portable() {
     export WIND_APP_VERSION="$VERSION"   # 版本注入: docs/VERSION → wind-portable (与主仓统一)
     cargo_xwin build --release --target "$TARGET" || { err "wind_portable 构建失败!"; return 1; }
 
-    local src="$(cargo_target_dir "$PORTABLE_DIR")/$TARGET/release/wind_portable.exe"
+    local src="$(cargo_target_dir "$PORTABLE_DIR")/$TARGET/release/flypy_portable.exe"
     [ -f "$src" ] || { err "未找到产物: $src"; return 1; }
-    cp -f "$src" "$outdir/wind_portable.exe"
-    gray "已构建: wind_portable.exe ($(fsize "$outdir/wind_portable.exe"))"
+    cp -f "$src" "$outdir/flypy_portable.exe"
+    gray "已构建: flypy_portable.exe ($(fsize "$outdir/flypy_portable.exe"))"
 }
 
 # ---------- ARM64 交叉（Windows on ARM；ak / ab）----------
@@ -934,7 +934,7 @@ ps_list() { local out="" x; for x in "$@"; do out="$out${out:+,}'$x'"; done; pri
 # 报 `dest open "...wind_setting_dev.exe": Failure` 整条推送失败。此前这里只停主进程，
 # 于是「在设置页配完按键、接着部署」这条最常见的路径必然撞上（2026-09-18 实测撞到）。
 #
-# ⛔ **wind_portable.exe 不在此列，别加**：它是两个变体**同名**的唯一产物（无 _dev 后缀，
+# ⛔ **flypy_portable.exe 不在此列，别加**：它是两个变体**同名**的唯一产物（无 _dev 后缀，
 # 见 build/ 与 build_dev/ 各一份）。`taskkill /IM` 按映像名匹配，杀它会连带结束**正式版**
 # 的便携版进程 —— 而 dev 变体存在的全部意义就是「重部署不打断正在用的正式版」
 # （见 scripts/deploy.local 开头那段）。它开着时仍会让 scp 失败，那种情况由下方 scp 的
@@ -1199,7 +1199,7 @@ _push_full_body() {
         err "scp 失败：检查 $([ "$profile" = dev ] && echo WIND_REMOTE_DIR_DEV || echo WIND_REMOTE_DIR_RELEASE) 路径(正斜杠)、SSH、磁盘。"
         # 报 dest open "...xxx.exe": Failure 基本就是被占用。主程序与设置端上面已经停了，
         # 剩下最可能的是便携版——它两个变体同名，脚本刻意不杀（见 remote_taskkill 的 ⛔）。
-        err "  若报 dest open \"...exe\": Failure，是该文件正被占用：wind_portable.exe 请手动关闭"
+        err "  若报 dest open \"...exe\": Failure，是该文件正被占用：flypy_portable.exe 请手动关闭"
         err "  （主程序与设置端脚本已自动停止；便携版两个变体同名，杀它会连带结束正式版，故不自动处理）"
         return 1
     fi
@@ -1473,7 +1473,7 @@ do_full() {
     build_core    "$profile" "$outdir" || return 1   # wind_input[_dev].exe
     build_tsf_all "$profile" "$outdir" || return 1   # wind_tsf[_x86][_dev].dll
     build_setting "$profile" "$outdir" || return 1   # wind_setting[_dev].exe (可选)
-    build_portable "$profile" "$outdir" || return 1  # wind_portable.exe (可选)
+    build_portable "$profile" "$outdir" || return 1  # flypy_portable.exe (可选)
     do_gen_data   "$outdir"            || return 1   # data/(下载词库 + unigram/pinyin + opencc)
     verify_dist_data "$outdir"         || return 1   # 硬门禁:词库/模型完整
     say "\n========== 全构建完成 ($profile) → $outdir =========="
@@ -1501,7 +1501,7 @@ do_installer() {
 # 内容依据 dev.ps1 的 Deploy-Portable(便携部署的权威定义): 程序文件 + data/ + 便携标记。
 # 【不含 userdata/】—— 那是便携版的用户数据目录(配置/词频/用户词库), 打进包等于把打包机
 # 的个人数据分发给所有人。
-# 缺 wind_setting.exe / wind_portable.exe 时照常出包: build_setting/build_portable 在伴生仓
+# 缺 wind_setting.exe / flypy_portable.exe 时照常出包: build_setting/build_portable 在伴生仓
 # 缺失时自行跳过(见其函数首行), 此处不二次判定 —— 这也让没有伴生仓的环境能出便携包。
 do_portable_zip() {
     local skip="${1:-}"
@@ -1537,11 +1537,11 @@ do_portable_zip() {
     ( cd "$dist" && sha256sum "$(basename "$zipfile")" > "$(basename "$zipfile").sha256" )
 
     local has_launcher=0
-    [ -f "$stage/$name/wind_portable.exe" ] && has_launcher=1
+    [ -f "$stage/$name/flypy_portable.exe" ] && has_launcher=1
     rm -rf "$stage"
     say "便携版打包完成: $zipfile ($(fsize "$zipfile"))"
     if [ "$has_launcher" = 1 ]; then
-        gray "使用: 解压后运行 wind_portable.exe（注册组件并拉起服务）"
+        gray "使用: 解压后运行 flypy_portable.exe（注册组件并拉起服务）"
     else
         gray "使用: 包内无便携启动器 —— 需管理员 regsvr32 注册 wind_tsf.dll"
         gray "      (x86 版用 %SystemRoot%\\SysWOW64\\regsvr32.exe)，再手动运行 wind_input.exe"

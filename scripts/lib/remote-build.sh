@@ -169,7 +169,7 @@ rbuild_artifacts_for() {
         dm2)    echo "wind_input_dev.exe wind_cli.bat wind_input_ext_dev.exe wind_input_sync_dev.exe" ;;
         m3)     echo "wind_setting.exe" ;;
         dm3)    echo "wind_setting_dev.exe" ;;
-        m4|dm4) echo "wind_portable.exe" ;;
+        m4|dm4) echo "flypy_portable.exe" ;;
         *)      echo "" ;;
     esac
 }
