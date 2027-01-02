@@ -9,11 +9,14 @@
 #
 # 版本号真源:
 #   【tag 才是发布版本的唯一真源】。release.yml 在 tag 触发时执行
-#   V="${GITHUB_REF_NAME#v}" 并写入 docs/VERSION, 即 CI 完全以 tag 名为准。
-#   docs/VERSION 只用于两处: 本地 dev.ps1 构建, 以及 workflow_dispatch 手动触发时的
-#   开发占位版本, 以及 Nix 打包(flake.nix 直接读它)。因此打 tag 前脚本会把
-#   docs/VERSION 单独提交为新版本(git commit --only), tag 落在这个提交上,
-#   Nix 包版本才不会落后于发布版本。
+#   V="${GITHUB_REF_NAME#v}" 并写入 docs/VERSION (不带 v), 即 CI 完全以 tag 名为准。
+#   docs/VERSION 只用于两处: workflow_dispatch 手动触发时的开发占位版本, 以及 Nix 打包
+#   (flake.nix 直接读它)。
+#   ⚠️ 本地/CI 打包脚本 dev.ps1 的版本真源则是 data\schemas\flypy.schema.toml 的
+#   version 字段, 【原样带 v 前缀】(如 v11.27.1.137), 直接决定产物文件名:
+#     FlyPY-Setup-v<版本>.exe / FlyPY-Portable-v<版本>.zip / FlyPY-Stage-v<版本>.zip
+#   因此打 tag 前脚本会把 schema 的 version 行 (带 v) 与 docs/VERSION (不带 v) 一起对齐
+#   并提交 (git commit --only), tag 落在这个提交上, 产物版本号才不会落后于发布版本。
 #
 # 用法:
 #   .\scripts\release.ps1                  # 交互菜单
@@ -43,7 +46,8 @@
 # 注意:
 #   - 所有仓库必须【处于目标分支上】。repo sync 后会停在游离 HEAD, 此时脚本中断
 #     并提示切换命令 —— 游离状态下推送等同盲推, 不适合发布。
-#   - 本脚本只在打 tag 前提交主仓 docs/VERSION 这一个文件; 其余未提交改动逐仓提示, 由你决定是否继续。
+#   - 本脚本只在打 tag 前提交主仓 docs/VERSION 与 data/schemas/flypy.schema.toml 的 version 行;
+#     其余未提交改动逐仓提示, 由你决定是否继续。
 
 param(
     # 子命令; 留空进交互菜单
@@ -84,9 +88,10 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 # ---------- 路径 ----------
 # 目录层级: <工作区根>\WindInput\scripts\release.ps1
 $ScriptDir   = $PSScriptRoot
-$ProductRoot = Split-Path $ScriptDir -Parent     # 主仓 (含 docs\VERSION)
-$WorkRoot    = Split-Path $ProductRoot -Parent   # 各仓库平级所在的工作区根
-$VersionFile = Join-Path $ProductRoot "docs\VERSION"
+$ProductRoot      = Split-Path $ScriptDir -Parent     # 主仓
+$WorkRoot         = Split-Path $ProductRoot -Parent   # 各仓库平级所在的工作区根
+$VersionFile      = Join-Path $ProductRoot "docs\VERSION"
+$SchemaVersionFile = Join-Path $ProductRoot "data\schemas\flypy.schema.toml"
 
 # ---------- 参与发布的仓库 ----------
 # 顺序即执行顺序: 依赖在前, WindInput 最后 (主仓 tag = 整套代码已就位的信号)。
@@ -241,22 +246,34 @@ function Confirm-Step ([string]$prompt, [bool]$defaultYes = $false, [bool]$ignor
 # ---------- 语义化版本 ----------
 function ConvertTo-SemVer ([string]$v) {
     $v = ($v -replace '^v', '').Trim()
-    # 与 release.sh 的 valid_version 同一口径: x.y.z 或 x.y.z-段.段 (段为字母数字)。
-    if ($v -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?$') { return $null }
+    # 与 dev.ps1 Read-ProductVersion 同口径: 支持三段 x.y.z 与四段 x.y.z.build,
+    # 各段可为数字或字母数字 (如 11.27.1.137 / 1.26.12e.136), 另可选 -预发布后缀。
+    if ($v -notmatch '^(\d+)\.([0-9A-Za-z]+)\.([0-9A-Za-z]+)(?:\.([0-9A-Za-z]+))?(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?$') { return $null }
     [pscustomobject]@{
         Major = [int]$Matches[1]
-        Minor = [int]$Matches[2]
-        Patch = [int]$Matches[3]
-        Pre   = $Matches[4]           # 预发布后缀, 如 beta.1
+        Minor = $Matches[2]
+        Patch = $Matches[3]
+        Build = $Matches[4]           # 可选第 4 段 (构建号/字母段), 如 137
+        Pre   = $Matches[5]           # 预发布后缀, 如 beta.1
         Raw   = $v
     }
 }
+# 版本段比较: 纯数字按数值 (137 > 99), 否则按字符串序数 (12e < 12f); 缺段 < 有段。
+function Compare-VersionSegment ([string]$a, [string]$b) {
+    if ($a -eq $b) { return 0 }
+    if (-not $a) { return -1 }
+    if (-not $b) { return 1 }
+    if ($a -match '^\d+$' -and $b -match '^\d+$') { return [Math]::Sign([long]$a - [long]$b) }
+    return [string]::CompareOrdinal($a, $b)
+}
 # 返回 >0 表示 a 更新
 function Compare-SemVer ($a, $b) {
-    foreach ($f in @("Major", "Minor", "Patch")) {
-        if ($a.$f -ne $b.$f) { return $a.$f - $b.$f }
+    if ($a.Major -ne $b.Major) { return $a.Major - $b.Major }
+    foreach ($f in @("Minor", "Patch", "Build")) {
+        $c = Compare-VersionSegment ([string]$a.$f) ([string]$b.$f)
+        if ($c -ne 0) { return $c }
     }
-    # 同 X.Y.Z 时: 正式版 > 预发布版 (v1.0.0 比 v1.0.0-beta 新)
+    # 同 X.Y.Z[.build] 时: 正式版 > 预发布版 (v1.0.0 比 v1.0.0-beta 新)
     $ap = [bool]$a.Pre; $bp = [bool]$b.Pre
     if ($ap -ne $bp) { if ($ap) { return -1 } else { return 1 } }
     if ($a.Pre -ne $b.Pre) { return Compare-PreRelease $a.Pre $b.Pre }
@@ -277,13 +294,75 @@ function Compare-PreRelease ([string]$a, [string]$b) {
 }
 # 预发布 (x.y.z-…) 的下一个版本是它的正式版 x.y.z, 不论哪一级——beta 之后要发的就是那个号。
 # ⚠️ 与 release.sh 的 bump_version 同算法。
+# Patch 段递增: 兼容纯数字 (1 → 2) 与带字母尾缀 (12e → 13e)。
+function Step-PatchSegment ([string]$p) {
+    if ($p -match '^(\d+)([A-Za-z]*)$') { return ("{0}{1}" -f ([int]$Matches[1] + 1), $Matches[2]) }
+    return $p
+}
 function Step-Version ($sv, [string]$level) {
-    if ($sv.Pre) { return "{0}.{1}.{2}" -f $sv.Major, $sv.Minor, $sv.Patch }
+    # 保留第 4 段构建号, 让 v11.27.1.137 这类四段版本 bump 后形态不变。
+    $build = if ($sv.Build) { ".$($sv.Build)" } else { "" }
+    if ($sv.Pre) { return "{0}.{1}.{2}{3}" -f $sv.Major, $sv.Minor, $sv.Patch, $build }
     switch ($level) {
-        "patch" { "{0}.{1}.{2}" -f $sv.Major, $sv.Minor, ($sv.Patch + 1) }
-        "minor" { "{0}.{1}.0"   -f $sv.Major, ($sv.Minor + 1) }
-        "major" { "{0}.0.0"     -f ($sv.Major + 1) }
+        "patch" { "{0}.{1}.{2}{3}" -f $sv.Major, $sv.Minor, (Step-PatchSegment $sv.Patch), $build }
+        "minor" { "{0}.{1}.0{2}"   -f $sv.Major, (Step-PatchSegment $sv.Minor), $build }
+        "major" { "{0}.0.0{1}"     -f ($sv.Major + 1), $build }
     }
+}
+
+# ---------- 版本文件 (双口径: docs/VERSION 不带 v, schema version 带 v) ----------
+# CI 以 tag 为版本真源, 把不带 v 的版本写进 docs/VERSION (workflow_dispatch 占位 / Nix flake);
+# 而 dev.ps1 打包读 data\schemas\flypy.schema.toml 的 version 字段, 原样带 v 用作产物文件名。
+function Get-SchemaVersion {
+    if (-not (Test-Path $SchemaVersionFile)) { return "" }
+    $m = Select-String -Path $SchemaVersionFile -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if (-not $m) { return "" }
+    return $m.Matches[0].Groups[1].Value.Trim()
+}
+
+# 把两份版本文件对齐到 $newVersion (不带 v)。只改版本值/版本行, 保留其余内容与换行; 不 commit。
+# 返回 $true 表示至少改了一个文件。
+function Sync-LocalVersionFiles ([string]$newVersion) {
+    $newVersion = $newVersion -replace '^v', ''
+    $changed = $false
+
+    if (Test-Path $VersionFile) {
+        $raw = Get-Content $VersionFile -Raw
+        $old = $raw.Trim()
+        if ($old -ne $newVersion) {
+            Set-Content -Path $VersionFile -Value ($raw -replace [regex]::Escape($old), $newVersion) -NoNewline
+            $changed = $true
+            Say "已同步 docs\VERSION: $old → $newVersion"
+        }
+    }
+    if (Test-Path $SchemaVersionFile) {
+        $old = Get-SchemaVersion
+        $want = "v$newVersion"
+        if ($old -ne $want) {
+            $raw = Get-Content $SchemaVersionFile -Raw
+            $pat = '(?m)^(\s*version\s*=\s*")[^"]*(")'
+            if ($raw -match $pat) {
+                $updated = [regex]::Replace($raw, $pat, ('${1}' + $want + '${2}'), 1)
+                [System.IO.File]::WriteAllText($SchemaVersionFile, $updated, (New-Object System.Text.UTF8Encoding($false)))
+                $changed = $true
+                Say "已同步 flypy.schema.toml version: $old → $want"
+            } else {
+                Warn "flypy.schema.toml 中找不到 version 字段, 跳过对齐。"
+            }
+        }
+    }
+    return $changed
+}
+
+# 判断主仓 schema 相对 HEAD 是否【只有 version 行】变化 (或完全干净)。
+# 打 tag 前自动提交版本对齐时用它兜底: 免得 git commit --only 把方案数据改动一并带进发布 tag。
+function Test-SchemaVersionOnlyDirty ([string]$repoPath) {
+    $diff = (Invoke-GitRaw $repoPath @("diff", "HEAD", "--", "data/schemas/flypy.schema.toml")).Out
+    if (-not $diff) { return $true }
+    $changedLines = @($diff -split "`n" | Where-Object {
+        $_ -match '^[+-]' -and $_ -notmatch '^(\+\+\+|---)' -and $_ -notmatch '^[+-]\s*version\s*='
+    })
+    return ($changedLines.Count -eq 0)
 }
 
 # ---------- 目标分支: 从 repo manifest 读 default revision ----------
@@ -332,7 +411,9 @@ function Test-PrereleaseBase ([string]$tag, [string]$repoPath) {
     if (-not $sv -or -not $sv.Pre) { return $true }
     $stable = Get-LatestTag $repoPath -StableOnly
     if (-not $stable) { return $true }
-    $base = ConvertTo-SemVer ("{0}.{1}.{2}" -f $sv.Major, $sv.Minor, $sv.Patch)
+    $baseStr = "{0}.{1}.{2}" -f $sv.Major, $sv.Minor, $sv.Patch
+    if ($sv.Build) { $baseStr += ".$($sv.Build)" }
+    $base = ConvertTo-SemVer $baseStr
     if ((Compare-SemVer $base $stable) -le 0) {
         ErrMsg ("预发布 {0} 的基号 {1} 必须大于最新正式版 {2}" -f $sv.Raw, $base.Raw, $stable.Raw)
         return $false
@@ -401,13 +482,18 @@ function Get-RepoState ([pscustomobject]$repo, [string]$branch, [string]$tag, [b
     }
 
     # -------- 工作区 --------
-    # WindInput 的 docs/VERSION 由 release 在打 tag 前自动提交,
-    # 不计入脏工作区确认, 避免每次发布都为它多按一次 y。porcelain 格式为 "XY path",
-    # 路径从第 4 个字符起(Substring(3))。
+    # 主仓的 docs/VERSION 与 flypy.schema.toml 的 version 行由 release 在打 tag 前自动对齐提交,
+    # 不计入脏工作区确认, 避免每次发布都为它多按一次 y。schema 若还有别的改动则照常提示。
+    # porcelain 格式为 "XY path", 路径从第 4 个字符起(Substring(3))。
     $porcelain = Get-GitValue $path @("status", "--porcelain")
     if ($porcelain) {
+        $schemaVersionOnly = ($name -eq $MainRepo) -and (Test-SchemaVersionOnlyDirty $path)
         $st.Dirty = @($porcelain -split "`n" | Where-Object { $_.Trim() } | Where-Object {
-            -not ($name -eq $MainRepo -and $_.Length -ge 3 -and $_.Substring(3).Trim() -eq "docs/VERSION")
+            if ($name -ne $MainRepo) { return $true }
+            $p = if ($_.Length -ge 3) { $_.Substring(3).Trim() } else { "" }
+            if ($p -eq "docs/VERSION") { return $false }
+            if ($p -eq "data/schemas/flypy.schema.toml" -and $schemaVersionOnly) { return $false }
+            return $true
         })
     }
 
@@ -607,20 +693,30 @@ function Invoke-Release {
         Write-Host ""
         Write-Host "── $($st.Name)" -ForegroundColor White
         try {
-            # 打 tag 前把主仓 docs/VERSION 提交为目标版本, 让 tag 落在这个提交上。
-            # CI 以 tag 为准, 但 Nix 打包 (flake.nix) 直接读 docs/VERSION, 不提交就会落后。
-            # --only 只收这一个文件, 暂存区里别人的改动原样不动。
+            # 打 tag 前把主仓两份版本文件对齐到目标版本并提交, 让 tag 落在这个提交上:
+            #   docs/VERSION                   = <版本>    (不带 v, CI / Nix 用)
+            #   data/schemas/flypy.schema.toml = v<版本>   (带 v, dev.ps1 打包版本真源)
+            # --only 只收这两个文件, 暂存区里别人的改动原样不动。
             if ($needTag -and $st.Tag -and -not $dryRun -and $st.Name -eq $MainRepo) {
                 $want = $tag -replace '^v', ''
-                $cur = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "" }
-                if ($cur -ne $want) {
-                    Set-Content -Path $VersionFile -Value $want
-                    Invoke-GitOrDie $st.Path @("commit", "-q", "--only", "-m", "chore(version): docs/VERSION 置为 $want", "--", "docs/VERSION") "提交 docs/VERSION" | Out-Null
-                    $st.Head      = Get-GitValue $st.Path @("rev-parse", "HEAD")
-                    $st.HeadShort = Get-GitValue $st.Path @("rev-parse", "--short", "HEAD")
-                    $st.Ahead++
-                    $st.TagUpToDate = $false; $st.LocalTagOnHead = $false
-                    Say "  [OK] docs/VERSION $cur → $want 已提交"
+                $curDocs = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "" }
+                $curSchema = Get-SchemaVersion
+                if ($curDocs -ne $want -or $curSchema -ne "v$want") {
+                    if (-not (Test-SchemaVersionOnlyDirty $st.Path)) {
+                        throw "flypy.schema.toml 有除 version 行之外的未提交改动, 请先单独提交后再发布"
+                    }
+                    $changed = Sync-LocalVersionFiles $want
+                    if ($changed) {
+                        $files = @()
+                        if (Test-Path $VersionFile)       { $files += "docs/VERSION" }
+                        if (Test-Path $SchemaVersionFile) { $files += "data/schemas/flypy.schema.toml" }
+                        Invoke-GitOrDie $st.Path (@("commit", "-q", "--only", "-m", "chore(version): 对齐 v$want", "--") + $files) "提交版本对齐" | Out-Null
+                        $st.Head      = Get-GitValue $st.Path @("rev-parse", "HEAD")
+                        $st.HeadShort = Get-GitValue $st.Path @("rev-parse", "--short", "HEAD")
+                        $st.Ahead++
+                        $st.TagUpToDate = $false; $st.LocalTagOnHead = $false
+                        Say "  [OK] 版本对齐 v$want 已提交 ($($files -join ', '))"
+                    }
                 }
             }
             # 预检已确保处于目标分支。无新提交(Ahead=0)时跳过 push ——
@@ -706,9 +802,9 @@ function Invoke-Release {
             $mark = if ($st.Tag) { $tag } else { "(未打 tag)" }
             Write-Host ("  {0,-16} {1,-10} {2}" -f $st.Name, $st.HeadShort, $mark)
         }
-        # ---- 同步本地 docs/VERSION (仅写文件, 不 commit) ----
-        # tag 已是 CI 的版本真源; 这里只是让本地 dev.ps1 构建的产物版本号跟上。
-        Sync-LocalVersionFile ($tag -replace '^v', '')
+        # ---- 同步本地两份版本文件 (仅写文件, 不 commit) ----
+        # tag 已是 CI 的版本真源; 这里让本地 dev.ps1 打包的版本号跟上。
+        Sync-LocalVersionFiles ($tag -replace '^v', '') | Out-Null
         Write-Host ""
         if ($mainTagPushed) {
             Gray "CI: 推送 $tag 已触发 release.yml, 去 GitHub Actions 查看构建与草稿 Release。"
@@ -740,20 +836,6 @@ function Invoke-Release {
         Gray "稍后手动收尾:  .\scripts\release.ps1 sign-draft   (或 auto-sign 让它自己等)"
     }
     return 0
-}
-
-# 把 docs/VERSION 同步为已发布版本 (保留原文件的换行风格; 不 commit)
-function Sync-LocalVersionFile ([string]$newVersion) {
-    if (-not (Test-Path $VersionFile)) { return }
-    $raw = Get-Content $VersionFile -Raw
-    $old = $raw.Trim()
-    if ($old -eq $newVersion) { return }
-    # 只替换版本号本身, 原有尾随换行保持不变
-    Set-Content -Path $VersionFile -Value ($raw -replace [regex]::Escape($old), $newVersion) -NoNewline
-    Write-Host ""
-    Say "已同步 docs\VERSION: $old → $newVersion  (未 commit)"
-    Gray "  tag 才是 CI 的版本真源; 此文件只影响本地 dev.ps1 构建的产物版本号。"
-    Gray "  可顺手带进下次提交, 或 git -C `"$ProductRoot`" checkout docs/VERSION 丢弃。"
 }
 
 # ============================================================
@@ -817,14 +899,14 @@ function Send-FileToUrl {
         [string]$Url,
         [string]$Token,
         [string]$Path,
-        [string]$Prefix        # 进度行前缀, 形如 "  [2/4] WindInput-Portable-0.120.3.zip"
+        [string]$Prefix        # 进度行前缀, 形如 "  [2/4] FlyPY-Portable-v11.27.1.137.zip"
     )
     $total = [long](Get-Item -LiteralPath $Path).Length
     $req = [System.Net.HttpWebRequest]::Create($Url)
     $req.Method                    = "POST"
     $req.ContentType               = "application/octet-stream"
     $req.Accept                    = "application/vnd.github+json"
-    $req.UserAgent                 = "WindInput-release.ps1"
+    $req.UserAgent                 = "FlyPY-release.ps1"
     $req.AllowWriteStreamBuffering = $false
     $req.ContentLength             = $total
     # ⚠️ PowerShell 7 的 HttpWebRequest 是 HttpClient 的兼容壳: Timeout 覆盖【整个请求,
@@ -1311,15 +1393,15 @@ function Invoke-SignDraft ([string]$tagName) {
             ErrMsg "下载 stage-windows 失败。artifact 保留期 14 天, 过期需重跑 CI。"
             return 1
         }
-        $stageZip = Get-ChildItem (Join-Path $tmp "WindInput-Stage-*.zip") -ErrorAction SilentlyContinue |
+        $stageZip = Get-ChildItem (Join-Path $tmp "FlyPY-Stage-*.zip") -ErrorAction SilentlyContinue |
                     Select-Object -First 1
         if (-not $stageZip) { ErrMsg "下载结果里没有中转产物包: $tmp"; return 1 }
 
         # ---------- 4. 对齐版本号并还原 ----------
-        # tag 是版本真源。先对齐 docs\VERSION, 免得被 unstage 自己的守门员拦下 ——
-        # 那道校验防的是「中转产物与打包用的版本对不上」, 对齐后它依然有效
-        # (拉错 run 时中转产物版本仍会与 tag 不符而被拦)。
-        Sync-LocalVersionFile $version
+        # tag 是版本真源。先对齐 docs\VERSION (不带 v) 与 flypy.schema.toml 的 version (带 v),
+        # 免得被 unstage 自己的守门员拦下 —— 那道校验防的是「中转产物与打包用的版本对不上」,
+        # 对齐后它依然有效 (拉错 run 时中转产物版本仍会与 tag 不符而被拦)。
+        Sync-LocalVersionFiles $version | Out-Null
 
         & $devPs1 unstage $stageZip.FullName | Out-Host
         if ($LASTEXITCODE -ne 0) { ErrMsg "还原中转产物失败"; return 1 }
@@ -1338,7 +1420,7 @@ function Invoke-SignDraft ([string]$tagName) {
 
         # ---------- 5b. ARM64 包: 同样的 unstage → 签名并重新打包 ----------
         # ARM64 是独立的 -arm64 正式包, 与 x64 同版同发。中转产物是另一个 artifact (stage-windows-arm64),
-        # 还原到 build_arm64\ (与 x64 的 build\ 分开), 打出 dist\WindInput-Setup-<版本>-arm64.exe 等 4 个资产。
+        # 还原到 build_arm64\ (与 x64 的 build\ 分开), 打出 dist\FlyPY-Setup-v<版本>-arm64.exe 等 4 个资产。
         # 旧 run (ARM64 流水线加入之前) 没有这个 artifact: 只告警并跳过, 不拦 x64 的签名上传。
         $armStaged = $false
         $tmpArm = Join-Path $distDir ".stage-download-arm64"
@@ -1347,7 +1429,7 @@ function Invoke-SignDraft ([string]$tagName) {
         Write-Host ""
         Say "拉取 ARM64 中转产物 (run $runId) ..."
         & gh run download $runId --name stage-windows-arm64 --dir $tmpArm | Out-Host
-        $armZip = Get-ChildItem (Join-Path $tmpArm "WindInput-Stage-*-arm64.zip") -ErrorAction SilentlyContinue |
+        $armZip = Get-ChildItem (Join-Path $tmpArm "FlyPY-Stage-*-arm64.zip") -ErrorAction SilentlyContinue |
                   Select-Object -First 1
         if ($LASTEXITCODE -ne 0 -or -not $armZip) {
             Warn "本次 CI 没有 ARM64 中转产物 (stage-windows-arm64), 跳过 ARM64 包。"
@@ -1376,7 +1458,7 @@ function Invoke-SignDraft ([string]$tagName) {
         # ARM64 便携包内部: 逐个 PE 核架构(转发器 ARM64X / 三份实现 / 其余 ARM64)并要求带签名。
         # verify-sign 只扫 dist\ 顶层, 看不到 zip 内部。
         if ($armStaged) {
-            $armPortable = Join-Path $distDir "WindInput-Portable-$version-arm64.zip"
+            $armPortable = Join-Path $distDir "FlyPY-Portable-v${version}-arm64.zip"
             $chk = Join-Path $distDir ".verify-arm64-portable"
             if (Test-Path $chk) { Remove-Item $chk -Recurse -Force }
             Expand-Archive -Path $armPortable -DestinationPath $chk -Force
@@ -1395,18 +1477,20 @@ function Invoke-SignDraft ([string]$tagName) {
         }
 
         # ---------- 7. 覆盖草稿资产 ----------
+        # 产物文件名带 v 前缀 (与 dev.ps1 的 schema 版本口径 / CI release.yml 一致):
+        # $version 是不带 v 的裸版本号, 资产名统一用 v$version。
         $assetNames = @(
-            "WindInput-Setup-$version.exe"
-            "WindInput-Setup-$version.exe.sha256"
-            "WindInput-Portable-$version.zip"
-            "WindInput-Portable-$version.zip.sha256"
+            "FlyPY-Setup-v$version.exe"
+            "FlyPY-Setup-v$version.exe.sha256"
+            "FlyPY-Portable-v$version.zip"
+            "FlyPY-Portable-v$version.zip.sha256"
         )
         if ($armStaged) {
             $assetNames += @(
-                "WindInput-Setup-$version-arm64.exe"
-                "WindInput-Setup-$version-arm64.exe.sha256"
-                "WindInput-Portable-$version-arm64.zip"
-                "WindInput-Portable-$version-arm64.zip.sha256"
+                "FlyPY-Setup-v${version}-arm64.exe"
+                "FlyPY-Setup-v${version}-arm64.exe.sha256"
+                "FlyPY-Portable-v${version}-arm64.zip"
+                "FlyPY-Portable-v${version}-arm64.zip.sha256"
             )
         }
         $assets = $assetNames | ForEach-Object { Join-Path $distDir $_ }
@@ -1446,7 +1530,7 @@ function Invoke-SignDraft ([string]$tagName) {
         if ($null -eq $cleaned) {
             Gray "正文里没有未签名横幅 (已删过, 或本次 CI 判定为已签名)。"
         } else {
-            $nf = Join-Path ([System.IO.Path]::GetTempPath()) "windinput-notes-$version.md"
+            $nf = Join-Path ([System.IO.Path]::GetTempPath()) "flypy-notes-$version.md"
             [System.IO.File]::WriteAllText($nf, $cleaned, (New-Object System.Text.UTF8Encoding($false)))
             & gh release edit $tagName --notes-file $nf | Out-Host
             if ($LASTEXITCODE -ne 0) { Warn "更新正文失败, 请手动删掉未签名横幅。" }
@@ -1490,7 +1574,10 @@ function Show-Status ([string]$branch) {
     }
     Write-Host ""
     $fileVer = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "?" }
-    Gray "  docs\VERSION = $fileVer   (本地构建占位; CI 以 tag 为版本真源)"
+    $schemaVer = Get-SchemaVersion
+    if (-not $schemaVer) { $schemaVer = "?" }
+    Gray "  docs\VERSION                    = $fileVer   (不带 v; CI / Nix 用)"
+    Gray "  flypy.schema.toml version       = $schemaVer   (带 v; dev.ps1 打包真源)"
     Gray "  黄色行 = 不在目标分支 '$branch' 或工作区不干净"
     Cyan "==========================================================="
 }
@@ -1506,12 +1593,15 @@ function Show-Menu ([string]$branch) {
     Gray "正在查询远端 tag ..."
     $latest = Get-LatestTag $mainPath
     $fileVer = if (Test-Path $VersionFile) { (Get-Content $VersionFile -Raw).Trim() } else { "" }
+    $schemaVer = Get-SchemaVersion
 
     # bump 基准: 以远端最新 tag 为准 (tag 是版本真源)。
-    # 若本地 docs/VERSION 更大, 说明手工提前 bump 过, 取较大者以免回退。
+    # 若本地 docs/VERSION 或 schema version 更大, 说明手工提前 bump 过, 取较大者以免回退。
     $base = $latest
-    $fileSv = ConvertTo-SemVer $fileVer
-    if ($fileSv -and (-not $base -or (Compare-SemVer $fileSv $base) -gt 0)) { $base = $fileSv }
+    foreach ($cand in @($fileVer, $schemaVer)) {
+        $sv = ConvertTo-SemVer $cand
+        if ($sv -and (-not $base -or (Compare-SemVer $sv $base) -gt 0)) { $base = $sv }
+    }
     if (-not $base) { $base = ConvertTo-SemVer "0.0.0" }
 
     $ahead = [int](Get-GitValue $mainPath @("rev-list", "--count", "origin/$branch..HEAD"))
@@ -1520,7 +1610,8 @@ function Show-Menu ([string]$branch) {
     Cyan "==================== WindInput 发布 ===================="
     Write-Host "  最新已发布 tag : " -NoNewline
     if ($latest) { Say "v$($latest.Raw)" } else { Warn "(无)" }
-    Write-Host "  docs\VERSION   : $fileVer" -NoNewline; Gray "   (发布时自动提交为 tag 同版本)"
+    Write-Host "  docs\VERSION   : $fileVer" -NoNewline; Gray "   (不带 v; 发布时自动对齐)"
+    Write-Host "  schema version : $schemaVer" -NoNewline; Gray "   (带 v; dev.ps1 打包版本真源)"
     Write-Host "  主仓待推提交   : $ahead 个"
     Cyan "========================================================"
     Write-Host ""
@@ -1623,10 +1714,16 @@ switch ($Command) {
 $mainPath = Join-Path $WorkRoot $MainRepo
 Gray "正在查询远端 tag ..."
 $latest = Get-LatestTag $mainPath
-$fileSv = if (Test-Path $VersionFile) { ConvertTo-SemVer ((Get-Content $VersionFile -Raw).Trim()) } else { $null }
+$localVersions = @()
+if (Test-Path $VersionFile) { $localVersions += (Get-Content $VersionFile -Raw).Trim() }
+$schemaVer = Get-SchemaVersion
+if ($schemaVer) { $localVersions += $schemaVer }
 $base = $latest
-if ($fileSv -and (-not $base -or (Compare-SemVer $fileSv $base) -gt 0)) { $base = $fileSv }
-if (-not $base) { ErrMsg "无法确定基准版本: 远端无 v* tag, docs\VERSION 也不可用"; exit 1 }
+foreach ($lv in $localVersions) {
+    $sv = ConvertTo-SemVer $lv
+    if ($sv -and (-not $base -or (Compare-SemVer $sv $base) -gt 0)) { $base = $sv }
+}
+if (-not $base) { ErrMsg "无法确定基准版本: 远端无 v* tag, docs\VERSION 与 flypy.schema.toml 均不可用"; exit 1 }
 
 $newVer = switch ($Command) {
     # check 只做健康检查, 用下一个 patch 版本作演练目标 —— 拿已发布的版本号演练
