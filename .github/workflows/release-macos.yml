@@ -61,7 +61,7 @@ jobs:
             [ -f "$f" ] || { echo "::error::${TAG_EFF:-当前提交} 的源码里没有 $f——该 tag 早于 macOS 构建接入，不能用本工作流补包。"; exit 1; }
           done
           if [ -n "$IN_VERSION" ]; then
-            V="$IN_VERSION"                                             # 手动指定正式版本号(不经 tag,不建 Release)
+            V="${IN_VERSION#v}"                                         # 手动指定正式版本号(不经 tag,不建 Release); 兼容带 v 传入, 与 release-windows-arm64.yml 对齐
           elif [ -n "$TAG_EFF" ]; then
             V="${TAG_EFF#v}"
           else
